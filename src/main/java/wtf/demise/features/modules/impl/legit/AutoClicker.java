@@ -2,8 +2,6 @@ package wtf.demise.features.modules.impl.legit;
 
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.item.ItemSword;
-import net.minecraft.util.MathHelper;
-import net.minecraft.util.MovingObjectPosition;
 import org.lwjglx.input.Mouse;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.misc.GameEvent;
@@ -18,42 +16,26 @@ import java.util.concurrent.ThreadLocalRandom;
 @ModuleInfo(name = "AutoClicker", description = "Automatically clicks.")
 public class AutoClicker extends Module {
     private final BoolValue left = new BoolValue("Left click", true, this);
-    private final SliderValue lminCPS = new SliderValue("CPS (left min)", 9.0f, 1.0f, 20.0f, 0.5f, this, left::get);
-    private final SliderValue lmaxCPS = new SliderValue("CPS (left max)", 12.0f, 1.0f, 20.0f, 0.5f, this, left::get);
+    private final SliderValue leftDelay = new SliderValue("Click delay (ms)", 33.0f, 10.0f, 100.0f, 1.0f, this, left::get);
+    private final SliderValue leftRandom = new SliderValue("Random delay (ms)", 11.0f, 0.0f, 50.0f, 1.0f, this, left::get);
     private final BoolValue breakBlocks = new BoolValue("Break blocks (left)", true, this, left::get);
-    private final SliderValue jitter = new SliderValue("Jitter", 0.0f, 0.0f, 5.0f, 0.1f, this, left::get);
-    private final BoolValue abnormalJitter = new BoolValue("Abnormal jitter", true, this, left::get);
 
     private final BoolValue right = new BoolValue("Right click", true, this);
-    private final SliderValue rminCPS = new SliderValue("CPS (right min)", 10.0f, 1.0f, 20.0f, 0.5f, this, right::get);
-    private final SliderValue rmaxCPS = new SliderValue("CPS (right max)", 13.0f, 1.0f, 20.0f, 0.5f, this, right::get);
+    private final SliderValue rightDelay = new SliderValue("Right delay (ms)", 33.0f, 10.0f, 100.0f, 1.0f, this, right::get);
+    private final SliderValue rightRandom = new SliderValue("Right random (ms)", 11.0f, 0.0f, 50.0f, 1.0f, this, right::get);
 
     private final TimerUtils leftTimer = new TimerUtils();
-    private final TimerUtils leftHoldTimer = new TimerUtils();
     private final TimerUtils rightTimer = new TimerUtils();
-    private final TimerUtils rightHoldTimer = new TimerUtils();
 
-    private long nextLeftDelay = 100;
-    private long leftHoldDuration = 45;
-    private boolean leftPendingRelease = false;
-
-    private long nextRightDelay = 90;
-    private long rightHoldDuration = 45;
-    private boolean rightPendingRelease = false;
-
-    private int leftClickCounter = 0;
-    private int rightClickCounter = 0;
+    private long nextLeftDelay = 33;
+    private long nextRightDelay = 33;
 
     @Override
     public void onEnable() {
         leftTimer.reset();
-        leftHoldTimer.reset();
         rightTimer.reset();
-        rightHoldTimer.reset();
-        leftPendingRelease = false;
-        rightPendingRelease = false;
-        leftClickCounter = 0;
-        rightClickCounter = 0;
+        nextLeftDelay = calculateDelay(leftDelay.get(), leftRandom.get());
+        nextRightDelay = calculateDelay(rightDelay.get(), rightRandom.get());
     }
 
     @Override
@@ -63,8 +45,6 @@ public class AutoClicker extends Module {
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
         }
-        leftPendingRelease = false;
-        rightPendingRelease = false;
     }
 
     @EventTarget
@@ -75,7 +55,7 @@ public class AutoClicker extends Module {
         }
 
         if (left.get()) {
-            // poll physical left mouse button directly via lwjgl mouse polling
+            // poll physical left mouse button directly via lwjgl
             boolean isPhysicalLeftDown = Mouse.isButtonDown(0);
 
             if (isPhysicalLeftDown) {
@@ -105,14 +85,7 @@ public class AutoClicker extends Module {
                             mc.leftClickCounter = 0;
 
                             leftTimer.reset();
-
-                            // calculate next delay with gaussian distribution and organic variance
-                            nextLeftDelay = calculateNextDelay(lminCPS.get(), lmaxCPS.get(), true);
-
-                            // apply subtle motor coordination cursor jitter if enabled
-                            if (jitter.get() > 0.0f) {
-                                applyJitter();
-                            }
+                            nextLeftDelay = calculateDelay(leftDelay.get(), leftRandom.get());
                         }
                     }
                 }
@@ -138,76 +111,18 @@ public class AutoClicker extends Module {
                     mc.rightClickDelayTimer = 0;
 
                     rightTimer.reset();
-
-                    // calculate next right click delay
-                    nextRightDelay = calculateNextDelay(rminCPS.get(), rmaxCPS.get(), false);
+                    nextRightDelay = calculateDelay(rightDelay.get(), rightRandom.get());
                 }
             }
         }
     }
 
-    private void applyJitter() {
-        float strength = jitter.get();
-        if (strength <= 0.0f) {
-            return;
+    private long calculateDelay(float baseDelay, float randomDelay) {
+        long base = (long) baseDelay;
+        long rand = (long) randomDelay;
+        if (rand <= 0) {
+            return base;
         }
-
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        float yawOffset;
-        float pitchOffset;
-
-        if (abnormalJitter.get()) {
-            // abnormal hand spasm simulation: non-linear asymmetrical muscle twitch
-            double angle = random.nextDouble(0, Math.PI * 2.0);
-            double magnitude = (random.nextGaussian() * 0.45 + (random.nextBoolean() ? 0.35 : -0.35)) * strength;
-            yawOffset = (float) (Math.cos(angle) * magnitude);
-            pitchOffset = (float) (Math.sin(angle) * magnitude * 0.65);
-
-            // occasional sudden micro-slip typical in high-tension pvp clicking
-            if (random.nextDouble() < 0.15) {
-                yawOffset += (random.nextBoolean() ? 0.6f : -0.6f) * strength;
-            }
-        } else {
-            // standard gaussian cursor jitter
-            yawOffset = (float) (random.nextGaussian() * 0.35 * strength);
-            pitchOffset = (float) (random.nextGaussian() * 0.22 * strength);
-        }
-
-        mc.thePlayer.rotationYaw += yawOffset;
-        mc.thePlayer.rotationPitch = MathHelper.clamp_float(mc.thePlayer.rotationPitch + pitchOffset, -90.0f, 90.0f);
-    }
-
-    private long calculateHoldDuration() {
-        // human physical switch actuation hold duration follows a normal distribution centered at ~45ms
-        double gaussian = ThreadLocalRandom.current().nextGaussian();
-        long duration = (long) (45.0 + gaussian * 9.0);
-        return Math.max(28L, Math.min(65L, duration));
-    }
-
-    private long calculateNextDelay(float minCps, float maxCps, boolean isLeft) {
-        if (minCps > maxCps) {
-            minCps = maxCps;
-        }
-
-        double meanCps = (minCps + maxCps) / 2.0;
-        double stdDev = Math.max(0.4, (maxCps - minCps) / 3.2);
-
-        // sample target cps from gaussian curve to produce organic human variance with positive skewness
-        double targetCps = ThreadLocalRandom.current().nextGaussian() * stdDev + meanCps;
-        targetCps = Math.max(1.0, Math.min(25.0, targetCps));
-
-        long baseDelay = (long) (1000.0 / targetCps);
-
-        // simulate authentic finger fatigue micro-pauses and debounce variations
-        int count = isLeft ? ++leftClickCounter : ++rightClickCounter;
-        if (count % ThreadLocalRandom.current().nextInt(14, 26) == 0) {
-            // natural muscle reset pause (drops cps momentarily)
-            baseDelay += ThreadLocalRandom.current().nextLong(35, 75);
-        } else if (ThreadLocalRandom.current().nextDouble() < 0.10) {
-            // slight double-tap acceleration
-            baseDelay -= ThreadLocalRandom.current().nextLong(10, 22);
-        }
-
-        return Math.max(35L, baseDelay);
+        return base + ThreadLocalRandom.current().nextLong(rand + 1);
     }
 }
