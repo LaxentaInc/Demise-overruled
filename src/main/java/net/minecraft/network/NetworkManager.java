@@ -10,6 +10,7 @@ import de.florianmichael.vialoadingbase.netty.event.CompressionReorderEvent;
 import de.florianmichael.viamcp.MCPVLBPipeline;
 import de.florianmichael.viamcp.ViaMCP;
 import io.netty.bootstrap.Bootstrap;
+import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.channel.*;
 import io.netty.channel.epoll.Epoll;
 import io.netty.channel.epoll.EpollEventLoopGroup;
@@ -53,12 +54,14 @@ public class NetworkManager extends SimpleChannelInboundHandler<Packet> {
     public static final AttributeKey<EnumConnectionState> attrKeyConnectionState = AttributeKey.valueOf("protocol");
     public static final LazyLoadBase<NioEventLoopGroup> CLIENT_NIO_EVENTLOOP = new LazyLoadBase<>() {
         protected NioEventLoopGroup load() {
-            return new NioEventLoopGroup(0, (new ThreadFactoryBuilder()).setNameFormat("Netty Client IO #%d").setDaemon(true).build());
+            // elevate network io thread priority to prevent rendering and chunk loading thread contention
+            return new NioEventLoopGroup(0, (new ThreadFactoryBuilder()).setNameFormat("Netty Client IO #%d").setDaemon(true).setPriority(Thread.NORM_PRIORITY + 2).build());
         }
     };
     public static final LazyLoadBase<EpollEventLoopGroup> CLIENT_EPOLL_EVENTLOOP = new LazyLoadBase<>() {
         protected EpollEventLoopGroup load() {
-            return new EpollEventLoopGroup(0, (new ThreadFactoryBuilder()).setNameFormat("Netty Epoll Client IO #%d").setDaemon(true).build());
+            // elevate epoll client thread priority for low latency on linux systems
+            return new EpollEventLoopGroup(0, (new ThreadFactoryBuilder()).setNameFormat("Netty Epoll Client IO #%d").setDaemon(true).setPriority(Thread.NORM_PRIORITY + 2).build());
         }
     };
     public static final LazyLoadBase<LocalEventLoopGroup> CLIENT_LOCAL_EVENTLOOP = new LazyLoadBase<>() {
@@ -269,26 +272,49 @@ public class NetworkManager extends SimpleChannelInboundHandler<Packet> {
             // fallback to default nio event loop group to prevent nullpointerexception on server connection
             group = new NioEventLoopGroup();
         }
+         // TODO: KEEP AN EYE ON THESE CHANGES IN FUTURE.
+        Bootstrap bootstrap = new Bootstrap();
+        bootstrap.group(group)
+                .channel(oclass)
+                // disable nagle's algorithm to immediately transmit packets without buffering delay
+                .option(ChannelOption.TCP_NODELAY, true)
+                // keep socket active and detect stale tcp connections
+                .option(ChannelOption.SO_KEEPALIVE, true)
+                // use direct memory pooled allocator to eliminate jvm gc pauses and memory churn
+                .option(ChannelOption.ALLOCATOR, PooledByteBufAllocator.DEFAULT)
+                // request interactive low delay differentiated services code point (dscp / iptos)
+                .option(ChannelOption.IP_TOS, 0x18)
+                // 10 second connection timeout to prevent long hangs on unreachable servers
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 10000)
+                // 64kb socket send and receive buffers to prevent tcp window clamping under heavy burst traffic
+                .option(ChannelOption.SO_RCVBUF, 64 * 1024)
+                .option(ChannelOption.SO_SNDBUF, 64 * 1024)
+                .handler(new ChannelInitializer<>() {
+                    protected void initChannel(Channel p_initChannel_1_) {
+                        try {
+                            p_initChannel_1_.config().setOption(ChannelOption.TCP_NODELAY, Boolean.TRUE);
+                            p_initChannel_1_.config().setOption(ChannelOption.ALLOCATOR, PooledByteBufAllocator.DEFAULT);
+                            p_initChannel_1_.config().setOption(ChannelOption.SO_KEEPALIVE, Boolean.TRUE);
+                        } catch (ChannelException ignored) {
+                        }
 
-        (new Bootstrap()).group(group).handler(new ChannelInitializer<>() {
-            protected void initChannel(Channel p_initChannel_1_) {
-                try {
-                    p_initChannel_1_.config().setOption(ChannelOption.TCP_NODELAY, Boolean.TRUE);
-                } catch (ChannelException var3) {
-                    throw new RuntimeException(var3);
-                }
+                        p_initChannel_1_.pipeline().addLast("timeout", new ReadTimeoutHandler(30))
+                                .addLast("splitter", new MessageDeserializer2())
+                                .addLast("decoder", new MessageDeserializer(EnumPacketDirection.CLIENTBOUND))
+                                .addLast("prepender", new MessageSerializer2())
+                                .addLast("encoder", new MessageSerializer(EnumPacketDirection.SERVERBOUND))
+                                .addLast("packet_handler", networkmanager);
 
-                p_initChannel_1_.pipeline().addLast("timeout", new ReadTimeoutHandler(30)).addLast("splitter", new MessageDeserializer2()).addLast("decoder", new MessageDeserializer(EnumPacketDirection.CLIENTBOUND)).addLast("prepender", new MessageSerializer2()).addLast("encoder", new MessageSerializer(EnumPacketDirection.SERVERBOUND)).addLast("packet_handler", networkmanager);
+                        if (p_initChannel_1_ instanceof SocketChannel && ViaLoadingBase.getInstance().getTargetVersion().getVersion() != ViaMCP.NATIVE_VERSION) {
+                            final UserConnection user = new UserConnectionImpl(p_initChannel_1_, true);
+                            new ProtocolPipelineImpl(user);
 
+                            p_initChannel_1_.pipeline().addLast(new MCPVLBPipeline(user));
+                        }
+                    }
+                });
 
-                if (p_initChannel_1_ instanceof SocketChannel && ViaLoadingBase.getInstance().getTargetVersion().getVersion() != ViaMCP.NATIVE_VERSION) {
-                    final UserConnection user = new UserConnectionImpl(p_initChannel_1_, true);
-                    new ProtocolPipelineImpl(user);
-
-                    p_initChannel_1_.pipeline().addLast(new MCPVLBPipeline(user));
-                }
-            }
-        }).channel(oclass).connect(address, serverPort).syncUninterruptibly();
+        bootstrap.connect(address, serverPort).syncUninterruptibly();
         return networkmanager;
     }
 
