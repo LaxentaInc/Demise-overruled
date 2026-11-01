@@ -6,6 +6,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityArmorStand;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.item.*;
 import net.minecraft.network.play.server.S02PacketChat;
@@ -72,7 +73,7 @@ public class MurderMystery extends Module {
             Items.stick, Items.quartz, Items.cooked_beef, Items.netherbrick,
             Items.cooked_chicken, Items.boat, Items.book, Items.speckled_melon,
             Items.prismarine_shard, Items.prismarine_crystals, Items.coal, Items.flint,
-            Items.bread, Items.leather, Items.lead, Items.sponge,
+            Items.bread, Items.leather, Items.lead, Item.getItemFromBlock(Blocks.sponge),
             Items.record_11, Items.record_13, Items.record_cat, Items.record_chirp,
             Items.record_far, Items.record_mall, Items.record_mellohi, Items.record_stal,
             Items.record_strad, Items.record_ward, Items.record_wait
@@ -143,7 +144,7 @@ public class MurderMystery extends Module {
             if (unformattedText.contains("The Detective has been killed!")) {
                 detective = null;
                 detectiveDied = true;
-                Demise.INSTANCE.getNotificationManager().post(NotificationType.WARNING, "MurderMystery", "Detective killed! Dropped bow available!", 4);
+                Demise.INSTANCE.getNotificationManager().post(NotificationType.INFO, "MurderMystery", "Detective killed! Dropped bow available!", 4);
             } else if (unformattedText.contains("The Murderer has been killed!") ||
                        unformattedText.contains("INNOCENTS WIN") ||
                        unformattedText.contains("MURDERER WINS") ||
@@ -184,7 +185,7 @@ public class MurderMystery extends Module {
         if (murderer == null && murdererFinder.get() && isKnifeItem(heldStack)) {
             murderer = player;
             if (player != mc.thePlayer) {
-                Demise.INSTANCE.getNotificationManager().post(NotificationType.WARNING, "MurderMystery", player.getName() + " is the murderer!", 5);
+                Demise.INSTANCE.getNotificationManager().post(NotificationType.ERROR, "MurderMystery", player.getName() + " is the murderer!", 5);
                 if (announceMurderer.get()) {
                     ChatUtils.sendMessageServer(player.getName() + " is the murderer!");
                 }
