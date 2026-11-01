@@ -149,22 +149,14 @@ public class Display {
 
             @Override
             public void invoke(long window, int key, int scancode, int action, int mods) {
-                // dispatch key event immediately to lwjgl keyboard event queue so pojavlauncher touch controls work
+                // map control characters that do not produce a charcallback in glfw
                 char mappedChar = key == GLFW_KEY_ENTER ? 0x0D :
                         key == GLFW_KEY_ESCAPE ? 0x1B :
                                 key == GLFW_KEY_TAB ? 0x09 :
                                         key == GLFW_KEY_BACKSPACE ? 0x08 :
                                                 '\0';
 
-                if (mappedChar == '\0' && key >= GLFW_KEY_SPACE && key <= GLFW_KEY_GRAVE_ACCENT) {
-                    boolean shift = (mods & GLFW_MOD_SHIFT) != 0;
-                    if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z) {
-                        mappedChar = (char) (shift ? key : (key + 32));
-                    } else {
-                        mappedChar = (char) key;
-                    }
-                }
-
+                // dispatch key action immediately so movement and mobile touch controls register without delay
                 Keyboard.addGlfwKeyEvent(window, key, scancode, action, mods, mappedChar);
             }
         };
@@ -172,7 +164,7 @@ public class Display {
         Window.charCallback = new GLFWCharCallback() {
             @Override
             public void invoke(long window, int codepoint) {
-                // pass codepoint directly to character event queue for chat and text boxes
+                // pass translated unicode character to event queue for single character typing
                 Keyboard.addCharEvent(0, (char) codepoint);
             }
         };
