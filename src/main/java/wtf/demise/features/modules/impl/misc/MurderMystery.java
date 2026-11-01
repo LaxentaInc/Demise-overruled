@@ -1,205 +1,417 @@
 package wtf.demise.features.modules.impl.misc;
 
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityArmorStand;
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemBow;
-import net.minecraft.util.MathHelper;
+import net.minecraft.item.*;
+import net.minecraft.network.play.server.S02PacketChat;
+import net.minecraft.network.play.server.S04PacketEntityEquipment;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.Vec3;
 import org.lwjgl.opengl.GL11;
 import wtf.demise.Demise;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.misc.WorldChangeEvent;
+import wtf.demise.events.impl.packet.PacketEvent;
 import wtf.demise.events.impl.player.UpdateEvent;
 import wtf.demise.events.impl.render.Render2DEvent;
 import wtf.demise.events.impl.render.Render3DEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
-import wtf.demise.features.modules.impl.visual.Interface;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.SliderValue;
 import wtf.demise.gui.font.Fonts;
 import wtf.demise.gui.notification.NotificationType;
 import wtf.demise.utils.misc.ChatUtils;
+import wtf.demise.utils.render.RenderUtils;
 
 import java.awt.*;
 import java.util.Arrays;
-import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 @ModuleInfo(name = "Murder Mystery", description = "Utilities for the MurderMystery gamemode.")
 public class MurderMystery extends Module {
 
-    // murderer
     private final BoolValue murdererFinder = new BoolValue("Murderer finder", true, this);
     private final BoolValue announceMurderer = new BoolValue("Announce murderer", false, this, murdererFinder::get);
-    private final BoolValue displayMurderer = new BoolValue("Display murderer name on HUD", true, this, murdererFinder::get);
-
-    // detective
     private final BoolValue detectiveFinder = new BoolValue("Detective finder", true, this);
-    private final BoolValue displayDetective = new BoolValue("Display detective name on HUD", true, this, detectiveFinder::get);
+    private final BoolValue esp = new BoolValue("ESP", true, this);
+    private final BoolValue tracers = new BoolValue("Tracers", true, this);
     public final BoolValue renderDroppedBow = new BoolValue("Render dropped bow", true, this);
+    private final BoolValue goldESP = new BoolValue("Gold ESP", true, this);
+    private final BoolValue proximityAlert = new BoolValue("Proximity alert", true, this);
+    private final BoolValue displayHUD = new BoolValue("Display HUD", true, this);
 
-    // hud
-    private final SliderValue hudX = new SliderValue("HUD X", 78, 0, 850, 1, this);
-    private final SliderValue hudY = new SliderValue("HUD Y", 98, 0, 525, 1, this);
+    private final SliderValue hudX = new SliderValue("HUD X", 78, 0, 850, 1, this, displayHUD::get);
+    private final SliderValue hudY = new SliderValue("HUD Y", 98, 0, 525, 1, this, displayHUD::get);
 
     private EntityPlayer murderer;
     private EntityPlayer detective;
+    private boolean detectiveDied = false;
 
-    private final List<Item> knownSwordItems = Arrays.asList(
-            Items.golden_carrot,
-            Items.carrot,
-            Items.carrot_on_a_stick,
-            Items.bone,
-            Items.fish,
-            Items.cooked_fish,
-            Items.blaze_rod,
-            Items.pumpkin_pie,
-            Items.name_tag,
-            Items.apple,
-            Items.feather,
-            Items.cookie,
-            Items.shears,
-            Items.stick,
-            Items.quartz,
-            Items.cooked_beef,
-            Items.netherbrick,
-            Items.cooked_chicken,
-            Items.record_11,
-            Items.record_13,
-            Items.record_cat,
-            Items.record_chirp,
-            Items.record_far,
-            Items.record_mall,
-            Items.record_mellohi,
-            Items.record_stal,
-            Items.record_strad,
-            Items.record_ward,
-            Items.record_wait,
-            Items.boat,
-            Items.book,
-            Items.speckled_melon,
-            Items.prismarine_shard,
-            Items.coal,
-            Items.flint,
-            Items.bread,
-            Items.leather,
-            Items.iron_sword
-    );
+    // tactical color palette: clean high-contrast colors without rainbow eye-strain
+    private static final Color COLOR_MURDERER = new Color(255, 59, 48, 220);
+    private static final Color COLOR_MURDERER_FILL = new Color(255, 59, 48, 35);
+    private static final Color COLOR_DETECTIVE = new Color(0, 122, 255, 220);
+    private static final Color COLOR_DETECTIVE_FILL = new Color(0, 122, 255, 35);
+    private static final Color COLOR_BOW = new Color(255, 204, 0, 240);
+    private static final Color COLOR_BOW_FILL = new Color(255, 204, 0, 45);
+    private static final Color COLOR_GOLD = new Color(255, 215, 0, 180);
+    private static final Color COLOR_GOLD_FILL = new Color(255, 215, 0, 30);
+
+    // set of non-standard cosmetic knife skins used on hypixel
+    private final Set<Item> cosmeticKnives = new HashSet<>(Arrays.asList(
+            Items.golden_carrot, Items.carrot, Items.carrot_on_a_stick, Items.bone,
+            Items.fish, Items.cooked_fish, Items.blaze_rod, Items.pumpkin_pie,
+            Items.name_tag, Items.apple, Items.feather, Items.cookie, Items.shears,
+            Items.stick, Items.quartz, Items.cooked_beef, Items.netherbrick,
+            Items.cooked_chicken, Items.boat, Items.book, Items.speckled_melon,
+            Items.prismarine_shard, Items.prismarine_crystals, Items.coal, Items.flint,
+            Items.bread, Items.leather, Items.lead, Items.sponge,
+            Items.record_11, Items.record_13, Items.record_cat, Items.record_chirp,
+            Items.record_far, Items.record_mall, Items.record_mellohi, Items.record_stal,
+            Items.record_strad, Items.record_ward, Items.record_wait
+    ));
+
+    @Override
+    public void onEnable() {
+        resetGame();
+    }
+
+    @Override
+    public void onDisable() {
+        resetGame();
+    }
 
     @EventTarget
-    public void onUpdate(UpdateEvent e) {
-        if (murderer == null && murdererFinder.get()) {
-            for (EntityPlayer player : mc.theWorld.playerEntities) {
-                if (player.getHeldItem() != null) {
-                    for (Item item : knownSwordItems) {
-                        if (player.getHeldItem().getItem() == item) {
-                            if (player != mc.thePlayer) {
-                                Demise.INSTANCE.getNotificationManager().post(NotificationType.INFO, "MurderMystery", player.getName() + " is the murderer!", 3);
-                                if (announceMurderer.get()) {
-                                    ChatUtils.sendMessageServer(player.getName() + " is the murderer");
-                                }
-                            } else {
-                                Demise.INSTANCE.getNotificationManager().post(NotificationType.INFO, "MurderMystery", "You are the murderer!", 3);
-                            }
+    public void onWorldChange(WorldChangeEvent e) {
+        resetGame();
+    }
 
-                            this.murderer = player;
-                        }
-                    }
+    private void resetGame() {
+        murderer = null;
+        detective = null;
+        detectiveDied = false;
+    }
+
+    private boolean isKnifeItem(ItemStack stack) {
+        if (stack == null || stack.getItem() == null) {
+            return false;
+        }
+
+        Item item = stack.getItem();
+
+        // check standard weapons and tools: innocents can never carry any tools or melee weapons
+        if (item instanceof ItemSword || item instanceof ItemAxe || item instanceof ItemPickaxe ||
+            item instanceof ItemSpade || item instanceof ItemHoe) {
+            return true;
+        }
+
+        // check known hypixel reskinned knife items
+        return cosmeticKnives.contains(item);
+    }
+
+    private boolean isBowItem(ItemStack stack) {
+        return stack != null && stack.getItem() instanceof ItemBow;
+    }
+
+    @EventTarget
+    public void onPacket(PacketEvent e) {
+        if (mc.theWorld == null || mc.thePlayer == null || e.getState() != PacketEvent.State.INCOMING) {
+            return;
+        }
+
+        // intercept equipment packets over the network to identify roles regardless of visual render distance
+        if (e.getPacket() instanceof S04PacketEntityEquipment equipment) {
+            if (equipment.getEquipmentSlot() == 0 && equipment.getItemStack() != null) {
+                Entity entity = mc.theWorld.getEntityByID(equipment.getEntityID());
+                if (entity instanceof EntityPlayer player) {
+                    processPlayerEquipment(player, equipment.getItemStack());
                 }
             }
         }
 
-        if (detective == null && detectiveFinder.get()) {
-            for (EntityPlayer player : mc.theWorld.playerEntities) {
-                if (player.getHeldItem() != null) {
-                    if (player.getHeldItem().getItem() instanceof ItemBow) {
-                        if (player != mc.thePlayer) {
-                            Demise.INSTANCE.getNotificationManager().post(NotificationType.INFO, "MurderMystery", player.getName() + " is the detective!", 3);
-                        } else {
-                            Demise.INSTANCE.getNotificationManager().post(NotificationType.INFO, "MurderMystery", "You are the detective!", 3);
-                        }
+        // listen for game event chat triggers to maintain accurate state when detectives drop bows or rounds end
+        if (e.getPacket() instanceof S02PacketChat chatPacket) {
+            String unformattedText = chatPacket.getChatComponent().getUnformattedText();
 
-                        detective = player;
-                    }
-                }
+            if (unformattedText.contains("The Detective has been killed!")) {
+                detective = null;
+                detectiveDied = true;
+                Demise.INSTANCE.getNotificationManager().post(NotificationType.WARNING, "MurderMystery", "Detective killed! Dropped bow available!", 4);
+            } else if (unformattedText.contains("The Murderer has been killed!") ||
+                       unformattedText.contains("INNOCENTS WIN") ||
+                       unformattedText.contains("MURDERER WINS") ||
+                       unformattedText.contains("Game Over")) {
+                resetGame();
             }
         }
     }
 
     @EventTarget
-    public void onRender2D(Render2DEvent e) {
-        if (displayMurderer.get()) {
-            Fonts.interRegular.get(17).drawStringWithShadow("Murderer: ", hudX.get(), hudY.get(), Demise.INSTANCE.getModuleManager().getModule(Interface.class).color(1));
-            Fonts.interRegular.get(17).drawStringWithShadow((murderer != null ? murderer.getName() : "null"), hudX.get() + Fonts.interRegular.get(17).getStringWidth("Murderer: "), hudY.get(), -1);
+    public void onUpdate(UpdateEvent e) {
+        if (mc.theWorld == null || mc.thePlayer == null) {
+            return;
         }
 
-        if (displayDetective.get()) {
-            Fonts.interRegular.get(17).drawStringWithShadow("Detective: ", hudX.get(), hudY.get() + Fonts.interRegular.get(17).getHeight(), Demise.INSTANCE.getModuleManager().getModule(Interface.class).color(1));
-            Fonts.interRegular.get(17).drawStringWithShadow((detective != null ? detective.getName() : "null"), hudX.get() + Fonts.interRegular.get(17).getStringWidth("Detective: "), hudY.get() + Fonts.interRegular.get(17).getHeight(), -1);
+        // clean dead references if an entity was killed or despawned
+        if (murderer != null && (murderer.isDead || !mc.theWorld.playerEntities.contains(murderer))) {
+            murderer = null;
+        }
+        if (detective != null && (detective.isDead || !mc.theWorld.playerEntities.contains(detective))) {
+            detective = null;
+        }
+
+        // fallback per-tick inspection of visible entities in loaded world
+        for (EntityPlayer player : mc.theWorld.playerEntities) {
+            if (player.getHeldItem() != null) {
+                processPlayerEquipment(player, player.getHeldItem());
+            }
+        }
+    }
+
+    private void processPlayerEquipment(EntityPlayer player, ItemStack heldStack) {
+        if (heldStack == null) {
+            return;
+        }
+
+        // check for murderer detection
+        if (murderer == null && murdererFinder.get() && isKnifeItem(heldStack)) {
+            murderer = player;
+            if (player != mc.thePlayer) {
+                Demise.INSTANCE.getNotificationManager().post(NotificationType.WARNING, "MurderMystery", player.getName() + " is the murderer!", 5);
+                if (announceMurderer.get()) {
+                    ChatUtils.sendMessageServer(player.getName() + " is the murderer!");
+                }
+            } else {
+                Demise.INSTANCE.getNotificationManager().post(NotificationType.INFO, "MurderMystery", "You are the murderer!", 5);
+            }
+        }
+
+        // check for detective detection or innocent bow pickup
+        if (detectiveFinder.get() && isBowItem(heldStack)) {
+            if (murderer != null && player == murderer) {
+                return;
+            }
+            if (detective != player) {
+                detective = player;
+                detectiveDied = false;
+                if (player != mc.thePlayer) {
+                    Demise.INSTANCE.getNotificationManager().post(NotificationType.INFO, "MurderMystery", player.getName() + " has the bow!", 4);
+                } else {
+                    Demise.INSTANCE.getNotificationManager().post(NotificationType.INFO, "MurderMystery", "You have the bow!", 4);
+                }
+            }
         }
     }
 
     @EventTarget
     public void onRender3D(Render3DEvent event) {
-        if (!renderDroppedBow.get()) {
+        if (mc.theWorld == null || mc.thePlayer == null) {
             return;
         }
 
-        for (Entity entity : mc.theWorld.loadedEntityList) {
-            if (entity instanceof EntityArmorStand e && e.getHeldItem().getItem() instanceof ItemBow) {
-                double interpolatedX = e.lastTickPosX + (entity.posX - e.lastTickPosX) * event.partialTicks();
-                double interpolatedY = e.lastTickPosY + (entity.posY - e.lastTickPosY) * event.partialTicks();
-                double interpolatedZ = e.lastTickPosZ + (entity.posZ - e.lastTickPosZ) * event.partialTicks();
-                double diffX = mc.thePlayer.lastTickPosX + (mc.thePlayer.posX - mc.thePlayer.lastTickPosX) * event.partialTicks() - interpolatedX;
-                double diffY = mc.thePlayer.lastTickPosY + (mc.thePlayer.posY - mc.thePlayer.lastTickPosY) * event.partialTicks() - interpolatedY;
-                double diffZ = mc.thePlayer.lastTickPosZ + (mc.thePlayer.posZ - mc.thePlayer.lastTickPosZ) * event.partialTicks() - interpolatedZ;
+        float partialTicks = event.partialTicks();
 
-                double dist = MathHelper.sqrt_double(diffX * diffX + diffY * diffY + diffZ * diffZ);
+        // render dropped bows from both armor stands and dropped items
+        if (renderDroppedBow.get()) {
+            for (Entity entity : mc.theWorld.loadedEntityList) {
+                boolean isBow = false;
 
-                GlStateManager.pushMatrix();
-                drawText(e.getHeldItem().getDisplayName(), interpolatedX, interpolatedY, interpolatedZ, dist);
-                GlStateManager.popMatrix();
+                if (entity instanceof EntityArmorStand stand) {
+                    // safe null-check on armor stand held equipment
+                    isBow = stand.getHeldItem() != null && isBowItem(stand.getHeldItem());
+                } else if (entity instanceof EntityItem item) {
+                    isBow = item.getEntityItem() != null && isBowItem(item.getEntityItem());
+                }
+
+                if (isBow) {
+                    renderEntityTarget(entity, partialTicks, COLOR_BOW, COLOR_BOW_FILL, "DROPPED BOW", true, tracers.get());
+                }
+            }
+        }
+
+        // render dropped gold ingots if gold esp is enabled
+        if (goldESP.get()) {
+            for (Entity entity : mc.theWorld.loadedEntityList) {
+                if (entity instanceof EntityItem item && item.getEntityItem() != null) {
+                    if (item.getEntityItem().getItem() == Items.gold_ingot) {
+                        renderEntityTarget(entity, partialTicks, COLOR_GOLD, COLOR_GOLD_FILL, "Gold", false, false);
+                    }
+                }
+            }
+        }
+
+        // render murderer esp, tracers, and distance nametag
+        if (murderer != null && murderer != mc.thePlayer && !murderer.isDead && mc.theWorld.playerEntities.contains(murderer)) {
+            if (esp.get()) {
+                renderEntityTarget(murderer, partialTicks, COLOR_MURDERER, COLOR_MURDERER_FILL, "MURDERER", true, tracers.get());
+            }
+        }
+
+        // render detective esp, tracers, and distance nametag
+        if (detective != null && detective != mc.thePlayer && !detective.isDead && mc.theWorld.playerEntities.contains(detective)) {
+            if (esp.get()) {
+                renderEntityTarget(detective, partialTicks, COLOR_DETECTIVE, COLOR_DETECTIVE_FILL, "DETECTIVE", true, tracers.get());
             }
         }
     }
 
-    @EventTarget
-    public void onWorldChange(WorldChangeEvent e) {
-        murderer = null;
-        detective = null;
+    private void renderEntityTarget(Entity entity, float partialTicks, Color outlineColor, Color fillColor, String label, boolean showText, boolean showTracer) {
+        double interpX = entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * partialTicks;
+        double interpY = entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partialTicks;
+        double interpZ = entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * partialTicks;
+
+        double renderX = interpX - mc.getRenderManager().renderPosX;
+        double renderY = interpY - mc.getRenderManager().renderPosY;
+        double renderZ = interpZ - mc.getRenderManager().renderPosZ;
+
+        float width = entity.width / 2.0f;
+        float height = entity.height;
+        AxisAlignedBB bb = new AxisAlignedBB(
+                renderX - width, renderY, renderZ - width,
+                renderX + width, renderY + height, renderZ + width
+        );
+
+        // draw clean 3d bounding box with translucent fill and crisp outline
+        GlStateManager.pushMatrix();
+        GlStateManager.enableBlend();
+        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glLineWidth(2.0F);
+        GlStateManager.disableTexture2D();
+        GlStateManager.disableDepth();
+        GlStateManager.depthMask(false);
+
+        RenderUtils.drawFilledBoundingBox(bb, fillColor);
+        RenderUtils.drawOutlineBoundingBox(bb, outlineColor);
+
+        GlStateManager.depthMask(true);
+        GlStateManager.enableDepth();
+        GlStateManager.enableTexture2D();
+        GlStateManager.disableBlend();
+        GlStateManager.popMatrix();
+
+        double dist = mc.thePlayer.getDistanceToEntity(entity);
+
+        // draw discreet tracer line from player eye level to target base
+        if (showTracer) {
+            drawTracerLine(renderX, renderY + height / 2.0, renderZ, outlineColor);
+        }
+
+        // draw tactical waypoint tag above entity
+        if (showText) {
+            String tag = String.format("%s [%.0fm]", label, dist);
+            drawTextTag(tag, interpX, interpY + height + 0.35, interpZ, dist, outlineColor);
+        }
     }
 
-    private void drawText(String value, double posX, double posY, double posZ, double dist) {
+    private void drawTracerLine(double x, double y, double z, Color color) {
+        GlStateManager.pushMatrix();
+        GlStateManager.disableDepth();
+        GlStateManager.enableBlend();
+        GlStateManager.disableTexture2D();
+        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glEnable(GL11.GL_LINE_SMOOTH);
+        GL11.glLineWidth(1.6f);
+
+        GL11.glColor4f(color.getRed() / 255.0f, color.getGreen() / 255.0f, color.getBlue() / 255.0f, color.getAlpha() / 255.0f);
+
+        // calculate forward sight vector from player eye position
+        Vec3 forward = new Vec3(0, 0, 1)
+                .rotatePitch(-(float) Math.toRadians(mc.thePlayer.rotationPitch))
+                .rotateYaw(-(float) Math.toRadians(mc.thePlayer.rotationYaw));
+
+        GL11.glBegin(GL11.GL_LINES);
+        GL11.glVertex3d(forward.xCoord, mc.thePlayer.getEyeHeight() + forward.yCoord, forward.zCoord);
+        GL11.glVertex3d(x, y, z);
+        GL11.glEnd();
+
+        GL11.glDisable(GL11.GL_LINE_SMOOTH);
+        GlStateManager.enableTexture2D();
+        GlStateManager.disableBlend();
+        GlStateManager.enableDepth();
+        GlStateManager.popMatrix();
+    }
+
+    private void drawTextTag(String value, double posX, double posY, double posZ, double dist, Color color) {
         posX -= mc.getRenderManager().viewerPosX;
         posY -= mc.getRenderManager().viewerPosY;
         posZ -= mc.getRenderManager().viewerPosZ;
-        GL11.glPushMatrix();
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glLineWidth(2.0f);
-        GL11.glDisable(GL11.GL_TEXTURE_2D);
-        GL11.glDisable(GL11.GL_DEPTH_TEST);
-        GL11.glDepthMask(false);
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
-        GL11.glEnable(GL11.GL_DEPTH_TEST);
-        GL11.glDepthMask(true);
-        GL11.glDisable(GL11.GL_BLEND);
-        GL11.glPopMatrix();
+
         GlStateManager.pushMatrix();
-        GlStateManager.translate((float) posX, (float) posY + 1, (float) posZ);
+        GlStateManager.translate((float) posX, (float) posY, (float) posZ);
         GlStateManager.rotate(-mc.getRenderManager().playerViewY, 0.0f, 1.0f, 0.0f);
         GlStateManager.rotate((mc.gameSettings.thirdPersonView == 2 ? -1 : 1) * mc.getRenderManager().playerViewX, 1.0f, 0.0f, 0.0f);
-        float scale = Math.min(Math.max(0.02266667f, (float) (0.001500000013038516 * dist)), 0.07f);
+
+        float scale = Math.min(Math.max(0.016f, (float) (0.0018 * dist)), 0.045f);
         GlStateManager.scale(-scale, -scale, -scale);
         GlStateManager.depthMask(false);
         GlStateManager.disableDepth();
-        Fonts.interSemiBold.get(47).drawOutlinedString(value, -((float) Fonts.interSemiBold.get(47).getStringWidth(value) / 2) + scale * 3.5f, -(123.805f * scale - 2.47494f), Color.blue.getRGB(), Color.BLACK.getRGB());
+
+        int textWidth = Fonts.interSemiBold.get(20).getStringWidth(value);
+        int halfWidth = textWidth / 2;
+
+        // render subtle dark backdrop for maximum legibility through complex map geometry
+        RenderUtils.drawRoundedRect(-halfWidth - 4, -2, textWidth + 8, 14, 3, new Color(15, 15, 15, 180).getRGB());
+        Fonts.interSemiBold.get(20).drawStringWithShadow(value, -halfWidth, 1, color.getRGB());
+
         GlStateManager.enableDepth();
         GlStateManager.depthMask(true);
         GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
         GlStateManager.popMatrix();
+    }
+
+    @EventTarget
+    public void onRender2D(Render2DEvent e) {
+        ScaledResolution sr = new ScaledResolution(mc);
+
+        // proximity murderer warning banner at screen top
+        if (proximityAlert.get() && murderer != null && murderer != mc.thePlayer && !murderer.isDead && mc.theWorld.playerEntities.contains(murderer)) {
+            double distance = mc.thePlayer.getDistanceToEntity(murderer);
+            if (distance <= 18.0) {
+                String warningText = String.format("! MURDERER NEARBY: %.1fm !", distance);
+                int bannerWidth = Fonts.interBold.get(22).getStringWidth(warningText);
+                int bannerX = (sr.getScaledWidth() - bannerWidth) / 2;
+                int bannerY = 45;
+
+                RenderUtils.drawRoundedRect(bannerX - 8, bannerY - 4, bannerWidth + 16, 20, 4, new Color(25, 0, 0, 210).getRGB());
+                Fonts.interBold.get(22).drawStringWithShadow(warningText, bannerX, bannerY, COLOR_MURDERER.getRGB());
+            }
+        }
+
+        // clean compact role hud
+        if (displayHUD.get()) {
+            float startX = hudX.get();
+            float startY = hudY.get();
+
+            String mName = (murderer != null) ? murderer.getName() : "Unknown";
+            int mColor = (murderer != null) ? COLOR_MURDERER.getRGB() : new Color(160, 160, 160).getRGB();
+
+            String dName;
+            int dColor;
+            if (detective != null) {
+                dName = detective.getName();
+                dColor = COLOR_DETECTIVE.getRGB();
+            } else if (detectiveDied) {
+                dName = "Bow Dropped!";
+                dColor = COLOR_BOW.getRGB();
+            } else {
+                dName = "Unknown";
+                dColor = new Color(160, 160, 160).getRGB();
+            }
+
+            RenderUtils.drawRoundedRect(startX - 6, startY - 6, 175, 40, 5, new Color(18, 18, 22, 190).getRGB());
+
+            Fonts.interRegular.get(16).drawStringWithShadow("Murderer: ", startX, startY, new Color(200, 200, 200).getRGB());
+            Fonts.interSemiBold.get(16).drawStringWithShadow(mName, startX + Fonts.interRegular.get(16).getStringWidth("Murderer: "), startY, mColor);
+
+            Fonts.interRegular.get(16).drawStringWithShadow("Detective: ", startX, startY + 16, new Color(200, 200, 200).getRGB());
+            Fonts.interSemiBold.get(16).drawStringWithShadow(dName, startX + Fonts.interRegular.get(16).getStringWidth("Detective: "), startY + 16, dColor);
+        }
     }
 }
