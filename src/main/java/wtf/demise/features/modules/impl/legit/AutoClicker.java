@@ -1,6 +1,7 @@
 package wtf.demise.features.modules.impl.legit;
 
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.item.ItemSword;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
 import org.lwjglx.input.Mouse;
@@ -20,7 +21,7 @@ public class AutoClicker extends Module {
     private final SliderValue lminCPS = new SliderValue("CPS (left min)", 9.0f, 1.0f, 20.0f, 0.5f, this, left::get);
     private final SliderValue lmaxCPS = new SliderValue("CPS (left max)", 12.0f, 1.0f, 20.0f, 0.5f, this, left::get);
     private final BoolValue breakBlocks = new BoolValue("Break blocks (left)", true, this, left::get);
-    private final SliderValue jitter = new SliderValue("Jitter", 1.8f, 0.0f, 5.0f, 0.1f, this, left::get);
+    private final SliderValue jitter = new SliderValue("Jitter", 0.0f, 0.0f, 5.0f, 0.1f, this, left::get);
     private final BoolValue abnormalJitter = new BoolValue("Abnormal jitter", true, this, left::get);
 
     private final BoolValue right = new BoolValue("Right click", true, this);
@@ -70,66 +71,54 @@ public class AutoClicker extends Module {
     public void onGame(GameEvent e) {
         // guard against click simulation while inside inventory menus, chat, or when window lost focus
         if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null || !mc.inGameHasFocus) {
-            if (leftPendingRelease && mc.gameSettings != null) {
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
-                leftPendingRelease = false;
-            }
-            if (rightPendingRelease && mc.gameSettings != null) {
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
-                rightPendingRelease = false;
-            }
             return;
         }
 
         if (left.get()) {
-            // poll physical left mouse button directly via lwjgl to mirror external clicker behavior
-            boolean isPhysicalLeftDown = Mouse.isButtonDown(0) || mc.gameSettings.keyBindAttack.isKeyDown();
+            // poll physical left mouse button directly via lwjgl mouse polling
+            boolean isPhysicalLeftDown = Mouse.isButtonDown(0);
 
             if (isPhysicalLeftDown) {
-                // allow native block mining to proceed uninterrupted if breakblocks option is active
-                boolean pointingAtBlock = mc.objectMouseOver != null && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK;
+                // allow block breaking to continue uninterrupted only when actively destroying a block
+                boolean activelyMining = breakBlocks.get() && mc.playerController != null && mc.playerController.getIsHittingBlock();
 
-                if (breakBlocks.get() && pointingAtBlock) {
-                    // maintain attack key for normal block destruction without artificial click gaps
+                if (activelyMining) {
+                    // maintain attack key state so mining progress is not reset by click pulses
                     KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), true);
-                } else if (!mc.thePlayer.isUsingItem()) {
-                    // execute authentic press, hold, and release state lifecycle
-                    if (leftPendingRelease) {
-                        if (leftHoldTimer.hasTimeElapsed(leftHoldDuration)) {
-                            // release button after authentic physical micro-switch hold time
-                            KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
-                            leftPendingRelease = false;
+                } else {
+                    // permit clicks while sword blocking but pause when eating food, drinking potions, or drawing bow
+                    boolean isUsingNonSword = mc.thePlayer.isUsingItem() &&
+                            (mc.thePlayer.getItemInUse() == null || !(mc.thePlayer.getItemInUse().getItem() instanceof ItemSword));
+
+                    if (!isUsingNonSword) {
+                        // ensure attack key state is ungrabbed when not actively mining so block hitting is not triggered
+                        KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
+
+                        if (leftTimer.hasTimeElapsed(nextLeftDelay)) {
+                            // zero out counter before and after click to bypass native 10-tick air swing lockout
+                            mc.leftClickCounter = 0;
+
+                            // execute immediate attack through client click handler
+                            mc.clickMouse();
+
+                            // ensure counter remains clear to prevent miss penalty from stalling subsequent clicks
+                            mc.leftClickCounter = 0;
+
+                            leftTimer.reset();
+
+                            // calculate next delay with gaussian distribution and organic variance
+                            nextLeftDelay = calculateNextDelay(lminCPS.get(), lmaxCPS.get(), true);
+
+                            // apply subtle motor coordination cursor jitter if enabled
+                            if (jitter.get() > 0.0f) {
+                                applyJitter();
+                            }
                         }
-                    } else if (leftTimer.hasTimeElapsed(nextLeftDelay)) {
-                        // zero out counter before and after click to bypass native 10-tick air swing lockout
-                        mc.leftClickCounter = 0;
-
-                        // pulse keybind to simulate authentic hardware press
-                        KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), true);
-                        KeyBinding.onTick(mc.gameSettings.keyBindAttack.getKeyCode());
-
-                        mc.clickMouse();
-                        mc.leftClickCounter = 0;
-
-                        leftTimer.reset();
-                        leftHoldTimer.reset();
-                        leftPendingRelease = true;
-
-                        // calculate switch hold duration using gaussian distribution
-                        leftHoldDuration = calculateHoldDuration();
-
-                        // calculate next delay with gaussian curve and human fatigue drops
-                        nextLeftDelay = calculateNextDelay(lminCPS.get(), lmaxCPS.get(), true);
-
-                        // apply motor coordination cursor jitter during click bursts
-                        applyJitter();
                     }
                 }
             } else {
-                if (leftPendingRelease) {
-                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
-                    leftPendingRelease = false;
-                } else if (!mc.gameSettings.keyBindAttack.isKeyDown()) {
+                // ensure attack key is released when physical button is not depressed and not actively mining
+                if (mc.gameSettings != null && mc.playerController != null && !mc.playerController.getIsHittingBlock()) {
                     KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
                 }
             }
@@ -137,39 +126,21 @@ public class AutoClicker extends Module {
 
         if (right.get()) {
             // poll physical right mouse button directly via lwjgl
-            boolean isPhysicalRightDown = Mouse.isButtonDown(1) || mc.gameSettings.keyBindUseItem.isKeyDown();
+            boolean isPhysicalRightDown = Mouse.isButtonDown(1);
 
             if (isPhysicalRightDown) {
-                if (rightPendingRelease) {
-                    if (rightHoldTimer.hasTimeElapsed(rightHoldDuration)) {
-                        // release right mouse button after switch hold time
-                        KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
-                        rightPendingRelease = false;
-                    }
-                } else if (rightTimer.hasTimeElapsed(nextRightDelay)) {
-                    // clear native 4-tick right click cooldown timer
+                if (rightTimer.hasTimeElapsed(nextRightDelay)) {
+                    // clear native 4-tick right click cooldown delay
                     mc.rightClickDelayTimer = 0;
 
-                    // pulse keybind for right click simulation
-                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), true);
-                    KeyBinding.onTick(mc.gameSettings.keyBindUseItem.getKeyCode());
-
                     mc.rightClickMouse();
+
                     mc.rightClickDelayTimer = 0;
 
                     rightTimer.reset();
-                    rightHoldTimer.reset();
-                    rightPendingRelease = true;
 
-                    rightHoldDuration = calculateHoldDuration();
+                    // calculate next right click delay
                     nextRightDelay = calculateNextDelay(rminCPS.get(), rmaxCPS.get(), false);
-                }
-            } else {
-                if (rightPendingRelease) {
-                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
-                    rightPendingRelease = false;
-                } else if (!mc.gameSettings.keyBindUseItem.isKeyDown()) {
-                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
                 }
             }
         }
