@@ -1893,8 +1893,10 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
     }
 
     public void updateChunks(long finishTimeNano) {
-        finishTimeNano = (long) ((double) finishTimeNano + 1.0E8D);
-        this.displayListEntitiesDirty |= this.renderDispatcher.runChunkUploads(finishTimeNano);
+        long startNano = System.nanoTime();
+        // cap gpu chunk upload budget to 4ms when there is a backlog so heavy block bursts spread across frames smoothly
+        long uploadDeadline = this.chunksToUpdate.size() > 4 ? startNano + 4_000_000L : (long) ((double) finishTimeNano + 1.0E8D);
+        this.displayListEntitiesDirty |= this.renderDispatcher.runChunkUploads(uploadDeadline);
 
         if (!this.chunksToUpdateForced.isEmpty()) {
             Iterator iterator = this.chunksToUpdateForced.iterator();
@@ -1927,11 +1929,17 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 
         double d1 = 0.0D;
         int i = Config.getUpdatesPerFrame();
+        int processed = 0;
 
         if (!this.chunksToUpdate.isEmpty()) {
             Iterator<RenderChunk> iterator1 = this.chunksToUpdate.iterator();
 
             while (iterator1.hasNext()) {
+                // yield remaining chunk rebuilds to next frame once our 4ms budget is spent (after at least 1 chunk)
+                if (processed > 0 && (System.nanoTime() - startNano) > 4_000_000L) {
+                    break;
+                }
+
                 RenderChunk renderchunk1 = iterator1.next();
                 boolean flag = renderchunk1.isChunkRegionEmpty();
                 boolean flag1;
@@ -1948,6 +1956,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 
                 renderchunk1.setNeedsUpdate(false);
                 iterator1.remove();
+                processed++;
 
                 if (!flag) {
                     double d0 = 2.0D * RenderChunkUtils.getRelativeBufferSize(renderchunk1);

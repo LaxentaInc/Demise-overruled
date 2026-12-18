@@ -361,7 +361,9 @@ public class RenderManager {
                 }
 
                 try {
-                    if (forceRenderOutlines || !this.renderOutlines) {
+                    // skip expensive ground shadow projection for non-burning armor stands (e.g. moving decorative trains)
+                    boolean skipShadow = entity instanceof net.minecraft.entity.item.EntityArmorStand && !entity.isBurning();
+                    if (!skipShadow && (forceRenderOutlines || !this.renderOutlines)) {
                         render.doRenderShadowAndFire(entity, x, y, z, entityYaw, partialTicks);
                     }
                 } catch (Throwable throwable1) {

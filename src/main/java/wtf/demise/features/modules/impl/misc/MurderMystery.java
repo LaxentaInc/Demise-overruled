@@ -340,29 +340,20 @@ public class MurderMystery extends Module {
 
         float partialTicks = event.partialTicks();
 
-        // render dropped bows from both armor stands and dropped items
-        if (renderDroppedBow.get()) {
+        // single-pass scan for dropped bows and gold ingots to avoid iterating loadedEntityList twice per frame
+        boolean checkBow = renderDroppedBow.get();
+        boolean checkGold = goldESP.get();
+        if (checkBow || checkGold) {
             for (Entity entity : mc.theWorld.loadedEntityList) {
-                boolean isBow = false;
-
-                if (entity instanceof EntityArmorStand stand) {
-                    // safe null-check on armor stand held equipment
-                    isBow = stand.getHeldItem() != null && isBowItem(stand.getHeldItem());
-                } else if (entity instanceof EntityItem item) {
-                    isBow = item.getEntityItem() != null && isBowItem(item.getEntityItem());
-                }
-
-                if (isBow) {
-                    renderEntityTarget(entity, partialTicks, COLOR_BOW, COLOR_BOW_FILL, "DROPPED BOW", true, tracers.get());
-                }
-            }
-        }
-
-        // render dropped gold ingots if gold esp is enabled
-        if (goldESP.get()) {
-            for (Entity entity : mc.theWorld.loadedEntityList) {
-                if (entity instanceof EntityItem item && item.getEntityItem() != null) {
-                    if (item.getEntityItem().getItem() == Items.gold_ingot) {
+                if (checkBow && entity instanceof EntityArmorStand stand) {
+                    if (stand.getHeldItem() != null && isBowItem(stand.getHeldItem())) {
+                        renderEntityTarget(entity, partialTicks, COLOR_BOW, COLOR_BOW_FILL, "DROPPED BOW", true, tracers.get());
+                    }
+                } else if (entity instanceof EntityItem item && item.getEntityItem() != null) {
+                    ItemStack stack = item.getEntityItem();
+                    if (checkBow && isBowItem(stack)) {
+                        renderEntityTarget(entity, partialTicks, COLOR_BOW, COLOR_BOW_FILL, "DROPPED BOW", true, tracers.get());
+                    } else if (checkGold && stack.getItem() == Items.gold_ingot) {
                         renderEntityTarget(entity, partialTicks, COLOR_GOLD, COLOR_GOLD_FILL, "Gold", false, false);
                     }
                 }

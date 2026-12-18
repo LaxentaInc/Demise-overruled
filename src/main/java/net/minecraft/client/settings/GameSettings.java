@@ -72,8 +72,8 @@ public class GameSettings {
     public boolean anaglyph;
     public boolean fboEnable = true;
     public int limitFramerate = 120;
-    public int clouds = 2;
-    public boolean fancyGraphics = true;
+    public int clouds = 0;
+    public boolean fancyGraphics = false;
     public int ambientOcclusion = 2;
     public List<String> resourcePacks = Lists.newArrayList();
     public List<String> incompatibleResourcePacks = Lists.newArrayList();
@@ -161,7 +161,7 @@ public class GameSettings {
     public int particleSetting;
     public String language;
     public boolean forceUnicodeFont;
-    public int ofFogType = 1;
+    public int ofFogType = 3;
     public float ofFogStart = 0.8F;
     public int ofMipmapType = 0;
     public boolean ofOcclusionFancy = false;
@@ -173,11 +173,11 @@ public class GameSettings {
     public float ofAoLevel = 1.0F;
     public int ofAaLevel = 0;
     public int ofAfLevel = 1;
-    public int ofClouds = 0;
+    public int ofClouds = 3;
     public float ofCloudsHeight = 0.0F;
-    public int ofTrees = 0;
-    public int ofRain = 0;
-    public int ofDroppedItems = 0;
+    public int ofTrees = 1;
+    public int ofRain = 1;
+    public int ofDroppedItems = 1;
     public int ofBetterGrass = 3;
     public int ofAutoSaveTicks = 4000;
     public boolean ofLagometer = false;
@@ -185,9 +185,9 @@ public class GameSettings {
     public boolean ofShowFps = false;
     public boolean ofWeather = true;
     public boolean ofSky = true;
-    public boolean ofStars = true;
-    public boolean ofSunMoon = true;
-    public int ofVignette = 0;
+    public boolean ofStars = false;
+    public boolean ofSunMoon = false;
+    public int ofVignette = 1;
     public int ofChunkUpdates = 1;
     public boolean ofChunkUpdatesDynamic = false;
     public int ofTime = 0;
@@ -207,7 +207,7 @@ public class GameSettings {
     public boolean ofEmissiveTextures = true;
     public boolean ofFastMath = true;
     public boolean ofFastRender = true;
-    public int ofTranslucentBlocks = 0;
+    public int ofTranslucentBlocks = 1;
     public boolean ofDynamicFov = true;
     public boolean ofAlternateBlocks = true;
     public int ofDynamicLights = 3;
@@ -1232,11 +1232,11 @@ public class GameSettings {
                     break;
 
                 case 3:
-                    this.ofFogType = 1;
+                    this.ofFogType = 3;
                     break;
 
                 default:
-                    this.ofFogType = 1;
+                    this.ofFogType = 3;
             }
         }
 
@@ -2347,9 +2347,9 @@ public class GameSettings {
         this.enableVsync = false;
         this.updateVSync();
         this.mipmapLevels = 4;
-        this.fancyGraphics = true;
+        this.fancyGraphics = false;
         this.ambientOcclusion = 2;
-        this.clouds = 2;
+        this.clouds = 0;
         this.fovSetting = 70.0F;
         this.gammaSetting = 0.0F;
         this.guiScale = 0;
@@ -2357,7 +2357,7 @@ public class GameSettings {
         this.heldItemTooltips = true;
         this.useVbo = true;
         this.forceUnicodeFont = false;
-        this.ofFogType = 1;
+        this.ofFogType = 3;
         this.ofFogStart = 0.8F;
         this.ofMipmapType = 0;
         this.ofOcclusionFancy = false;
@@ -2369,7 +2369,7 @@ public class GameSettings {
         this.ofRenderRegions = false;
         this.ofFastMath = true;
         this.ofFastRender = true;
-        this.ofTranslucentBlocks = 0;
+        this.ofTranslucentBlocks = 1;
         this.ofDynamicFov = true;
         this.ofAlternateBlocks = true;
         this.ofDynamicLights = 3;
@@ -2380,10 +2380,10 @@ public class GameSettings {
         this.ofAoLevel = 1.0F;
         this.ofAaLevel = 0;
         this.ofAfLevel = 1;
-        this.ofClouds = 0;
+        this.ofClouds = 3;
         this.ofCloudsHeight = 0.0F;
-        this.ofTrees = 0;
-        this.ofRain = 0;
+        this.ofTrees = 1;
+        this.ofRain = 1;
         this.ofBetterGrass = 3;
         this.ofAutoSaveTicks = 4000;
         this.ofLagometer = false;
@@ -2391,9 +2391,9 @@ public class GameSettings {
         this.ofProfiler = false;
         this.ofWeather = true;
         this.ofSky = true;
-        this.ofStars = true;
-        this.ofSunMoon = true;
-        this.ofVignette = 0;
+        this.ofStars = false;
+        this.ofSunMoon = false;
+        this.ofVignette = 1;
         this.ofChunkUpdates = 1;
         this.ofChunkUpdatesDynamic = false;
         this.ofTime = 0;
