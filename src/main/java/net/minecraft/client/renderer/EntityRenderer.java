@@ -1353,16 +1353,20 @@ public class EntityRenderer implements IResourceManagerReloadListener {
         mc.mcProfiler.endStartSection("terrain_setup");
         checkLoadVisibleChunks(entity, partialTicks, icamera, mc.thePlayer.isSpectator());
 
+        long profTerrainSetup = FrameProfiler.begin();
         if (flag) {
             ShadersRender.setupTerrain(renderglobal, entity, partialTicks, icamera, frameCount++, mc.thePlayer.isSpectator());
         } else {
             renderglobal.setupTerrain(entity, partialTicks, icamera, frameCount++, mc.thePlayer.isSpectator());
         }
+        FrameProfiler.endStage("terrain_setup", profTerrainSetup);
 
         if (pass == 0 || pass == 2) {
             mc.mcProfiler.endStartSection("updatechunks");
             Lagometer.timerChunkUpload.start();
+            long profChunkUpd = FrameProfiler.begin();
             mc.renderGlobal.updateChunks(finishTimeNano);
+            FrameProfiler.endStage("chunk_update", profChunkUpd);
             Lagometer.timerChunkUpload.end();
         }
 
@@ -1377,6 +1381,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             ShadersRender.beginTerrainSolid();
         }
 
+        long profBlocks = FrameProfiler.begin();
         renderglobal.renderBlockLayer(EnumWorldBlockLayer.SOLID, partialTicks, pass, entity);
         GlStateManager.enableAlpha();
 
@@ -1399,6 +1404,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
         if (flag) {
             ShadersRender.endTerrain();
         }
+        FrameProfiler.endStage("blocks", profBlocks);
 
         Lagometer.timerTerrain.end();
         GlStateManager.shadeModel(7424);
@@ -1415,7 +1421,9 @@ public class EntityRenderer implements IResourceManagerReloadListener {
                 Reflector.callVoid(Reflector.ForgeHooksClient_setRenderPass, 0);
             }
 
+            long profEntities = FrameProfiler.begin();
             renderglobal.renderEntities(entity, icamera, partialTicks);
+            FrameProfiler.endStage("entities", profEntities);
 
             if (Reflector.ForgeHooksClient_setRenderPass.exists()) {
                 Reflector.callVoid(Reflector.ForgeHooksClient_setRenderPass, -1);
@@ -1471,6 +1479,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
                 Shaders.beginLitParticles();
             }
 
+            long profParticles = FrameProfiler.begin();
             effectrenderer.renderLitParticles(entity, partialTicks);
             RenderHelper.disableStandardItemLighting();
             setupFog(0, partialTicks);
@@ -1481,6 +1490,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             }
 
             effectrenderer.renderParticles(entity, partialTicks);
+            FrameProfiler.endStage("particles", profParticles);
 
             if (flag) {
                 Shaders.endParticles();
@@ -1531,7 +1541,9 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             Shaders.beginWater();
         }
 
+        long profTrans = FrameProfiler.begin();
         renderglobal.renderBlockLayer(EnumWorldBlockLayer.TRANSLUCENT, partialTicks, pass, entity);
+        FrameProfiler.endStage("translucent", profTrans);
 
         if (flag) {
             Shaders.endWater();
@@ -1565,7 +1577,9 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 
         mc.mcProfiler.endStartSection("hand");
 
+        long prof3D = FrameProfiler.begin();
         Demise.INSTANCE.getEventManager().call(new Render3DEvent(partialTicks, new ScaledResolution(mc)));
+        FrameProfiler.endStage("render3d", prof3D);
 
         if (renderHand && !Shaders.isShadowPass) {
             if (flag) {
@@ -1575,11 +1589,13 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 
             GlStateManager.clear(256);
 
+            long profHand = FrameProfiler.begin();
             if (flag) {
                 ShadersRender.renderFPOverlay(this, partialTicks, pass);
             } else {
                 renderHand(partialTicks, pass);
             }
+            FrameProfiler.endStage("hand", profHand);
 
             renderWorldDirections(partialTicks);
         }
