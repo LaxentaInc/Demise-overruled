@@ -45,7 +45,7 @@ public class ModuleManager {
 
     private static final Set<Class<? extends Module>> MISC_MODULES = Set.of(
             AnnoyUtils.class, AutoQueue.class, AutoRegister.class, ExplosionBlock.class, FlagDetector.class,
-            InventorySync.class, MurderMystery.class, Test.class, Twerk.class, BloxdPhysics.class, Gambling.class,
+            InventorySync.class, MurderMystery.class, RenderProfiler.class, Test.class, Twerk.class, BloxdPhysics.class, Gambling.class,
             AutoMeow.class, CheatDetector.class, Translator.class, Spammer.class, InputFix.class, RealLag.class,
             KillInsults.class, TellyRecorder.class, CombatRecorder.class, AimRecorder.class, JumpResetRecorder.class
     );

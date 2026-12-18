@@ -38,6 +38,7 @@ import wtf.demise.events.impl.render.Render2DEvent;
 import wtf.demise.features.modules.impl.visual.CustomWidgetsModule;
 import wtf.demise.features.modules.impl.visual.Interface;
 import wtf.demise.features.modules.impl.visual.Shaders;
+import wtf.demise.utils.render.FrameProfiler;
 import wtf.demise.gui.ingame.CustomWidgets;
 import wtf.demise.utils.misc.SpoofSlotUtils;
 
@@ -296,8 +297,13 @@ public class GuiIngame extends Gui {
             this.overlayPlayerList.updatePlayerList(false);
         }
 
+        long profShaders = FrameProfiler.begin();
         Demise.INSTANCE.getModuleManager().getModule(Shaders.class).renderShaders();
+        FrameProfiler.endStage("shaders", profShaders);
+
+        long prof2D = FrameProfiler.begin();
         Demise.INSTANCE.getEventManager().call(new Render2DEvent(partialTicks, scaledresolution));
+        FrameProfiler.endStage("render2d", prof2D);
 
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         GlStateManager.disableLighting();

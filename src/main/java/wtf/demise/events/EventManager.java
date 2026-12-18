@@ -3,6 +3,9 @@ package wtf.demise.events;
 import wtf.demise.events.annotations.EventPriority;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.Event;
+import wtf.demise.events.impl.render.Render2DEvent;
+import wtf.demise.events.impl.render.Render3DEvent;
+import wtf.demise.utils.render.FrameProfiler;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
@@ -48,11 +51,18 @@ public class EventManager {
 
             for (Annotation annotation : annotations) {
                 if (annotation.annotationType() == EventTarget.class && method.getParameterTypes().length == 1) {
+                    method.setAccessible(true);
                     registeredMethodMap.put(method, method.getParameterTypes()[0]);
                     methodObjectMap.put(method, obj);
 
                     Class<? extends Event> eventClass = method.getParameterTypes()[0].asSubclass(Event.class);
-                    priorityMethodMap.computeIfAbsent(eventClass, k -> new CopyOnWriteArrayList<>()).add(method);
+                    List<Method> list = priorityMethodMap.computeIfAbsent(eventClass, k -> new CopyOnWriteArrayList<>());
+                    list.add(method);
+                    // sort once on registration instead of copying and sorting on every single event dispatch
+                    list.sort(Comparator.comparingInt(m -> {
+                        EventPriority priority = m.getAnnotation(EventPriority.class);
+                        return (priority != null) ? priority.value() : 10;
+                    }));
                 }
             }
         }
@@ -90,18 +100,17 @@ public class EventManager {
 
         List<Method> methods = priorityMethodMap.get(eventClass);
         if (methods != null) {
-            methods.sort(Comparator.comparingInt(method -> {
-                EventPriority priority = method.getAnnotation(EventPriority.class);
-                return (priority != null) ? priority.value() : 10;
-            }));
-
+            boolean profileListeners = FrameProfiler.isActive() && (event instanceof Render2DEvent || event instanceof Render3DEvent);
             for (Method method : methods) {
                 Object obj = methodObjectMap.get(method);
-                method.setAccessible(true);
+                long t0 = profileListeners ? System.nanoTime() : 0L;
                 try {
                     method.invoke(obj, event);
                 } catch (Exception e) {
                     //e.printStackTrace();
+                }
+                if (profileListeners) {
+                    FrameProfiler.recordListener(obj.getClass().getSimpleName() + "." + method.getName(), System.nanoTime() - t0);
                 }
             }
         }

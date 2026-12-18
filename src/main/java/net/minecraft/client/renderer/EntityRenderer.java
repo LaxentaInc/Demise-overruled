@@ -84,6 +84,7 @@ import wtf.demise.features.modules.impl.visual.Atmosphere;
 import wtf.demise.features.modules.impl.visual.NoHurtCam;
 import wtf.demise.features.modules.impl.visual.ThirdPersonDistance;
 import wtf.demise.gui.mainmenu.GuiMainMenu;
+import wtf.demise.utils.render.FrameProfiler;
 import wtf.demise.utils.math.MathUtils;
 
 import java.io.IOException;
@@ -1086,7 +1087,9 @@ public class EntityRenderer implements IResourceManagerReloadListener {
                 j = Math.max(j, 60);
                 long k = System.nanoTime() - nanoTime;
                 long l = Math.max((long) (1000000000 / j / 4) - k, 0L);
+                long profWorld = FrameProfiler.begin();
                 renderWorld(partialTicks, System.nanoTime() + l);
+                FrameProfiler.endStage("world", profWorld);
 
                 if (OpenGlHelper.shadersSupported) {
                     mc.renderGlobal.renderEntityOutlineFramebuffer();
@@ -1107,7 +1110,9 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 
                 if (!mc.gameSettings.hideGUI || mc.currentScreen != null) {
                     GlStateManager.alphaFunc(516, 0.1F);
+                    long profGui = FrameProfiler.begin();
                     mc.ingameGUI.renderGameOverlay(partialTicks);
+                    FrameProfiler.endStage("gui_overlay", profGui);
 
                     if (mc.gameSettings.ofShowFps && !mc.gameSettings.showDebugInfo) {
                         Config.drawFps();

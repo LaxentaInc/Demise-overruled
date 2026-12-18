@@ -120,7 +120,8 @@ public class Display {
         glfwWindowHint(GLFW_SRGB_CAPABLE, GLFW_TRUE);
         glfwWindowHint(GLFW_DOUBLEBUFFER, GLFW_TRUE);
         glfwWindowHint(GLFW_CONTEXT_NO_ERROR, GLFW_FALSE);
-        glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
+        // disable opengl debug context so intel/igpu drivers skip per-call validation and sync overhead
+        glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_FALSE);
 
         // create initial window at windowed size (fallback to 1280x720 if mode is desktop-sized at startup)
         int initW = (mode.getWidth() >= monitorWidth && mode.getHeight() >= monitorHeight) ? Math.min(1280, monitorWidth) : mode.getWidth();

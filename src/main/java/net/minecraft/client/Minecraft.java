@@ -814,6 +814,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
 
         TickBase tickBase = Demise.INSTANCE.getModuleManager().getModule(TickBase.class);
 
+        long profTick = wtf.demise.utils.render.FrameProfiler.begin();
         for (int j = 0; j < this.timer.elapsedTicks; ++j) {
             skippedTick = tickBase.skipTick();
             if (skippedTick) {
@@ -822,6 +823,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
 
             this.runTick();
         }
+        wtf.demise.utils.render.FrameProfiler.endStage("tick", profTick);
 
         this.mcProfiler.endStartSection("preRenderErrors");
         long i1 = System.nanoTime() - l;
@@ -866,12 +868,16 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
         this.framebufferMc.unbindFramebuffer();
         GlStateManager.popMatrix();
         GlStateManager.pushMatrix();
+        long profBlit = wtf.demise.utils.render.FrameProfiler.begin();
         this.framebufferMc.framebufferRender(this.displayWidth, this.displayHeight);
+        wtf.demise.utils.render.FrameProfiler.endStage("fbo_blit", profBlit);
         GlStateManager.popMatrix();
         GlStateManager.pushMatrix();
         GlStateManager.popMatrix();
         this.mcProfiler.startSection("root");
+        long profSwap = wtf.demise.utils.render.FrameProfiler.begin();
         this.updateDisplay();
+        wtf.demise.utils.render.FrameProfiler.endStage("swap", profSwap);
         // removed thread yield here to prevent cpu core busy spinning on windows thread scheduler
         this.mcProfiler.startSection("stream");
         this.mcProfiler.startSection("update");

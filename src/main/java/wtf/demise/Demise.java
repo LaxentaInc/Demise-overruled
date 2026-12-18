@@ -80,7 +80,6 @@ public class Demise {
         initializeViaMCP();
         setupDiscordRPC();
         setupSystemTray();
-        handleFastRender();
 
         // linux multiplayer fix
         if (LWJGLUtil.getPlatform() == 1) {
