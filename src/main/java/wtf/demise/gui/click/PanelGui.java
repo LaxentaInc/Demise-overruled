@@ -79,24 +79,24 @@ public class PanelGui extends GuiScreen {
     private static final String CLIENT_BUILD = "#0001";
     private static final String CLIENT_BUILD_DATE = "2026-10-31";
 
-    // ---- palette ----
-    private static final Color BG_WINDOW = new Color(10, 13, 19, 255);
-    private static final Color BG_SIDEBAR = new Color(7, 10, 15, 255);
-    private static final Color BORDER_WINDOW = new Color(38, 48, 68, 255);
-    private static final Color ACCENT_BLUE = new Color(0, 132, 255, 255);
-    private static final Color ACCENT_CYAN = new Color(33, 150, 243, 255);
-    private static final Color PILL_ACTIVE_BG = new Color(0, 132, 255, 45);
-    private static final Color PILL_ACTIVE_BORDER = new Color(0, 150, 255, 220);
-    private static final Color BUTTON_BG = new Color(18, 24, 34, 250);
-    private static final Color BUTTON_BG_HOVER = new Color(26, 36, 52, 250);
-    private static final Color BUTTON_BORDER = new Color(42, 54, 76, 255);
-    private static final Color BUTTON_BORDER_HOVER = new Color(0, 132, 255, 180);
-    private static final Color TEXT_PRIMARY = new Color(245, 248, 255, 255);
-    private static final Color TEXT_BODY = new Color(215, 225, 240, 255);
-    private static final Color TEXT_MUTED = new Color(155, 168, 188, 255);
-    private static final Color TEXT_FAINT = new Color(110, 122, 142, 255);
-    private static final Color STATUS_GREEN = new Color(76, 217, 100, 255);
-    private static final Color DIVIDER = new Color(42, 54, 76, 160);
+    // ---- warm old-paper editorial palette ----
+    private static final Color BG_WINDOW = new Color(246, 242, 234, 255);
+    private static final Color BG_SIDEBAR = new Color(237, 230, 216, 255);
+    private static final Color BORDER_WINDOW = new Color(216, 206, 188, 255);
+    private static final Color ACCENT_BLUE = new Color(185, 56, 41, 255);
+    private static final Color ACCENT_CYAN = new Color(185, 56, 41, 255);
+    private static final Color PILL_ACTIVE_BG = new Color(185, 56, 41, 20);
+    private static final Color PILL_ACTIVE_BORDER = new Color(185, 56, 41, 170);
+    private static final Color BUTTON_BG = new Color(250, 247, 241, 255);
+    private static final Color BUTTON_BG_HOVER = new Color(241, 235, 223, 255);
+    private static final Color BUTTON_BORDER = new Color(214, 204, 186, 255);
+    private static final Color BUTTON_BORDER_HOVER = new Color(185, 56, 41, 160);
+    private static final Color TEXT_PRIMARY = new Color(28, 25, 23, 255);
+    private static final Color TEXT_BODY = new Color(63, 58, 54, 255);
+    private static final Color TEXT_MUTED = new Color(120, 113, 108, 255);
+    private static final Color TEXT_FAINT = new Color(164, 156, 146, 255);
+    private static final Color STATUS_GREEN = new Color(47, 125, 78, 255);
+    private static final Color DIVIDER = new Color(218, 208, 190, 220);
 
     // ---- sidebar navigation ----
     private static class NavItem {
@@ -236,9 +236,9 @@ public class PanelGui extends GuiScreen {
         // re-stroke the border on top so the sidebar doesn't swallow the frame
         RoundedUtils.drawRoundOutline(posX, posY, width, height, 10.0f, 1.0f, new Color(0, 0, 0, 0), BORDER_WINDOW);
 
-        // brand wordmark: stylish two-line edition lockup
-        Fonts.urbanist.get(19.0f).drawString("DEMISE", posX + 14.0f, posY + 8.5f, Color.white.getRGB());
-        Fonts.urbanist.get(11.5f).drawString("OVERRULED", posX + 14.0f, posY + 23.5f, ACCENT_CYAN.getRGB());
+        // brand wordmark: thin editorial lockup on warm paper
+        Fonts.outfitThin.get(20.0f).drawString("DEMISE", posX + 14.0f, posY + 8.0f, TEXT_PRIMARY.getRGB());
+        Fonts.outfitRegular.get(10.5f).drawString("OVERRULED", posX + 14.5f, posY + 24.0f, ACCENT_CYAN.getRGB());
 
         // ---- navigation ----
         float itemY = posY + NAV_START;
@@ -254,17 +254,25 @@ public class PanelGui extends GuiScreen {
             float itemW = SIDEBAR_WIDTH - 16.0f;
             boolean hovered = MouseUtils.isHovered(itemX, itemY, itemW, NAV_ITEM_HEIGHT, mouseX, mouseY);
 
-            float fontY = itemY + (NAV_ITEM_HEIGHT - Fonts.urbanist.get(15.0f).getHeight()) / 2.0f + 0.5f;
+            float fontY = itemY + (NAV_ITEM_HEIGHT - Fonts.outfitRegular.get(15.0f).getHeight()) / 2.0f + 0.5f;
+            float iconSize = 11.0f;
+            float iconX = itemX + 8.0f;
+            float iconY = itemY + (NAV_ITEM_HEIGHT - iconSize) / 2.0f;
 
             if (selected) {
-                RoundedUtils.drawRoundOutline(itemX, itemY, itemW, NAV_ITEM_HEIGHT, 5.0f, 0.8f, PILL_ACTIVE_BG, PILL_ACTIVE_BORDER);
-                Fonts.urbanist.get(15.0f).drawString(item.name, itemX + 10.0f, fontY, Color.white.getRGB());
+                RoundedUtils.drawRound(itemX, itemY, itemW, NAV_ITEM_HEIGHT, 4.0f, PILL_ACTIVE_BG);
+                // subtle editorial left rule instead of heavy glowing pill border
+                RenderUtils.drawRect(itemX, itemY + 4.0f, 2.0f, NAV_ITEM_HEIGHT - 8.0f, ACCENT_BLUE.getRGB());
+                RenderUtils.drawImage(CategoryIcons.get(item.name), iconX, iconY, (int) iconSize, (int) iconSize, ACCENT_BLUE.getRGB());
+                Fonts.outfitMedium.get(15.0f).drawString(item.name, iconX + iconSize + 7.0f, fontY, TEXT_PRIMARY.getRGB());
             } else {
                 if (hovered) {
-                    RoundedUtils.drawRound(itemX, itemY, itemW, NAV_ITEM_HEIGHT, 5.0f, new Color(255, 255, 255, 12));
+                    RoundedUtils.drawRound(itemX, itemY, itemW, NAV_ITEM_HEIGHT, 4.0f, new Color(28, 25, 23, 12));
                 }
-                Fonts.urbanist.get(15.0f).drawString(item.name, itemX + 10.0f, fontY,
-                        (hovered ? Color.white : TEXT_BODY).getRGB());
+                int tint = (hovered ? TEXT_PRIMARY : TEXT_MUTED).getRGB();
+                RenderUtils.drawImage(CategoryIcons.get(item.name), iconX, iconY, (int) iconSize, (int) iconSize, tint);
+                Fonts.outfitThin.get(15.0f).drawString(item.name, iconX + iconSize + 7.0f, fontY,
+                        (hovered ? TEXT_PRIMARY : TEXT_BODY).getRGB());
             }
 
             itemY += NAV_STEP;
@@ -277,7 +285,7 @@ public class PanelGui extends GuiScreen {
         float avatarSize = 20.0f;
 
         // rounded avatar badge
-        RoundedUtils.drawRound(avatarX - 1.0f, avatarY - 1.0f, avatarSize + 2.0f, avatarSize + 2.0f, 5.0f, new Color(18, 24, 34, 255));
+        RoundedUtils.drawRound(avatarX - 1.0f, avatarY - 1.0f, avatarSize + 2.0f, avatarSize + 2.0f, 5.0f, BUTTON_BG);
         RoundedUtils.drawRoundOutline(avatarX - 1.0f, avatarY - 1.0f, avatarSize + 2.0f, avatarSize + 2.0f, 5.0f, 0.8f, new Color(0, 0, 0, 0), BORDER_WINDOW);
 
         // render rasterized widgets svg icon
@@ -287,9 +295,9 @@ public class PanelGui extends GuiScreen {
         }
 
         String username = mc.getSession() != null ? mc.getSession().getUsername() : "Player";
-        Fonts.urbanist.get(15.0f).drawString(username, avatarX + 26.0f, avatarY + 2.0f, Color.white.getRGB());
+        Fonts.outfitRegular.get(14.5f).drawString(username, avatarX + 26.0f, avatarY + 2.0f, TEXT_PRIMARY.getRGB());
         RenderUtils.drawCircle(avatarX + 27.5f, avatarY + 16.5f, 0, 360, 2.0f, 0.1f, true, STATUS_GREEN.getRGB());
-        Fonts.urbanist.get(13.0f).drawString("Online", avatarX + 33.0f, avatarY + 12.5f, TEXT_MUTED.getRGB());
+        Fonts.outfitThin.get(12.5f).drawString("Online", avatarX + 33.0f, avatarY + 12.5f, TEXT_MUTED.getRGB());
 
         // ---- content area (single scissored draw pass with mouse coords) ----
         if (selectedSearchCategory != null) {
@@ -305,7 +313,7 @@ public class PanelGui extends GuiScreen {
         float stripX = posX + SIDEBAR_WIDTH + 1.0f;
         float stripW = width - SIDEBAR_WIDTH - 2.0f;
         // subtle hairline divider below top bar
-        RenderUtils.drawRect(stripX, posY + TOP_BAR_HEIGHT, stripW, 1.0f, new Color(38, 48, 68, 140).getRGB());
+        RenderUtils.drawRect(stripX, posY + TOP_BAR_HEIGHT, stripW, 1.0f, DIVIDER.getRGB());
 
         // save button with brief "saved" feedback
         float[] save = saveButtonRect();
@@ -337,26 +345,26 @@ public class PanelGui extends GuiScreen {
     private void drawPill(String label, float x, float y, float w, float h, boolean hovered, Color accent) {
         Color fill = accent != null ? PILL_ACTIVE_BG : (hovered ? BUTTON_BG_HOVER : BUTTON_BG);
         Color border = accent != null ? PILL_ACTIVE_BORDER : (hovered ? BUTTON_BORDER_HOVER : BUTTON_BORDER);
-        RoundedUtils.drawRoundOutline(x, y, w, h, 5.0f, 0.8f, fill, border);
-        Color textColor = accent != null ? accent : (hovered ? Color.white : TEXT_PRIMARY);
-        float textY = y + (h - Fonts.interBold.get(13.0f).getHeight()) / 2.0f + 0.5f;
-        Fonts.interBold.get(13.0f).drawCenteredString(label, x + w / 2.0f, textY, textColor.getRGB());
+        RoundedUtils.drawRoundOutline(x, y, w, h, 4.0f, 0.8f, fill, border);
+        Color textColor = accent != null ? accent : TEXT_PRIMARY;
+        float textY = y + (h - Fonts.outfitRegular.get(13.0f).getHeight()) / 2.0f + 0.5f;
+        Fonts.outfitRegular.get(13.0f).drawCenteredString(label, x + w / 2.0f, textY, textColor.getRGB());
     }
 
     private void drawAboutModal() {
         // dim the window behind the dialog
-        RoundedUtils.drawRound(posX, posY, width, height, 10.0f, new Color(0, 0, 0, 150));
+        RoundedUtils.drawRound(posX, posY, width, height, 10.0f, new Color(28, 25, 23, 95));
 
         float modalW = 200.0f;
         float modalH = 170.0f;
         float modalX = posX + (width - modalW) / 2.0f;
         float modalY = posY + (height - modalH) / 2.0f;
 
-        RoundedUtils.drawRound(modalX - 2.0f, modalY - 2.0f, modalW + 4.0f, modalH + 4.0f, 10.0f, new Color(0, 0, 0, 100));
-        RoundedUtils.drawRoundOutline(modalX, modalY, modalW, modalH, 8.0f, 0.8f, new Color(13, 17, 24, 255), BORDER_WINDOW);
+        RoundedUtils.drawRound(modalX - 2.0f, modalY - 2.0f, modalW + 4.0f, modalH + 4.0f, 10.0f, new Color(28, 25, 23, 35));
+        RoundedUtils.drawRoundOutline(modalX, modalY, modalW, modalH, 8.0f, 0.8f, BG_WINDOW, BORDER_WINDOW);
 
-        Fonts.urbanist.get(13.0f).drawString("ABOUT", modalX + 16.0f, modalY + 14.0f, TEXT_MUTED.getRGB());
-        Fonts.urbanist.get(18.0f).drawCenteredString(CLIENT_NAME, modalX + modalW / 2.0f, modalY + 30.0f, Color.white.getRGB());
+        Fonts.outfitThin.get(12.5f).drawString("ABOUT", modalX + 16.0f, modalY + 14.0f, TEXT_MUTED.getRGB());
+        Fonts.outfitThin.get(18.0f).drawCenteredString(CLIENT_NAME, modalX + modalW / 2.0f, modalY + 30.0f, TEXT_PRIMARY.getRGB());
 
         RenderUtils.drawRect(modalX + 16.0f, modalY + 54.0f, modalW - 32.0f, 1.0f, DIVIDER.getRGB());
 
@@ -370,12 +378,12 @@ public class PanelGui extends GuiScreen {
 
         float rowY = modalY + 64.0f;
         for (String[] row : rows) {
-            Fonts.urbanist.get(14.0f).drawString(row[0], modalX + 16.0f, rowY, TEXT_MUTED.getRGB());
-            Fonts.urbanist.get(14.0f).drawString(row[1], modalX + 88.0f, rowY, TEXT_PRIMARY.getRGB());
+            Fonts.outfitThin.get(14.0f).drawString(row[0], modalX + 16.0f, rowY, TEXT_MUTED.getRGB());
+            Fonts.outfitRegular.get(14.0f).drawString(row[1], modalX + 88.0f, rowY, TEXT_PRIMARY.getRGB());
             rowY += 15.0f;
         }
 
-        Fonts.urbanist.get(12.0f).drawCenteredString("\u00A9 2026 Demise", modalX + modalW / 2.0f, modalY + modalH - 16.0f, TEXT_FAINT.getRGB());
+        Fonts.outfitThin.get(12.0f).drawCenteredString("\u00A9 2026 Demise", modalX + modalW / 2.0f, modalY + modalH - 16.0f, TEXT_FAINT.getRGB());
     }
 
     @Override

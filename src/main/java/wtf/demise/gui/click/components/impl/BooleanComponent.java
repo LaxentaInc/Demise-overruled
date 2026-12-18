@@ -17,10 +17,10 @@ public class BooleanComponent extends Component {
     private final SmoothStepAnimation toggleAnimation = new SmoothStepAnimation(180, 1);
 
     // modern high contrast palette with razor-sharp readability
-    private static final Color COLOR_TRACK_OFF = new Color(26, 34, 48, 255);
-    private static final Color COLOR_TRACK_ON = new Color(0, 132, 255, 255);
-    private static final Color COLOR_KNOB = new Color(255, 255, 255, 255);
-    private static final Color COLOR_TEXT = new Color(245, 248, 255, 255);
+    private static final Color COLOR_TRACK_OFF = new Color(214, 205, 189, 255);
+    private static final Color COLOR_TRACK_ON = new Color(185, 56, 41, 255);
+    private static final Color COLOR_KNOB = new Color(252, 250, 246, 255);
+    private static final Color COLOR_TEXT = new Color(28, 25, 23, 255);
 
     public BooleanComponent(BoolValue setting) {
         this.setting = setting;

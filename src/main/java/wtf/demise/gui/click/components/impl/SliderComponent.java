@@ -21,11 +21,11 @@ public class SliderComponent extends Component {
     private final TimerUtils soundTimer = new TimerUtils();
 
     // dark theme palette matching modern card reference
-    private static final Color COLOR_TRACK_BG = new Color(24, 32, 46, 255);
-    private static final Color COLOR_TRACK_FILL = new Color(0, 132, 255, 255);
-    private static final Color COLOR_THUMB = new Color(74, 172, 255, 255);
-    private static final Color COLOR_TEXT_LABEL = new Color(245, 248, 255, 255);
-    private static final Color COLOR_TEXT_VALUE = new Color(245, 248, 255, 255);
+    private static final Color COLOR_TRACK_BG = new Color(214, 205, 189, 255);
+    private static final Color COLOR_TRACK_FILL = new Color(185, 56, 41, 255);
+    private static final Color COLOR_THUMB = new Color(185, 56, 41, 255);
+    private static final Color COLOR_TEXT_LABEL = new Color(28, 25, 23, 255);
+    private static final Color COLOR_TEXT_VALUE = new Color(120, 113, 108, 255);
 
     public SliderComponent(SliderValue setting) {
         this.setting = setting;

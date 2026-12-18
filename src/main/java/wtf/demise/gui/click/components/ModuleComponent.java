@@ -7,6 +7,7 @@ import wtf.demise.features.modules.ModuleCategory;
 import wtf.demise.features.modules.impl.visual.Freelook;
 import wtf.demise.features.values.Value;
 import wtf.demise.features.values.impl.*;
+import wtf.demise.gui.click.CategoryIcons;
 import wtf.demise.gui.click.Component;
 import wtf.demise.gui.click.IComponent;
 import wtf.demise.gui.click.PanelGui;
@@ -37,15 +38,15 @@ public class ModuleComponent implements IComponent {
     // smooth animation for the master toggle switch
     private final SmoothStepAnimation toggleAnimation = new SmoothStepAnimation(180, 1);
 
-    // visible card color palette with distinct surface and border contrast
-    private static final Color COLOR_CARD_BG = new Color(19, 25, 36, 255);
-    private static final Color COLOR_CARD_HEADER = new Color(24, 32, 46, 255);
-    private static final Color COLOR_CARD_BORDER = new Color(42, 54, 76, 255);
-    private static final Color COLOR_CARD_BORDER_HOVER = new Color(60, 78, 110, 255);
-    private static final Color COLOR_TRACK_OFF = new Color(30, 38, 52, 255);
-    private static final Color COLOR_TRACK_ON = new Color(0, 132, 255, 255);
-    private static final Color COLOR_KNOB = new Color(250, 252, 255, 255);
-    private static final Color COLOR_TITLE = new Color(255, 255, 255, 255);
+    // warm editorial vellum card palette matching PanelGui paper theme
+    private static final Color COLOR_CARD_BG = new Color(250, 247, 241, 255);
+    private static final Color COLOR_CARD_HEADER = new Color(242, 236, 224, 255);
+    private static final Color COLOR_CARD_BORDER = new Color(220, 211, 194, 255);
+    private static final Color COLOR_CARD_BORDER_HOVER = new Color(185, 56, 41, 140);
+    private static final Color COLOR_TRACK_OFF = new Color(214, 205, 189, 255);
+    private static final Color COLOR_TRACK_ON = new Color(185, 56, 41, 255);
+    private static final Color COLOR_KNOB = new Color(252, 250, 246, 255);
+    private static final Color COLOR_TITLE = new Color(28, 25, 23, 255);
 
     public ModuleComponent(Module module, ModuleCategory category) {
         this.category = category;
@@ -114,13 +115,18 @@ public class ModuleComponent implements IComponent {
             RenderUtils.drawRect(x + 1.0f, y + 25.0f, width - 2.0f, 1.0f, COLOR_CARD_BORDER.getRGB());
         }
 
-        // module title in crisp urbanist typography matching client watermark
-        Fonts.urbanist.get(17.0f).drawString(module.getName(), x + 8.0f, y + 6.5f, COLOR_TITLE.getRGB());
+        // module title in bolder outfit medium typography, vertically centered in the 26px header
+        var titleFont = Fonts.outfitMedium.get(16.5f);
+        float titleY = y + (26.0f - titleFont.getHeight()) / 2.0f + 0.5f;
+        titleFont.drawString(module.getName(), x + 9.0f, titleY, COLOR_TITLE.getRGB());
 
-        // expand collapse indicator if module has configurable settings
+        // downward vector svg chevron in terracotta accent so configurable modules stand out clearly
         if (!settings.isEmpty()) {
-            float chevronX = x + Fonts.urbanist.get(17.0f).getStringWidth(module.getName()) + 10.0f;
-            Fonts.urbanist.get(14.0f).drawString(expanded ? "v" : ">", chevronX, y + 7.0f, new Color(140, 155, 175, 255).getRGB());
+            float iconSize = 9.0f;
+            float chevronX = x + 9.0f + titleFont.getStringWidth(module.getName()) + 5.0f;
+            float chevronY = y + (26.0f - iconSize) / 2.0f;
+            int chevronColor = new Color(185, 56, 41, expanded ? 255 : 210).getRGB();
+            RenderUtils.drawImage(CategoryIcons.get(expanded ? "chevron_up" : "chevron_down"), chevronX, chevronY, (int) iconSize, (int) iconSize, chevronColor);
         }
 
         // master toggle switch on top right of the card header (omitted for freelook)

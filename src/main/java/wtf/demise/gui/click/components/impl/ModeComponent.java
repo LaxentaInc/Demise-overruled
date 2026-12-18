@@ -13,11 +13,11 @@ public class ModeComponent extends Component {
     private final ModeValue setting;
 
     // modern high contrast input box palette matching reference gui
-    private static final Color COLOR_TEXT_LABEL = new Color(245, 248, 255, 255);
-    private static final Color COLOR_TEXT_ACTIVE = new Color(96, 165, 250, 255);
-    private static final Color COLOR_BOX_BG = new Color(13, 17, 24, 255);
-    private static final Color COLOR_BOX_BORDER = new Color(42, 54, 76, 255);
-    private static final Color COLOR_BOX_BORDER_HOVER = new Color(0, 132, 255, 180);
+    private static final Color COLOR_TEXT_LABEL = new Color(28, 25, 23, 255);
+    private static final Color COLOR_TEXT_ACTIVE = new Color(185, 56, 41, 255);
+    private static final Color COLOR_BOX_BG = new Color(242, 236, 224, 255);
+    private static final Color COLOR_BOX_BORDER = new Color(214, 205, 189, 255);
+    private static final Color COLOR_BOX_BORDER_HOVER = new Color(185, 56, 41, 180);
 
     public ModeComponent(ModeValue setting) {
         this.setting = setting;

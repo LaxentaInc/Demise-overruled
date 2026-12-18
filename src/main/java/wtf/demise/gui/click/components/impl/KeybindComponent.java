@@ -15,13 +15,13 @@ public class KeybindComponent extends Component {
     private boolean binding;
 
     // modern dark glass styling palette matching client clickgui standard
-    private static final Color COLOR_TEXT = new Color(245, 248, 255, 255);
-    private static final Color COLOR_BADGE_BG = new Color(28, 36, 50, 255);
-    private static final Color COLOR_BADGE_BG_ACTIVE = new Color(0, 132, 255, 55);
-    private static final Color COLOR_BADGE_BORDER = new Color(45, 58, 80, 200);
-    private static final Color COLOR_BADGE_BORDER_ACTIVE = new Color(56, 189, 248, 230);
-    private static final Color COLOR_TEXT_MUTED = new Color(140, 155, 175, 255);
-    private static final Color COLOR_TEXT_ACTIVE = new Color(56, 189, 248, 255);
+    private static final Color COLOR_TEXT = new Color(28, 25, 23, 255);
+    private static final Color COLOR_BADGE_BG = new Color(242, 236, 224, 255);
+    private static final Color COLOR_BADGE_BG_ACTIVE = new Color(185, 56, 41, 25);
+    private static final Color COLOR_BADGE_BORDER = new Color(214, 205, 189, 255);
+    private static final Color COLOR_BADGE_BORDER_ACTIVE = new Color(185, 56, 41, 180);
+    private static final Color COLOR_TEXT_MUTED = new Color(120, 113, 108, 255);
+    private static final Color COLOR_TEXT_ACTIVE = new Color(185, 56, 41, 255);
 
     public KeybindComponent(Module module) {
         this.module = module;
