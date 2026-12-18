@@ -4,253 +4,287 @@ import net.minecraft.block.BlockAir;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
-import net.minecraft.network.play.client.C0APacketAnimation;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import org.lwjglx.input.Keyboard;
+import org.lwjglx.input.Mouse;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.player.MoveInputEvent;
 import wtf.demise.events.impl.player.UpdateEvent;
+import wtf.demise.events.impl.render.Render3DEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
-import wtf.demise.utils.player.MoveUtil;
-import wtf.demise.utils.player.rotation.RotationHandler;
-import wtf.demise.utils.player.rotation.RotationUtils;
-import wtf.demise.utils.player.rotation.enums.MovementCorrectionMode;
-import wtf.demise.utils.player.rotation.enums.SmoothMode;
+import wtf.demise.features.values.impl.BoolValue;
+import wtf.demise.features.values.impl.SliderValue;
 
-@ModuleInfo(name = "TellyBridge", description = "Executes strict fixed-cardinal, zero-drift line-anchored Telly Bridging.")
+@ModuleInfo(name = "TellyBridge", description = "100% physical screen/input Telly bridging activated by holding LMB + RMB.")
 public class TellyBridge extends Module {
-    private float initialYaw;
-    private float targetYaw;
-    private float targetPitch;
-    private double anchorX;
-    private double anchorZ;
-    private double initialY;
+    private final BoolValue requireBothMouse = new BoolValue("Hold LMB+RMB", true, this);
+    private final SliderValue turnSpeed = new SliderValue("Turn speed", 920, 400, 1600, 20, this);
+    private final SliderValue edgeThreshold = new SliderValue("Jump edge", 0.20f, 0.08f, 0.35f, 0.01f, this);
 
-    // per-jump cached jitter values to prevent per-tick 20hz camera noise
-    private float jumpYawJitter = 0.0f;
-    private float jumpPitchJitter = 0.0f;
-    private Vec3 jumpHitVecOffset = new Vec3(0, 0, 0);
+    private boolean active = false;
+    private boolean wasOnGround = true;
+    private float initialYaw = 0.0f;
+    private float targetYaw = 0.0f;
+    private float targetPitch = 22.0f;
+    private double anchorX = 0.0;
+    private double anchorZ = 0.0;
+    private int bridgeY = 0;
+    private long jumpStartMs = 0L;
+    private long lastFrameMs = 0L;
+    private long lastPlaceMs = 0L;
 
     @Override
     public void onEnable() {
-        if (mc.thePlayer == null) return;
-        // lock initial cardinal direction (0, 90, 180, 270 / -90, -180, -270) permanently upon enabling module
-        initialYaw = Math.round(mc.thePlayer.rotationYaw / 90.0f) * 90.0f;
-        anchorX = Math.floor(mc.thePlayer.posX) + 0.5;
-        anchorZ = Math.floor(mc.thePlayer.posZ) + 0.5;
-        initialY = Math.floor(mc.thePlayer.posY - 1.0);
+        active = false;
+        lastFrameMs = System.currentTimeMillis();
+        if (!requireBothMouse.get() && mc.thePlayer != null) {
+            activateBridge();
+        }
     }
 
     @Override
     public void onDisable() {
-        if (mc.gameSettings != null) {
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), Keyboard.isKeyDown(mc.gameSettings.keyBindUseItem.getKeyCode()));
+        deactivateBridge();
+    }
+
+    private void activateBridge() {
+        if (mc.thePlayer == null) {
+            return;
         }
+        active = true;
+        wasOnGround = mc.thePlayer.onGround;
+        jumpStartMs = System.currentTimeMillis();
+        // lock onto nearest 90-degree cardinal direction and centerline of the starting block
+        initialYaw = Math.round(mc.thePlayer.rotationYaw / 90.0f) * 90.0f;
+        anchorX = Math.floor(mc.thePlayer.posX) + 0.5;
+        anchorZ = Math.floor(mc.thePlayer.posZ) + 0.5;
+        bridgeY = (int) Math.floor(mc.thePlayer.posY - 1.0);
+        targetYaw = initialYaw;
+        targetPitch = 22.0f;
+        lastFrameMs = System.currentTimeMillis();
+    }
+
+    private void deactivateBridge() {
+        active = false;
+        if (mc.gameSettings == null) {
+            return;
+        }
+        // restore all physical keybinds to real keyboard/mouse state
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), Keyboard.isKeyDown(mc.gameSettings.keyBindForward.getKeyCode()));
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), Keyboard.isKeyDown(mc.gameSettings.keyBindBack.getKeyCode()));
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindLeft.getKeyCode(), Keyboard.isKeyDown(mc.gameSettings.keyBindLeft.getKeyCode()));
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindRight.getKeyCode(), Keyboard.isKeyDown(mc.gameSettings.keyBindRight.getKeyCode()));
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), Keyboard.isKeyDown(mc.gameSettings.keyBindJump.getKeyCode()));
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), Keyboard.isKeyDown(mc.gameSettings.keyBindSprint.getKeyCode()));
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), Mouse.isButtonDown(1));
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), Mouse.isButtonDown(0));
+    }
+
+    // moves the physical screen camera toward targetYaw/targetPitch quantized to minecraft mouse sensitivity gcd
+    @EventTarget
+    public void onRender3D(Render3DEvent e) {
+        if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null) {
+            return;
+        }
+
+        boolean bothHeld = !requireBothMouse.get() || (Mouse.isButtonDown(0) && Mouse.isButtonDown(1));
+        if (bothHeld && !active) {
+            activateBridge();
+        } else if (!bothHeld && active) {
+            deactivateBridge();
+            return;
+        }
+
+        if (!active) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        float dtSec = Math.min(0.05f, Math.max(0.001f, (now - lastFrameMs) / 1000.0f));
+        lastFrameMs = now;
+
+        // turnSpeed is in degrees/sec (~920 deg/s matches 180deg in ~195ms from telly_recording.txt)
+        float maxStep = (float) turnSpeed.get() * dtSec;
+        float yawDiff = MathHelper.wrapAngleTo180_float(targetYaw - mc.thePlayer.rotationYaw);
+        float pitchDiff = targetPitch - mc.thePlayer.rotationPitch;
+
+        float stepYaw = MathHelper.clamp_float(yawDiff, -maxStep, maxStep);
+        float stepPitch = MathHelper.clamp_float(pitchDiff, -maxStep, maxStep);
+
+        float sens = mc.gameSettings.mouseSensitivity * 0.6f + 0.2f;
+        float gcd = sens * sens * sens * 8.0f * 0.15f;
+        if (gcd > 0.0f) {
+            stepYaw = Math.round(stepYaw / gcd) * gcd;
+            stepPitch = Math.round(stepPitch / gcd) * gcd;
+        }
+
+        mc.thePlayer.rotationYaw += stepYaw;
+        mc.thePlayer.rotationPitch = MathHelper.clamp_float(mc.thePlayer.rotationPitch + stepPitch, -90.0f, 90.0f);
     }
 
     @EventTarget
     public void onUpdate(UpdateEvent e) {
-        if (mc.thePlayer == null || mc.theWorld == null) return;
+        if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null) {
+            return;
+        }
+        if (!active) {
+            return;
+        }
 
-        // forcibly maintain sprint flag at all times to prevent mid-air momentum loss
-        mc.thePlayer.setSprinting(true);
+        // suppress physical left-click block breaking while both mouse buttons are held as the activation trigger
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
 
-        // auto select block slot in hotbar
         int blockSlot = getBlockSlot();
         if (blockSlot != -1) {
             mc.thePlayer.inventory.currentItem = blockSlot;
         }
 
         boolean onGround = mc.thePlayer.onGround;
+        long now = System.currentTimeMillis();
+        if (wasOnGround && !onGround) {
+            jumpStartMs = now;
+        }
+        wasOnGround = onGround;
+        long airMs = onGround ? 0L : (now - jumpStartMs);
 
-        // update initialY when on ground to allow starting a new bridge plane if the player dropped down
         if (onGround) {
-            initialY = Math.floor(mc.thePlayer.posY - 1.0);
-        }
-
-        // check if player is approaching a block edge on ground to initiate jump
-        int absYaw = Math.abs(Math.round(initialYaw)) % 360;
-        if (onGround && MoveUtil.isMoving()) {
-            double threshold = 0.15 + (Math.random() * 0.1); // 0.15 to 0.25 randomized jump edge
-            double nextX = mc.thePlayer.posX + -Math.sin(Math.toRadians(initialYaw)) * threshold;
-            double nextZ = mc.thePlayer.posZ + Math.cos(Math.toRadians(initialYaw)) * threshold;
-            BlockPos edgePos = new BlockPos(nextX, mc.thePlayer.posY - 1, nextZ);
-            boolean isAirEdge = mc.theWorld.getBlockState(edgePos).getBlock() instanceof BlockAir;
-
-            if (isAirEdge) {
-                if (absYaw == 0 || absYaw == 180) {
-                    anchorX = Math.floor(mc.thePlayer.posX) + 0.5;
-                } else {
-                    anchorZ = Math.floor(mc.thePlayer.posZ) + 0.5;
-                }
-
-                // generate per-jump jitter once at jump initiation
-                jumpYawJitter = (float) ((Math.random() - 0.5) * 2.0);
-                jumpPitchJitter = (float) ((Math.random() - 0.5) * 1.5);
-                jumpHitVecOffset = new Vec3((Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.08);
-
-                mc.thePlayer.jump();
-                mc.thePlayer.setSprinting(true);
-            }
-        }
-
-        int airTicks = mc.thePlayer.offGroundTicks;
-
-        // cache block data once per tick to guarantee consistency
-        BlockData cachedBlockData = (!onGround && airTicks >= 3) ? findBlockData() : null;
-
-        if (!onGround) {
-            if (airTicks >= 1 && airTicks <= 2) {
-                // human telly phase 1: leap forward facing movement heading cleanly
-                targetYaw = initialYaw;
-                targetPitch = 20.0f;
-            } else if (airTicks >= 3 && airTicks <= 5) {
-                // human telly phase 2: flick camera backward towards target block face
-                targetYaw = initialYaw - 180.0f;
-                if (cachedBlockData != null) {
-                    Vec3 hitVec = RotationUtils.getVec3(cachedBlockData.pos, cachedBlockData.facing);
-                    float[] rots = RotationUtils.getRotations(hitVec);
-                    targetPitch = rots[1];
-                } else {
-                    targetPitch = 72.2f;
-                }
+            bridgeY = (int) Math.floor(mc.thePlayer.posY - 1.0);
+            int absYaw = Math.abs(Math.round(initialYaw)) % 360;
+            if (absYaw == 0 || absYaw == 180) {
+                anchorX = Math.floor(mc.thePlayer.posX) + 0.5;
             } else {
-                // human telly phase 3: descent placement window (airticks 6-13) derived from human telemetry
-                targetYaw = initialYaw - 180.0f + jumpYawJitter;
-
-                if (cachedBlockData != null) {
-                    Vec3 hitVec = RotationUtils.getVec3(cachedBlockData.pos, cachedBlockData.facing).add(jumpHitVecOffset);
-                    float[] rots = RotationUtils.getRotations(hitVec);
-                    targetPitch = rots[1] + jumpPitchJitter;
-                } else {
-                    targetPitch = 72.2f + jumpPitchJitter;
-                }
-
-                boolean placeWindow = airTicks >= 6 && airTicks <= 13;
-
-                if (placeWindow && cachedBlockData != null) {
-                    placeBlock(cachedBlockData);
-                }
+                anchorZ = Math.floor(mc.thePlayer.posZ) + 0.5;
             }
-        } else {
-            // ground phase: face forward initial yaw direction cleanly
-            targetYaw = initialYaw;
-            targetPitch = 20.0f;
-            mc.thePlayer.setSprinting(true);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), Keyboard.isKeyDown(mc.gameSettings.keyBindUseItem.getKeyCode()));
         }
 
-        // dynamic human camera rotation speeds based on 10k tick telemetry
-        float yawSpeed = (airTicks <= 7) ? 180.0f + (float)(Math.random() * 25.0) : 30.0f + (float)(Math.random() * 10.0);
-        float pitchSpeed = (airTicks <= 7) ? 180.0f + (float)(Math.random() * 25.0) : 20.0f + (float)(Math.random() * 5.0);
+        // physical movement key control tuned to 4.59 b/s recorded jumps: W for 0..105ms, S for 105..410ms
+        boolean jumpNow = false;
+        if (onGround) {
+            double aheadX = mc.thePlayer.posX - Math.sin(Math.toRadians(initialYaw)) * edgeThreshold.get();
+            double aheadZ = mc.thePlayer.posZ + Math.cos(Math.toRadians(initialYaw)) * edgeThreshold.get();
+            BlockPos edgePos = new BlockPos(aheadX, bridgeY, aheadZ);
+            if (mc.theWorld.getBlockState(edgePos).getBlock() instanceof BlockAir) {
+                jumpNow = true;
+            }
+        }
 
-        // 100% physical: apply rotations directly to the player camera
-        mc.thePlayer.rotationYaw = targetYaw;
-        mc.thePlayer.rotationPitch = targetPitch;
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), true);
+        if (onGround || airMs < 105L) {
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), true);
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
+        } else {
+            // hold S once crossed past 90deg so momentum keeps carrying us forward across the gap
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), false);
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), true);
+        }
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), jumpNow);
 
-        // single authoritative rotation pipeline
-        RotationHandler.setRotation(
-                new float[]{targetYaw, targetPitch},
-                MovementCorrectionMode.Strict,
-                new float[]{yawSpeed, pitchSpeed},
-                false,
-                new float[]{0.0f, 0.0f},
-                SmoothMode.Linear,
-                false,
-                1.0f
-        );
+        // on ground: flick back forward cleanly to chain the next edge sprint-jump
+        if (onGround) {
+            targetYaw = initialYaw;
+            targetPitch = 22.0f;
+            return;
+        }
+
+        // mid-air (0ms -> 410ms): begin turning immediately at takeoff so we reach ~180deg by ~195ms
+        BlockData targetBlock = findChainBlock();
+        if (targetBlock != null) {
+            Vec3 hitVec = getFaceCenter(targetBlock.pos, targetBlock.facing);
+            float[] rots = getRotationsTo(hitVec);
+            targetYaw = rots[0];
+            targetPitch = rots[1];
+        } else {
+            targetYaw = initialYaw - 180.0f;
+            targetPitch = 68.0f;
+        }
+
+        // place physically using rightClickMouse during the 210..430ms placement window
+        if (airMs >= 210L && targetBlock != null) {
+            tryPhysicalPlace(targetBlock);
+        }
     }
 
     @EventTarget
     public void onMoveInput(MoveInputEvent e) {
-        if (mc.thePlayer == null) return;
-
-        int airTicks = mc.thePlayer.offGroundTicks;
-
-        float strafeCorrection = 0.0f;
-        int absYaw = Math.abs(Math.round(initialYaw)) % 360;
-        if (absYaw == 0 || absYaw == 180) {
-            double offset = mc.thePlayer.posX - anchorX;
-            strafeCorrection = (float) -MathHelper.clamp_double(offset * 2.5, -0.4, 0.4);
-        } else {
-            double offset = mc.thePlayer.posZ - anchorZ;
-            strafeCorrection = (float) MathHelper.clamp_double(offset * 2.5, -0.4, 0.4);
+        if (!active || mc.thePlayer == null) {
+            return;
         }
 
-        if (mc.thePlayer.onGround) {
+        // gentle centerline correction along the anchored bridge axis
+        int absYaw = Math.abs(Math.round(initialYaw)) % 360;
+        double offset = (absYaw == 0 || absYaw == 180) ? (mc.thePlayer.posX - anchorX) : (mc.thePlayer.posZ - anchorZ);
+        float strafe = (float) MathHelper.clamp_double(offset * 1.8, -0.35, 0.35);
+
+        long airMs = mc.thePlayer.onGround ? 0L : (System.currentTimeMillis() - jumpStartMs);
+        if (mc.thePlayer.onGround || airMs < 105L) {
             e.setForward(1.0f);
-            e.setStrafe(strafeCorrection);
-        } else if (airTicks >= 1 && airTicks <= 2) {
-            // forward leap momentum
-            e.setForward(1.0f);
-            e.setStrafe(strafeCorrection);
+            e.setStrafe((absYaw == 0 || absYaw == 180) ? -strafe : strafe);
         } else {
-            // coasting backward naturally without artificial mid-air boosting
-            e.setForward(0.0f);
-            e.setStrafe(strafeCorrection);
+            // facing backward in air: negative forward (S) moves forward along the bridge
+            e.setForward(-1.0f);
+            e.setStrafe((absYaw == 0 || absYaw == 180) ? strafe : -strafe);
         }
     }
 
-    private BlockData findBlockData() {
-        int feetY = (int) Math.floor(mc.thePlayer.posY - 0.5);
+    // finds the next solid block face at bridgeY along initialYaw so placed blocks chain automatically
+    private BlockData findChainBlock() {
         EnumFacing moveFacing = EnumFacing.fromAngle(initialYaw);
         EnumFacing backFacing = moveFacing.getOpposite();
+        BlockPos playerFootPlane = new BlockPos(mc.thePlayer.posX, bridgeY, mc.thePlayer.posZ);
 
-        // search Y levels near player feet (current level and level below)
-        for (int yOffset = 0; yOffset >= -1; yOffset--) {
-            BlockPos basePos = new BlockPos(mc.thePlayer.posX, feetY + yOffset, mc.thePlayer.posZ);
-
-            // search up to 4 blocks back along movement line for nearest solid block
-            for (int i = 0; i <= 4; i++) {
-                BlockPos searchPos = basePos.offset(backFacing, i);
-                for (EnumFacing facing : EnumFacing.values()) {
-                    if (facing == EnumFacing.UP) {
-                        continue; // skip ceiling placements (clicking the bottom face of a block above us)
-                    }
-                    
-                    BlockPos neighbor = searchPos.offset(facing);
-
-                    // if clicking the top face of a block, ensure it's below our feet for strict line-of-sight
-                    if (facing == EnumFacing.DOWN && neighbor.getY() >= mc.thePlayer.posY) {
-                        continue;
-                    }
-
-                    if (!(mc.theWorld.getBlockState(neighbor).getBlock() instanceof BlockAir)) {
-                        return new BlockData(neighbor, facing.getOpposite());
-                    }
-                }
+        // scan from 2 blocks ahead back to 3 blocks behind to find the leading solid edge facing moveFacing
+        for (int i = -2; i <= 3; i++) {
+            BlockPos candidateAir = playerFootPlane.offset(backFacing, i);
+            BlockPos anchorSolid = candidateAir.offset(backFacing);
+            if (mc.theWorld.getBlockState(candidateAir).getBlock() instanceof BlockAir
+                    && !(mc.theWorld.getBlockState(anchorSolid).getBlock() instanceof BlockAir)) {
+                return new BlockData(anchorSolid, moveFacing);
             }
         }
         return null;
     }
 
-    private void placeBlock(BlockData data) {
+    private void tryPhysicalPlace(BlockData targetBlock) {
         if (mc.thePlayer.getHeldItem() == null || !(mc.thePlayer.getHeldItem().getItem() instanceof ItemBlock)) {
             return;
         }
+        long now = System.currentTimeMillis();
+        if (now - lastPlaceMs < 45L) {
+            return;
+        }
 
-        // update client raytrace mouseover to get exact crosshair hit target
         mc.entityRenderer.getMouseOver(1.0f);
-
-        // strictly verify that the crosshair is physically aiming at the target block face
-        if (mc.objectMouseOver == null || mc.objectMouseOver.typeOfHit != net.minecraft.util.MovingObjectPosition.MovingObjectType.BLOCK) {
+        MovingObjectPosition mop = mc.objectMouseOver;
+        if (mop == null || mop.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) {
             return;
         }
-
-        if (!mc.objectMouseOver.getBlockPos().equals(data.pos)) {
-            return;
+        if (mop.getBlockPos().equals(targetBlock.pos) && mop.sideHit == targetBlock.facing) {
+            mc.rightClickMouse();
+            lastPlaceMs = now;
         }
+    }
 
-        Vec3 hitVec = mc.objectMouseOver.hitVec;
+    private Vec3 getFaceCenter(BlockPos pos, EnumFacing face) {
+        double cx = pos.getX() + 0.5 + face.getFrontOffsetX() * 0.5;
+        double cy = pos.getY() + 0.5 + face.getFrontOffsetY() * 0.5;
+        double cz = pos.getZ() + 0.5 + face.getFrontOffsetZ() * 0.5;
+        return new Vec3(cx, cy, cz);
+    }
 
-        if (mc.playerController.onPlayerRightClick(mc.thePlayer, mc.theWorld, mc.thePlayer.getHeldItem(), mc.objectMouseOver.getBlockPos(), mc.objectMouseOver.sideHit, hitVec)) {
-            mc.thePlayer.swingItem();
-            mc.getNetHandler().addToSendQueue(new C0APacketAnimation());
-        }
+    private float[] getRotationsTo(Vec3 target) {
+        double dx = target.xCoord - mc.thePlayer.posX;
+        double dy = target.yCoord - (mc.thePlayer.posY + mc.thePlayer.getEyeHeight());
+        double dz = target.zCoord - mc.thePlayer.posZ;
+        double horiz = Math.hypot(dx, dz);
+        float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, horiz));
+        return new float[]{yaw, MathHelper.clamp_float(pitch, -90.0f, 90.0f)};
     }
 
     private int getBlockSlot() {
@@ -263,17 +297,13 @@ public class TellyBridge extends Module {
         return -1;
     }
 
-    private static class BlockData {
-        public final BlockPos pos;
-        public final EnumFacing facing;
+    private static final class BlockData {
+        final BlockPos pos;
+        final EnumFacing facing;
 
-        public BlockData(BlockPos pos, EnumFacing facing) {
+        BlockData(BlockPos pos, EnumFacing facing) {
             this.pos = pos;
             this.facing = facing;
         }
     }
 }
-
-
-
-
