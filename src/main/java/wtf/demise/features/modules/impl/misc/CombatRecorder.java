@@ -22,6 +22,7 @@ import wtf.demise.events.impl.player.UpdateEvent;
 import wtf.demise.events.impl.render.Render2DEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
+import wtf.demise.features.modules.impl.combat.FakeLag;
 import wtf.demise.features.modules.impl.legit.HitSelect;
 import wtf.demise.gui.font.Fonts;
 import wtf.demise.utils.misc.ChatUtils;
@@ -66,9 +67,18 @@ public class CombatRecorder extends Module {
     private long lastHeadLookMs = 0L;
 
     private File logFile;
+    private static CombatRecorder activeInstance;
+
+    public static void logFakeLagEvent(String detail) {
+        CombatRecorder inst = activeInstance;
+        if (inst != null && inst.isEnabled() && inst.recordingActive) {
+            inst.writeLogLine(String.format("[+%dms] FAKELAG %s", inst.elapsedMs(), detail), false);
+        }
+    }
 
     @Override
     public void onEnable() {
+        activeInstance = this;
         resetState();
         logFile = new File(Demise.INSTANCE.getMainDir(), "combat_recording.log");
         writeLogLine("=== Forensic CombatRecorder armed: " + logFile.getAbsolutePath() + " ===", true);
@@ -390,12 +400,18 @@ public class CombatRecorder extends Module {
                 ? Math.sqrt(Math.pow(target.posX - lastTargetPktX, 2) + Math.pow(target.posY - lastTargetPktY, 2) + Math.pow(target.posZ - lastTargetPktZ, 2))
                 : 0.0;
 
+        FakeLag fakeLag = Demise.INSTANCE.getModuleManager().getModule(FakeLag.class);
+        boolean flOn = fakeLag != null && fakeLag.isEnabled();
+        double flGhostDist = flOn ? Math.sqrt(Math.pow(mc.thePlayer.posX - FakeLag.getGhostX(), 2) + Math.pow(mc.thePlayer.posY - FakeLag.getGhostY(), 2) + Math.pow(mc.thePlayer.posZ - FakeLag.getGhostZ(), 2)) : 0.0;
+        double flGhostToTgt = flOn ? Math.sqrt(Math.pow(target.posX - FakeLag.getGhostX(), 2) + Math.pow(target.posY - FakeLag.getGhostY(), 2) + Math.pow(target.posZ - FakeLag.getGhostZ(), 2)) : dist;
+
         writeLogLine(String.format(
-                "[+%dms] TICK #%d | PlyHP=%.1f(d=%.1f) TgtHP=%.1f(d=%.1f) | PlyHT=%d TgtHT=%d BoxDist=%.3f PktDist=%.3f Desync=%.3f | LClick=%b HSBlock=%b MOP=%s | PlyPos=(%.3f,%.3f,%.3f) PlyD=(%.3f,%.3f,%.3f) PlyVel=(%.3f,%.3f,%.3f) PlyRot=(%.1f,%.1f) dPlyRot=(%.1f,%.1f) | TgtPos=(%.3f,%.3f,%.3f) TgtD=(%.3f,%.3f,%.3f) TgtVel=(%.3f,%.3f,%.3f) TgtRot=(%.1f,%.1f,%.1f) dTgtRot=(%.1f,%.1f,%.1f) AimErr=%.1f | Flags=(%b,%b,%b) Gnd=(%b,%b)",
+                "[+%dms] TICK #%d | PlyHP=%.1f(d=%.1f) TgtHP=%.1f(d=%.1f) | PlyHT=%d TgtHT=%d BoxDist=%.3f PktDist=%.3f Desync=%.3f | LClick=%b HSBlock=%b MOP=%s | FL=(on=%b,blink=%b,q=%d,held=%dms,gDist=%.2f,gToTgt=%.2f,aimR=%.1f,aimG=%.1f,flush=%s) | PlyPos=(%.3f,%.3f,%.3f) PlyD=(%.3f,%.3f,%.3f) PlyVel=(%.3f,%.3f,%.3f) PlyRot=(%.1f,%.1f) dPlyRot=(%.1f,%.1f) | TgtPos=(%.3f,%.3f,%.3f) TgtD=(%.3f,%.3f,%.3f) TgtVel=(%.3f,%.3f,%.3f) TgtRot=(%.1f,%.1f,%.1f) dTgtRot=(%.1f,%.1f,%.1f) AimErr=%.1f | Flags=(%b,%b,%b) Gnd=(%b,%b)",
                 elapsedMs(), tickCounter,
                 plyHp, plyDmg, tgtHp, tgtDmg,
                 mc.thePlayer.hurtTime, target.hurtTime, dist, getPktDist(), desync,
                 leftClick, blocking, mop,
+                flOn, FakeLag.blinking, FakeLag.queueSize, FakeLag.currentHeldMs, flGhostDist, flGhostToTgt, FakeLag.lastAimAtReal, FakeLag.lastAimAtGhost, FakeLag.lastFlushReason,
                 mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ,
                 plyDx, plyDy, plyDz,
                 mc.thePlayer.motionX, mc.thePlayer.motionY, mc.thePlayer.motionZ,

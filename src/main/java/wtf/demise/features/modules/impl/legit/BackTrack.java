@@ -95,7 +95,8 @@ public class BackTrack extends Module {
                     ChatUtils.sendMessageClient("Attacked from " + realDistance + " blocks");
                 }
 
-                LagUtils.spoof((int) ms.get(), true, true, true, true, false, false);
+                // only delay incoming PLAYERS packets; keep REGULAR (C0F/C00) untouched so grim pong order never breaks
+                LagUtils.spoof((int) ms.get(), false, false, false, true, false, false);
                 dispatched = false;
             } else {
                 if (!dispatched) {
