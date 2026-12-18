@@ -164,8 +164,9 @@ public class TellyBridge extends Module {
         }
 
         // physical movement key control tuned to 4.59 b/s recorded jumps: W for 0..105ms, S for 105..410ms
+        float yawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - initialYaw));
         boolean jumpNow = false;
-        if (onGround) {
+        if (onGround && yawErr < 15.0f) {
             double aheadX = mc.thePlayer.posX - Math.sin(Math.toRadians(initialYaw)) * edgeThreshold.get();
             double aheadZ = mc.thePlayer.posZ + Math.cos(Math.toRadians(initialYaw)) * edgeThreshold.get();
             BlockPos edgePos = new BlockPos(aheadX, bridgeY, aheadZ);
@@ -174,25 +175,21 @@ public class TellyBridge extends Module {
             }
         }
 
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), true);
-        if (onGround || airMs < 105L) {
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), true);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
-        } else {
-            // hold S once crossed past 90deg so momentum keeps carrying us forward across the gap
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), false);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), true);
-        }
+        boolean isAlignedGround = onGround && yawErr >= 25.0f;
+        boolean moveForwardKey = yawErr < 90.0f;
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), !isAlignedGround);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), !isAlignedGround && moveForwardKey);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), !isAlignedGround && !moveForwardKey);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), jumpNow);
 
-        // on ground: flick back forward cleanly to chain the next edge sprint-jump
-        if (onGround) {
+        // on ground or pre-landing (490ms+): flick forward to land with W onto the placed block and chain next jump
+        if (onGround || airMs >= 490L) {
             targetYaw = initialYaw;
             targetPitch = 22.0f;
             return;
         }
 
-        // mid-air (0ms -> 410ms): begin turning immediately at takeoff so we reach ~180deg by ~195ms
+        // mid-air (0ms -> 490ms): turn backward immediately at takeoff and place blocks during 210..490ms
         BlockData targetBlock = findChainBlock();
         if (targetBlock != null) {
             Vec3 hitVec = getFaceCenter(targetBlock.pos, targetBlock.facing);
@@ -221,6 +218,14 @@ public class TellyBridge extends Module {
         double offset = (absYaw == 0 || absYaw == 180) ? (mc.thePlayer.posX - anchorX) : (mc.thePlayer.posZ - anchorZ);
         float strafe = (float) MathHelper.clamp_double(offset * 1.8, -0.35, 0.35);
 
+        float yawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - initialYaw));
+        if (mc.thePlayer.onGround && yawErr >= 25.0f) {
+            // wait on the landed block while camera snaps back to initialYaw instead of walking off the edge
+            e.setForward(0.0f);
+            e.setStrafe(0.0f);
+            return;
+        }
+
         long airMs = mc.thePlayer.onGround ? 0L : (System.currentTimeMillis() - jumpStartMs);
         if (mc.thePlayer.onGround || airMs < 105L) {
             e.setForward(1.0f);
@@ -232,13 +237,13 @@ public class TellyBridge extends Module {
         }
     }
 
-    // finds the next solid block face at bridgeY along initialYaw so placed blocks chain automatically
+    // finds the next solid block face at bridgeY along initialYaw so placed blocks chain through the 4th block
     private BlockData findChainBlock() {
         EnumFacing moveFacing = EnumFacing.fromAngle(initialYaw);
         EnumFacing backFacing = moveFacing.getOpposite();
         BlockPos playerFootPlane = new BlockPos(mc.thePlayer.posX, bridgeY, mc.thePlayer.posZ);
 
-        // scan from 2 blocks ahead back to 3 blocks behind to find the leading solid edge facing moveFacing
+        // scan from 2 blocks ahead back to 3 blocks behind at bridgeY so we never lose the 3rd/4th block
         for (int i = -2; i <= 3; i++) {
             BlockPos candidateAir = playerFootPlane.offset(backFacing, i);
             BlockPos anchorSolid = candidateAir.offset(backFacing);
@@ -255,7 +260,7 @@ public class TellyBridge extends Module {
             return;
         }
         long now = System.currentTimeMillis();
-        if (now - lastPlaceMs < 45L) {
+        if (now - lastPlaceMs < 20L) {
             return;
         }
 
