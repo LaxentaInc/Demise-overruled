@@ -2279,14 +2279,15 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
     }
 
     public void dispatchKeypresses() {
-        int i = Keyboard.getEventKey() == 0 ? Keyboard.getEventCharacter() : Keyboard.getEventKey();
+        // ignore char-only events (eventKey == 0) so uppercase 'W' (ascii 87) never collides with KEY_F11 (87)
+        int key = Keyboard.getEventKey();
 
-        if (i != 0 && !Keyboard.isRepeatEvent()) {
+        if (key != 0 && !Keyboard.isRepeatEvent()) {
             if (!(this.currentScreen instanceof GuiControls) || ((GuiControls) this.currentScreen).time <= getSystemTime() - 20L) {
                 if (Keyboard.getEventKeyState()) {
-                    if (i == this.gameSettings.keyBindFullscreen.getKeyCode()) {
+                    if (key == this.gameSettings.keyBindFullscreen.getKeyCode()) {
                         this.toggleFullscreen();
-                    } else if (i == this.gameSettings.keyBindScreenshot.getKeyCode()) {
+                    } else if (key == this.gameSettings.keyBindScreenshot.getKeyCode()) {
                         this.ingameGUI.getChatGUI().printChatMessage(ScreenShotHelper.saveScreenshot(this.mcDataDir, this.displayWidth, this.displayHeight, this.framebufferMc));
                     }
                 }

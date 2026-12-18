@@ -122,7 +122,10 @@ public class Display {
         glfwWindowHint(GLFW_CONTEXT_NO_ERROR, GLFW_FALSE);
         glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
 
-        Window.handle = glfwCreateWindow(mode.getWidth(), mode.getHeight(), windowTitle, NULL, sharedWindow);
+        // create initial window at windowed size (fallback to 1280x720 if mode is desktop-sized at startup)
+        int initW = (mode.getWidth() >= monitorWidth && mode.getHeight() >= monitorHeight) ? Math.min(1280, monitorWidth) : mode.getWidth();
+        int initH = (mode.getWidth() >= monitorWidth && mode.getHeight() >= monitorHeight) ? Math.min(720, monitorHeight) : mode.getHeight();
+        Window.handle = glfwCreateWindow(initW, initH, windowTitle, NULL, sharedWindow);
 
         if (Window.handle == 0L) {
             throw new IllegalStateException("Failed to create Display window");
@@ -132,8 +135,8 @@ public class Display {
         int[] monitorX = new int[1];
         int[] monitorY = new int[1];
         glfwGetMonitorPos(monitor, monitorX, monitorY);
-        int targetPosX = monitorX[0] + Math.max(0, (monitorWidth - mode.getWidth()) / 2);
-        int targetPosY = monitorY[0] + Math.max(0, (monitorHeight - mode.getHeight()) / 2);
+        int targetPosX = monitorX[0] + Math.max(0, (monitorWidth - initW) / 2);
+        int targetPosY = monitorY[0] + Math.max(0, (monitorHeight - initH) / 2);
         glfwSetWindowPos(Window.handle, targetPosX, targetPosY);
         glfwSetWindowAttrib(Window.handle, GLFW_DECORATED, GLFW_TRUE);
         glfwShowWindow(Window.handle);
@@ -142,8 +145,8 @@ public class Display {
         displayY = targetPosY;
         savedX[0] = targetPosX;
         savedY[0] = targetPosY;
-        savedW[0] = mode.getWidth();
-        savedH[0] = mode.getHeight();
+        savedW[0] = initW;
+        savedH[0] = initH;
 
         Window.keyCallback = new GLFWKeyCallback() {
 
@@ -436,7 +439,7 @@ public class Display {
     public static boolean isDirty() {
         return displayDirty;
     }
-
+// dead code
     public static void setInitialBackground(float red, float green, float blue) {
         // no-op
     }
@@ -502,23 +505,34 @@ public class Display {
             int[] my = new int[1];
             glfwGetMonitorPos(monitorId, mx, my);
 
-            if (savedW[0] <= 0 || savedH[0] <= 0) {
-                savedW[0] = 1280;
-                savedH[0] = 720;
+            if (savedW[0] <= 0 || savedH[0] <= 0 || (savedW[0] >= vidMode.width() && savedH[0] >= vidMode.height())) {
+                savedW[0] = Math.min(1280, vidMode.width());
+                savedH[0] = Math.min(720, vidMode.height());
                 savedX[0] = mx[0] + (vidMode.width() - savedW[0]) / 2;
                 savedY[0] = my[0] + (vidMode.height() - savedH[0]) / 2;
             }
 
-            // borderless windowed mode eliminates exclusive display mode switching, black screens, and driver stalls
-            glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_FALSE);
-            glfwSetWindowPos(window, mx[0], my[0]);
-            glfwSetWindowSize(window, vidMode.width(), vidMode.height());
+            // use native glfw monitor fullscreen so the window fills the screen without off-screen borderless offsets
+            glfwSetWindowMonitor(window, monitorId, 0, 0, vidMode.width(), vidMode.height(), vidMode.refreshRate());
+            displayWidth = vidMode.width();
+            displayHeight = vidMode.height();
         } else {
-            // restore decorated frame and previous window coordinates
+            // restore decorated windowed mode at saved bounds
+            glfwSetWindowMonitor(window, NULL, savedX[0], savedY[0], savedW[0], savedH[0], GLFW_DONT_CARE);
             glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_TRUE);
-            glfwSetWindowPos(window, savedX[0], savedY[0]);
-            glfwSetWindowSize(window, savedW[0], savedH[0]);
+            displayWidth = savedW[0];
+            displayHeight = savedH[0];
         }
+
+        // sync framebuffer dimensions immediately after mode switch
+        IntBuffer fbw = BufferUtils.createIntBuffer(1);
+        IntBuffer fbh = BufferUtils.createIntBuffer(1);
+        glfwGetFramebufferSize(window, fbw, fbh);
+        displayFramebufferWidth = fbw.get(0);
+        displayFramebufferHeight = fbh.get(0);
+        latestWidth = displayWidth;
+        latestHeight = displayHeight;
+        latestResized = true;
     }
 
     public static boolean isFullscreen() {
