@@ -219,7 +219,8 @@ public class TellyBridge extends Module {
             float[] rots = getRotationsTo(hitVec);
             float backYaw = initialYaw + 180.0f;
             float backDelta = MathHelper.wrapAngleTo180_float(rots[0] - backYaw);
-            targetYaw = backYaw + MathHelper.clamp_float(backDelta, -25.0f, 25.0f);
+            // stay strictly on the +135..+175deg side of 180deg so returning to initialYaw never wraps into a 360 spin
+            targetYaw = backYaw + MathHelper.clamp_float(backDelta, -45.0f, -5.0f);
             float desiredPitch = MathHelper.clamp_float(rots[1], 55.0f, 84.0f);
             // smooth pitch transition across block handoffs to avoid sudden vertical camera jitter
             targetPitch = targetPitch + (desiredPitch - targetPitch) * 0.55f;
