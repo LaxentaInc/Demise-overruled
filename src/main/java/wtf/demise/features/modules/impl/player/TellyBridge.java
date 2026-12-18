@@ -37,6 +37,7 @@ public class TellyBridge extends Module {
     private long jumpStartMs = 0L;
     private long lastFrameMs = 0L;
     private long lastPlaceMs = 0L;
+    private long lastMouseActiveMs = 0L;
 
     @Override
     public void onEnable() {
@@ -92,10 +93,18 @@ public class TellyBridge extends Module {
             return;
         }
 
-        boolean bothHeld = !requireBothMouse.get() || (Mouse.isButtonDown(0) && Mouse.isButtonDown(1));
+        long now = System.currentTimeMillis();
+        boolean lmb = Mouse.isButtonDown(0);
+        boolean rmb = Mouse.isButtonDown(1);
+        boolean bothHeld = !requireBothMouse.get() || (lmb && rmb);
+        if (lmb || rmb) {
+            lastMouseActiveMs = now;
+        }
+
         if (bothHeld && !active) {
             activateBridge();
-        } else if (!bothHeld && active) {
+        } else if (active && requireBothMouse.get() && !lmb && !rmb && (now - lastMouseActiveMs >= 140L)) {
+            // 140ms debounce prevents autoclicker pulses from resetting initialYaw mid-air
             deactivateBridge();
             return;
         }
@@ -104,7 +113,6 @@ public class TellyBridge extends Module {
             return;
         }
 
-        long now = System.currentTimeMillis();
         float dtSec = Math.min(0.05f, Math.max(0.001f, (now - lastFrameMs) / 1000.0f));
         lastFrameMs = now;
 
@@ -129,7 +137,7 @@ public class TellyBridge extends Module {
         // check physical placement at frame rate right after camera step so fast sweeps never miss the 4th block face
         if (!mc.thePlayer.onGround) {
             long airMs = now - jumpStartMs;
-            if (airMs >= 140L && airMs < 560L) {
+            if (airMs >= 140L && airMs < 620L) {
                 BlockData targetBlock = findChainBlock();
                 if (targetBlock != null) {
                     tryPhysicalPlace(targetBlock);
@@ -193,32 +201,33 @@ public class TellyBridge extends Module {
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindLeft.getKeyCode(), holdLeftStrafe);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), jumpNow);
 
-        // on ground or pre-landing (560ms+): flick forward to land with W onto the placed block and chain next jump
-        if (onGround || airMs >= 560L) {
+        // only flick forward once a solid block is under our feet (or 620ms safety cap) so block 4 never gets aborted
+        boolean landingSolid = !(mc.theWorld.getBlockState(new BlockPos(mc.thePlayer.posX, bridgeY, mc.thePlayer.posZ)).getBlock() instanceof BlockAir);
+        if (onGround || (airMs >= 460L && landingSolid) || airMs >= 620L) {
             targetYaw = initialYaw;
             targetPitch = 22.0f;
             return;
         }
 
-        // mid-air (0ms -> 560ms): turn to initialYaw + 135deg, then track chain block without flipping overhead
+        // mid-air: turn through initialYaw + 135deg, then track findChainBlock() smoothly without overhead flip
         BlockData targetBlock = findChainBlock();
         if (airMs < 140L) {
             targetYaw = initialYaw + 135.0f;
-            targetPitch = 73.0f;
+            targetPitch = 70.0f;
         } else if (targetBlock != null) {
             Vec3 hitVec = getFaceCenter(targetBlock.pos, targetBlock.facing);
             float[] rots = getRotationsTo(hitVec);
             float backYaw = initialYaw + 180.0f;
             float backDelta = MathHelper.wrapAngleTo180_float(rots[0] - backYaw);
-            targetYaw = backYaw + MathHelper.clamp_float(backDelta, -55.0f, 55.0f);
-            targetPitch = MathHelper.clamp_float(rots[1], 55.0f, 84.0f);
+            targetYaw = backYaw + MathHelper.clamp_float(backDelta, -25.0f, 25.0f);
+            float desiredPitch = MathHelper.clamp_float(rots[1], 55.0f, 84.0f);
+            // smooth pitch transition across block handoffs to avoid sudden vertical camera jitter
+            targetPitch = targetPitch + (desiredPitch - targetPitch) * 0.55f;
         } else {
-            // keep looking down-back at the bridge instead of spinning wildly if no block face is found
             targetYaw = initialYaw + 165.0f;
-            targetPitch = 75.0f;
+            targetPitch = 74.0f;
         }
 
-        // place physically using rightClickMouse during the 140..560ms placement window
         if (airMs >= 140L && targetBlock != null) {
             tryPhysicalPlace(targetBlock);
         }
