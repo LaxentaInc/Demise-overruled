@@ -36,13 +36,12 @@ import java.util.List;
 
 import static org.lwjgl.opengl.GL11.GL_ALL_ATTRIB_BITS;
 
-@ModuleInfo(name = "FakeLag", description = "Vulcan-safe rhythmic outbound latency manipulation (flashstep) without touching keepalives.")
+@ModuleInfo(name = "FakeLag", description = "Vulcan-safe rhythmic outbound movement latency manipulation (flashstep).")
 public class FakeLag extends Module {
-    private final ModeValue mode = new ModeValue("Mode", new String[]{"Flashstep", "Spoof"}, "Flashstep", this);
-    private final SliderValue holdMinMs = new SliderValue("Hold min (ms)", 90, 20, 400, 5, this);
-    private final SliderValue holdMaxMs = new SliderValue("Hold max (ms)", 190, 20, 400, 5, this);
-    private final SliderValue cooldownMinMs = new SliderValue("Cooldown min (ms)", 60, 0, 300, 5, this, () -> mode.is("Flashstep"));
-    private final SliderValue cooldownMaxMs = new SliderValue("Cooldown max (ms)", 110, 0, 300, 5, this, () -> mode.is("Flashstep"));
+    private final SliderValue holdMinMs = new SliderValue("Hold min (ms)", 80, 20, 300, 5, this);
+    private final SliderValue holdMaxMs = new SliderValue("Hold max (ms)", 140, 20, 300, 5, this);
+    private final SliderValue cooldownMinMs = new SliderValue("Cooldown min (ms)", 80, 0, 300, 5, this);
+    private final SliderValue cooldownMaxMs = new SliderValue("Cooldown max (ms)", 130, 0, 300, 5, this);
     private final BoolValue alwaysActive = new BoolValue("Always active", false, this);
     private final SliderValue searchRange = new SliderValue("Search range", 6.0f, 1.0f, 12.0f, 0.1f, this, () -> !alwaysActive.get());
     private final BoolValue flushOnAttack = new BoolValue("Flush on attack", true, this);
@@ -130,7 +129,9 @@ public class FakeLag extends Module {
         this.setTag(currentHoldMs + "ms");
         target = PlayerUtils.getTarget(alwaysActive.get() ? Float.MAX_VALUE : searchRange.get(), teamCheck.get());
 
+        boolean isMoving = mc.thePlayer.moveForward != 0.0f || mc.thePlayer.moveStrafing != 0.0f;
         boolean blocked = mc.thePlayer.isDead
+                || !isMoving
                 || (!alwaysActive.get() && target == null)
                 || (onlyOnGround.get() && !mc.thePlayer.onGround)
                 || (pauseOnBacktrack.get() && getModule(BackTrack.class).isEnabled() && BackTrack.shouldLag)
@@ -145,20 +146,7 @@ public class FakeLag extends Module {
             return;
         }
 
-        if (mode.is("Spoof")) {
-            // sliding latency spoof: never delays REGULAR (C00/C0F) so vulcan ping/transaction checks stay clean
-            if (!blinking) {
-                rollTimers();
-                x = lerpX = mc.thePlayer.posX;
-                y = lerpY = mc.thePlayer.posY;
-                z = lerpZ = mc.thePlayer.posZ;
-            }
-            LagUtils.spoof(currentHoldMs, false, false, false, false, true, true, false);
-            blinking = true;
-            return;
-        }
-
-        // flashstep mode: rhythmic outbound burst -> clean ordered flush -> short cooldown so vulcan timer/balance never overflows
+        // rhythmic outbound burst -> clean ordered flush -> cooldown so vulcan timer/balance stays clean
         if (inCooldown) {
             if (phaseTimer.hasTimeElapsed(currentCooldownMs)) {
                 inCooldown = false;
@@ -181,8 +169,8 @@ public class FakeLag extends Module {
             phaseTimer.reset();
         }
 
-        // hold only outbound BLINK + MOVEMENT (never REGULAR C00/C0F) for currentHoldMs
-        LagUtils.spoof(currentHoldMs, false, false, false, false, true, true, false);
+        // delay ONLY outbound MOVEMENT (C03), never BLINK/action/keepalive packets so order stays valid
+        LagUtils.spoof(currentHoldMs, false, false, false, false, false, true, false);
 
         if (phaseTimer.hasTimeElapsed(currentHoldMs)) {
             flushAndStop(true);
@@ -193,7 +181,7 @@ public class FakeLag extends Module {
     public void onAttack(AttackEvent e) {
         if (isEnabled() && flushOnAttack.get() && blinking && e.getTargetEntity() != null) {
             // flush queued c03 movement right as we attack so our hit registers from our updated position
-            flushAndStop(mode.is("Flashstep"));
+            flushAndStop(true);
         }
     }
 
@@ -201,7 +189,7 @@ public class FakeLag extends Module {
     public void onPacket(PacketEvent e) {
         if (isEnabled() && flushOnDamage.get() && blinking && e.getState() == PacketEvent.State.INCOMING) {
             if (e.getPacket() instanceof S12PacketEntityVelocity vel && mc.thePlayer != null && vel.getEntityID() == mc.thePlayer.getEntityId()) {
-                flushAndStop(mode.is("Flashstep"));
+                flushAndStop(true);
             }
         }
     }
