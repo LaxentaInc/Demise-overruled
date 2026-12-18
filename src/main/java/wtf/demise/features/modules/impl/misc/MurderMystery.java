@@ -2,6 +2,10 @@ package wtf.demise.features.modules.impl.misc;
 
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.WorldRenderer;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityArmorStand;
 import net.minecraft.entity.item.EntityItem;
@@ -12,6 +16,7 @@ import net.minecraft.item.*;
 import net.minecraft.network.play.server.S02PacketChat;
 import net.minecraft.network.play.server.S04PacketEntityEquipment;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Vec3;
 import org.lwjgl.opengl.GL11;
 import wtf.demise.Demise;
@@ -31,6 +36,8 @@ import wtf.demise.utils.misc.ChatUtils;
 import wtf.demise.utils.render.RenderUtils;
 
 import java.awt.*;
+import java.awt.geom.Path2D;
+import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
@@ -43,7 +50,8 @@ public class MurderMystery extends Module {
     private final BoolValue announceMurderer = new BoolValue("Announce murderer", false, this, murdererFinder::get);
     private final BoolValue detectiveFinder = new BoolValue("Detective finder", true, this);
     private final BoolValue esp = new BoolValue("ESP", true, this);
-    private final BoolValue chams = new BoolValue("Chams", true, this);
+    private final BoolValue chams = new BoolValue("Wallhack skin", true, this);
+    private final BoolValue headMarker = new BoolValue("Head marker", true, this);
     private final BoolValue tracers = new BoolValue("Tracers", true, this);
     public final BoolValue renderDroppedBow = new BoolValue("Render dropped bow", true, this);
     private final BoolValue goldESP = new BoolValue("Gold ESP", true, this);
@@ -59,11 +67,14 @@ public class MurderMystery extends Module {
     private UUID detectiveUUID;
     private boolean detectiveDied = false;
 
+    private ResourceLocation murdererMarkerTex;
+    private ResourceLocation detectiveMarkerTex;
+
     // tactical color palette: clean high-contrast colors without rainbow eye-strain
     private static final Color COLOR_MURDERER = new Color(255, 59, 48, 220);
-    private static final Color COLOR_MURDERER_FILL = new Color(255, 59, 48, 85);
+    private static final Color COLOR_MURDERER_FILL = new Color(255, 59, 48, 25);
     private static final Color COLOR_DETECTIVE = new Color(0, 122, 255, 220);
-    private static final Color COLOR_DETECTIVE_FILL = new Color(0, 122, 255, 85);
+    private static final Color COLOR_DETECTIVE_FILL = new Color(0, 122, 255, 25);
     private static final Color COLOR_BOW = new Color(255, 204, 0, 240);
     private static final Color COLOR_BOW_FILL = new Color(255, 204, 0, 45);
     private static final Color COLOR_GOLD = new Color(255, 215, 0, 180);
@@ -106,18 +117,88 @@ public class MurderMystery extends Module {
         detectiveDied = false;
     }
 
-    // exposes role highlight color to RendererLivingEntity for through-wall player chams
-    public Color getHighlightColor(EntityPlayer player) {
+    // exposes whether RendererLivingEntity should render this player's textured skin through walls
+    public boolean shouldSeeThroughWalls(EntityPlayer player) {
         if (!isEnabled() || !chams.get() || player == null || player == mc.thePlayer) {
-            return null;
+            return false;
         }
-        if (murderer != null && player == murderer) {
-            return COLOR_MURDERER;
+        return (murderer != null && player == murderer) || (detective != null && player == detective);
+    }
+
+    // lazily rasterizes crisp vector role icons into dynamic textures so we don't need external png assets
+    private ResourceLocation getRoleMarkerTexture(boolean isMurderer) {
+        if (isMurderer) {
+            if (murdererMarkerTex == null) {
+                murdererMarkerTex = rasterizeMarkerTexture("demise_mm_murderer_mark", true);
+            }
+            return murdererMarkerTex;
+        } else {
+            if (detectiveMarkerTex == null) {
+                detectiveMarkerTex = rasterizeMarkerTexture("demise_mm_detective_mark", false);
+            }
+            return detectiveMarkerTex;
         }
-        if (detective != null && player == detective) {
-            return COLOR_DETECTIVE;
+    }
+
+    private ResourceLocation rasterizeMarkerTexture(String textureId, boolean isMurderer) {
+        int size = 128;
+        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+
+        if (isMurderer) {
+            // red danger diamond + sharp exclamation/blade mark
+            Path2D diamond = new Path2D.Double();
+            diamond.moveTo(64, 8);
+            diamond.lineTo(118, 64);
+            diamond.lineTo(64, 120);
+            diamond.lineTo(10, 64);
+            diamond.closePath();
+
+            g.setColor(new Color(20, 10, 12, 220));
+            g.setStroke(new BasicStroke(10f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.draw(diamond);
+
+            g.setColor(new Color(255, 59, 48, 245));
+            g.fill(diamond);
+
+            g.setColor(new Color(255, 255, 255, 245));
+            Path2D blade = new Path2D.Double();
+            blade.moveTo(64, 30);
+            blade.lineTo(72, 74);
+            blade.lineTo(64, 80);
+            blade.lineTo(56, 74);
+            blade.closePath();
+            g.fill(blade);
+            g.fillOval(57, 86, 14, 14);
+        } else {
+            // blue shield badge mark for detective
+            Path2D shield = new Path2D.Double();
+            shield.moveTo(64, 10);
+            shield.lineTo(112, 28);
+            shield.lineTo(104, 78);
+            shield.lineTo(64, 118);
+            shield.lineTo(24, 78);
+            shield.lineTo(16, 28);
+            shield.closePath();
+
+            g.setColor(new Color(10, 14, 24, 220));
+            g.setStroke(new BasicStroke(10f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.draw(shield);
+
+            g.setColor(new Color(0, 122, 255, 245));
+            g.fill(shield);
+
+            g.setColor(new Color(255, 255, 255, 245));
+            g.setStroke(new BasicStroke(9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.drawLine(45, 64, 59, 78);
+            g.drawLine(59, 78, 85, 48);
         }
-        return null;
+
+        g.dispose();
+        return mc.getTextureManager().getDynamicTextureLocation(textureId, new DynamicTexture(img));
     }
 
     private boolean isKnifeItem(ItemStack stack) {
@@ -291,19 +372,23 @@ public class MurderMystery extends Module {
         // render murderer esp, tracers, and distance nametag
         if (murderer != null && murderer != mc.thePlayer && !murderer.isDead && mc.theWorld.playerEntities.contains(murderer)) {
             if (esp.get()) {
-                renderEntityTarget(murderer, partialTicks, COLOR_MURDERER, COLOR_MURDERER_FILL, "MURDERER", true, tracers.get());
+                renderEntityTarget(murderer, partialTicks, COLOR_MURDERER, COLOR_MURDERER_FILL, "MURDERER", true, tracers.get(), getRoleMarkerTexture(true));
             }
         }
 
         // render detective esp, tracers, and distance nametag
         if (detective != null && detective != mc.thePlayer && !detective.isDead && mc.theWorld.playerEntities.contains(detective)) {
             if (esp.get()) {
-                renderEntityTarget(detective, partialTicks, COLOR_DETECTIVE, COLOR_DETECTIVE_FILL, "DETECTIVE", true, tracers.get());
+                renderEntityTarget(detective, partialTicks, COLOR_DETECTIVE, COLOR_DETECTIVE_FILL, "DETECTIVE", true, tracers.get(), getRoleMarkerTexture(false));
             }
         }
     }
 
     private void renderEntityTarget(Entity entity, float partialTicks, Color outlineColor, Color fillColor, String label, boolean showText, boolean showTracer) {
+        renderEntityTarget(entity, partialTicks, outlineColor, fillColor, label, showText, showTracer, null);
+    }
+
+    private void renderEntityTarget(Entity entity, float partialTicks, Color outlineColor, Color fillColor, String label, boolean showText, boolean showTracer, ResourceLocation markerTex) {
         double interpX = entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * partialTicks;
         double interpY = entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partialTicks;
         double interpZ = entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * partialTicks;
@@ -350,11 +435,54 @@ public class MurderMystery extends Module {
             drawTracerLine(renderX, renderY + height / 2.0, renderZ, outlineColor);
         }
 
-        // draw tactical waypoint tag above entity
+        // draw tactical waypoint tag and rasterized vector marker above entity
         if (showText) {
             String tag = String.format("%s [%.0fm]", label, dist);
             drawTextTag(tag, interpX, interpY + height + 0.35, interpZ, dist, outlineColor);
         }
+        if (markerTex != null && headMarker.get()) {
+            drawHeadMarker(markerTex, interpX, interpY + height + 0.95, interpZ, dist);
+        }
+    }
+
+    private void drawHeadMarker(ResourceLocation texture, double posX, double posY, double posZ, double dist) {
+        posX -= mc.getRenderManager().viewerPosX;
+        posY -= mc.getRenderManager().viewerPosY;
+        posZ -= mc.getRenderManager().viewerPosZ;
+
+        GlStateManager.pushMatrix();
+        GlStateManager.translate((float) posX, (float) posY, (float) posZ);
+        GlStateManager.rotate(-mc.getRenderManager().playerViewY, 0.0f, 1.0f, 0.0f);
+        GlStateManager.rotate((mc.gameSettings.thirdPersonView == 2 ? -1 : 1) * mc.getRenderManager().playerViewX, 1.0f, 0.0f, 0.0f);
+
+        float scale = Math.min(Math.max(0.016f, (float) (0.0018 * dist)), 0.045f);
+        GlStateManager.scale(-scale, -scale, -scale);
+        GlStateManager.disableLighting();
+        GlStateManager.disableCull();
+        GlStateManager.enableBlend();
+        GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GlStateManager.depthMask(false);
+        GlStateManager.disableDepth();
+        GlStateManager.enableTexture2D();
+        GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
+
+        mc.getTextureManager().bindTexture(texture);
+        float half = 12.0f;
+        Tessellator tessellator = Tessellator.getInstance();
+        WorldRenderer wr = tessellator.getWorldRenderer();
+        wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
+        wr.pos(-half, -half, 0.0).tex(0.0, 0.0).endVertex();
+        wr.pos(-half, half, 0.0).tex(0.0, 1.0).endVertex();
+        wr.pos(half, half, 0.0).tex(1.0, 1.0).endVertex();
+        wr.pos(half, -half, 0.0).tex(1.0, 0.0).endVertex();
+        tessellator.draw();
+
+        GlStateManager.enableDepth();
+        GlStateManager.depthMask(true);
+        GlStateManager.enableCull();
+        GlStateManager.disableBlend();
+        GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
+        GlStateManager.popMatrix();
     }
 
     private void drawTracerLine(double x, double y, double z, Color color) {

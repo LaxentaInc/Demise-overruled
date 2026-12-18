@@ -188,8 +188,19 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
                         GlStateManager.pushMatrix();
                     }
 
+                    boolean seeThroughWalls = false;
+                    if (entity instanceof EntityPlayer player) {
+                        MurderMystery mm = Demise.INSTANCE.getModuleManager().getModule(MurderMystery.class);
+                        seeThroughWalls = mm != null && mm.shouldSeeThroughWalls(player);
+                    }
+
+                    // push depth offset before model + layers so the player's actual textured skin renders through walls
+                    if (seeThroughWalls) {
+                        GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
+                        GL11.glPolygonOffset(1.0F, -1100000.0F);
+                    }
+
                     this.renderModel(entity, f6, f5, f8, f2, f7, 0.0625F);
-                    this.renderMurderMysteryChams(entity, f6, f5, f8, f2, f7, 0.0625F);
 
                     if (this.renderModelPushMatrix) {
                         GlStateManager.popMatrix();
@@ -216,6 +227,11 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
 
                     if (!(entity instanceof EntityPlayer) || !((EntityPlayer) entity).isSpectator()) {
                         this.renderLayers(entity, f6, f5, partialTicks, f8, f2, f7);
+                    }
+
+                    if (seeThroughWalls) {
+                        GL11.glPolygonOffset(1.0F, 1100000.0F);
+                        GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
                     }
                 }
 
@@ -279,44 +295,6 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
         GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
         GlStateManager.enableTexture2D();
         GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
-    }
-
-    // renders a two-pass chams highlight on murder mystery targets (through walls and visible tint)
-    private void renderMurderMysteryChams(T entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch, float scaleFactor) {
-        if (!(entity instanceof EntityPlayer player)) {
-            return;
-        }
-        MurderMystery mm = Demise.INSTANCE.getModuleManager().getModule(MurderMystery.class);
-        java.awt.Color highlightColor = mm != null ? mm.getHighlightColor(player) : null;
-        if (highlightColor == null) {
-            return;
-        }
-
-        float r = highlightColor.getRed() / 255.0F;
-        float g = highlightColor.getGreen() / 255.0F;
-        float b = highlightColor.getBlue() / 255.0F;
-
-        GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
-        GL11.glDisable(GL11.GL_TEXTURE_2D);
-        GL11.glDisable(GL11.GL_LIGHTING);
-        GL11.glDisable(GL11.GL_ALPHA_TEST);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-
-        GL11.glDisable(GL11.GL_DEPTH_TEST);
-        GL11.glDepthMask(false);
-        GL11.glColor4f(r, g, b, 0.45F);
-        this.renderModel(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scaleFactor);
-
-        GL11.glEnable(GL11.GL_DEPTH_TEST);
-        GL11.glDepthFunc(GL11.GL_LEQUAL);
-        GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
-        GL11.glPolygonOffset(-1.0F, -1.0F);
-        GL11.glColor4f(r, g, b, 0.50F);
-        this.renderModel(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scaleFactor);
-
-        GL11.glPopAttrib();
-        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
     protected void renderModel(T entitylivingbaseIn, float p_77036_2_, float p_77036_3_, float p_77036_4_, float p_77036_5_, float p_77036_6_, float scaleFactor) {
