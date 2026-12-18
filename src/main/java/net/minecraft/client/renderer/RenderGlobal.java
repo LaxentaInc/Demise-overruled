@@ -653,7 +653,13 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
                                         Shaders.nextEntity(entity2);
                                     }
 
+                                    long profEnt = wtf.demise.utils.render.FrameProfiler.begin();
                                     this.renderManager.renderEntitySimple(entity2, partialTicks);
+                                    if (profEnt != 0L) {
+                                        String entTag = entity2 instanceof net.minecraft.entity.player.EntityPlayer ? "ent_player"
+                                                : (entity2 instanceof net.minecraft.entity.item.EntityArmorStand ? "ent_armorstand" : "ent_other");
+                                        wtf.demise.utils.render.FrameProfiler.endStage(entTag, profEnt);
+                                    }
                                     this.renderedEntity = null;
                                     break;
                                 }
@@ -725,7 +731,9 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
                             Shaders.nextBlockEntity(tileentity1);
                         }
 
+                        long profTile = wtf.demise.utils.render.FrameProfiler.begin();
                         TileEntityRendererDispatcher.instance.renderTileEntity(tileentity1, partialTicks, -1);
+                        wtf.demise.utils.render.FrameProfiler.endStage("tile_entities", profTile);
                         ++this.countTileEntitiesRendered;
                     }
                 }
@@ -1208,7 +1216,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
         this.mc.mcProfiler.endSection();
     }
 
-    @SuppressWarnings("incomplete-switch")
+    // @SuppressWarnings("incomplete-switch")
     private void renderBlockLayer(EnumWorldBlockLayer blockLayerIn) {
         EntityRenderer.enableLightmap();
 
