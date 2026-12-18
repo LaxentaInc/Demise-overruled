@@ -136,7 +136,6 @@ public class TellyBridge extends Module {
             return;
         }
 
-        // suppress physical left-click block breaking while both mouse buttons are held as the activation trigger
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
 
@@ -163,10 +162,10 @@ public class TellyBridge extends Module {
             }
         }
 
-        // physical movement key control tuned to 4.59 b/s recorded jumps: W for 0..105ms, S for 105..410ms
+        // physical movement key control: never walk forward without being allowed to jump (unified 20deg threshold)
         float yawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - initialYaw));
         boolean jumpNow = false;
-        if (onGround && yawErr < 15.0f) {
+        if (onGround && yawErr < 20.0f) {
             double aheadX = mc.thePlayer.posX - Math.sin(Math.toRadians(initialYaw)) * edgeThreshold.get();
             double aheadZ = mc.thePlayer.posZ + Math.cos(Math.toRadians(initialYaw)) * edgeThreshold.get();
             BlockPos edgePos = new BlockPos(aheadX, bridgeY, aheadZ);
@@ -175,34 +174,37 @@ public class TellyBridge extends Module {
             }
         }
 
-        boolean isAlignedGround = onGround && yawErr >= 25.0f;
-        boolean moveForwardKey = yawErr < 90.0f;
+        boolean isAlignedGround = onGround && yawErr >= 20.0f;
+        boolean moveForwardKey = yawErr < 75.0f;
+        boolean holdLeftStrafe = !onGround && !isAlignedGround;
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), !isAlignedGround);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), !isAlignedGround && moveForwardKey);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), !isAlignedGround && !moveForwardKey);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindLeft.getKeyCode(), holdLeftStrafe);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), jumpNow);
 
-        // on ground or pre-landing (490ms+): flick forward to land with W onto the placed block and chain next jump
-        if (onGround || airMs >= 490L) {
+        // on ground or pre-landing (530ms+): flick forward to land with W onto the placed block and chain next jump
+        if (onGround || airMs >= 530L) {
             targetYaw = initialYaw;
             targetPitch = 22.0f;
             return;
         }
 
-        // mid-air (0ms -> 490ms): turn backward immediately at takeoff and place blocks during 210..490ms
+        // mid-air (0ms -> 530ms): turn to initialYaw + 135deg (diagonal S+A angle) and aim down at the chain block
         BlockData targetBlock = findChainBlock();
         if (targetBlock != null) {
             Vec3 hitVec = getFaceCenter(targetBlock.pos, targetBlock.facing);
             float[] rots = getRotationsTo(hitVec);
-            targetYaw = rots[0];
-            targetPitch = rots[1];
+            // bias yaw toward initialYaw + 135deg until close to placement so S+A preserves momentum cleanly
+            targetYaw = (airMs < 180L) ? (initialYaw + 135.0f) : rots[0];
+            targetPitch = (airMs < 180L) ? 73.0f : rots[1];
         } else {
-            targetYaw = initialYaw - 180.0f;
-            targetPitch = 68.0f;
+            targetYaw = initialYaw + 135.0f;
+            targetPitch = 73.0f;
         }
 
-        // place physically using rightClickMouse during the 210..430ms placement window
-        if (airMs >= 210L && targetBlock != null) {
+        // place physically using rightClickMouse during the 180..530ms placement window
+        if (airMs >= 180L && targetBlock != null) {
             tryPhysicalPlace(targetBlock);
         }
     }
@@ -213,28 +215,31 @@ public class TellyBridge extends Module {
             return;
         }
 
-        // gentle centerline correction along the anchored bridge axis
-        int absYaw = Math.abs(Math.round(initialYaw)) % 360;
-        double offset = (absYaw == 0 || absYaw == 180) ? (mc.thePlayer.posX - anchorX) : (mc.thePlayer.posZ - anchorZ);
-        float strafe = (float) MathHelper.clamp_double(offset * 1.8, -0.35, 0.35);
-
         float yawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - initialYaw));
-        if (mc.thePlayer.onGround && yawErr >= 25.0f) {
+        if (mc.thePlayer.onGround && yawErr >= 20.0f) {
             // wait on the landed block while camera snaps back to initialYaw instead of walking off the edge
             e.setForward(0.0f);
             e.setStrafe(0.0f);
             return;
         }
 
-        long airMs = mc.thePlayer.onGround ? 0L : (System.currentTimeMillis() - jumpStartMs);
-        if (mc.thePlayer.onGround || airMs < 105L) {
-            e.setForward(1.0f);
-            e.setStrafe((absYaw == 0 || absYaw == 180) ? -strafe : strafe);
-        } else {
-            // facing backward in air: negative forward (S) moves forward along the bridge
-            e.setForward(-1.0f);
-            e.setStrafe((absYaw == 0 || absYaw == 180) ? strafe : -strafe);
-        }
+        // project movement vector along initialYaw regardless of current camera angle (gives S+A at +135deg, S at +180deg, W at 0deg)
+        double relYawRad = Math.toRadians(MathHelper.wrapAngleTo180_float(initialYaw - mc.thePlayer.rotationYaw));
+        float projForward = (float) Math.cos(relYawRad);
+        float projStrafe = (float) -Math.sin(relYawRad);
+
+        // gentle centerline correction perpendicular to initialYaw
+        int absYaw = Math.abs(Math.round(initialYaw)) % 360;
+        double offset = (absYaw == 0 || absYaw == 180) ? (mc.thePlayer.posX - anchorX) : (mc.thePlayer.posZ - anchorZ);
+        float centerCorr = (float) MathHelper.clamp_double(offset * 1.6, -0.30, 0.30);
+        float corrStrafe = (absYaw == 0 || absYaw == 180) ? -centerCorr : centerCorr;
+
+        // rotate centerline correction into camera frame
+        float finalStrafe = projStrafe + corrStrafe * (float) Math.cos(relYawRad);
+        float finalForward = projForward + corrStrafe * (float) Math.sin(relYawRad);
+
+        e.setForward(MathHelper.clamp_float(finalForward, -1.0f, 1.0f));
+        e.setStrafe(MathHelper.clamp_float(finalStrafe, -1.0f, 1.0f));
     }
 
     // finds the next solid block face at bridgeY along initialYaw so placed blocks chain through the 4th block
