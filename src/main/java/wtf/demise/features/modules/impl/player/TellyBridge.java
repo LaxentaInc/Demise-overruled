@@ -125,6 +125,17 @@ public class TellyBridge extends Module {
 
         mc.thePlayer.rotationYaw += stepYaw;
         mc.thePlayer.rotationPitch = MathHelper.clamp_float(mc.thePlayer.rotationPitch + stepPitch, -90.0f, 90.0f);
+
+        // check physical placement at frame rate right after camera step so fast sweeps never miss the 4th block face
+        if (!mc.thePlayer.onGround) {
+            long airMs = now - jumpStartMs;
+            if (airMs >= 140L && airMs < 560L) {
+                BlockData targetBlock = findChainBlock();
+                if (targetBlock != null) {
+                    tryPhysicalPlace(targetBlock);
+                }
+            }
+        }
     }
 
     @EventTarget
@@ -162,10 +173,10 @@ public class TellyBridge extends Module {
             }
         }
 
-        // physical movement key control: never walk forward without being allowed to jump (unified 20deg threshold)
+        // physical movement key control: jump immediately at any block edge so residual momentum never slides us off
         float yawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - initialYaw));
         boolean jumpNow = false;
-        if (onGround && yawErr < 20.0f) {
+        if (onGround) {
             double aheadX = mc.thePlayer.posX - Math.sin(Math.toRadians(initialYaw)) * edgeThreshold.get();
             double aheadZ = mc.thePlayer.posZ + Math.cos(Math.toRadians(initialYaw)) * edgeThreshold.get();
             BlockPos edgePos = new BlockPos(aheadX, bridgeY, aheadZ);
@@ -174,12 +185,11 @@ public class TellyBridge extends Module {
             }
         }
 
-        boolean isAlignedGround = onGround && yawErr >= 20.0f;
         boolean moveForwardKey = yawErr < 75.0f;
-        boolean holdLeftStrafe = !onGround && !isAlignedGround;
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), !isAlignedGround);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), !isAlignedGround && moveForwardKey);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), !isAlignedGround && !moveForwardKey);
+        boolean holdLeftStrafe = !onGround;
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), true);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), moveForwardKey);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), !moveForwardKey);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindLeft.getKeyCode(), holdLeftStrafe);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), jumpNow);
 
@@ -190,21 +200,26 @@ public class TellyBridge extends Module {
             return;
         }
 
-        // mid-air (0ms -> 560ms): turn to initialYaw + 135deg (diagonal S+A angle) and aim down at the chain block
+        // mid-air (0ms -> 560ms): turn to initialYaw + 135deg, then track chain block without flipping overhead
         BlockData targetBlock = findChainBlock();
-        if (targetBlock != null) {
-            Vec3 hitVec = getFaceCenter(targetBlock.pos, targetBlock.facing);
-            float[] rots = getRotationsTo(hitVec);
-            // bias yaw toward initialYaw + 135deg until close to placement so S+A preserves momentum cleanly
-            targetYaw = (airMs < 180L) ? (initialYaw + 135.0f) : rots[0];
-            targetPitch = (airMs < 180L) ? 73.0f : rots[1];
-        } else {
+        if (airMs < 140L) {
             targetYaw = initialYaw + 135.0f;
             targetPitch = 73.0f;
+        } else if (targetBlock != null) {
+            Vec3 hitVec = getFaceCenter(targetBlock.pos, targetBlock.facing);
+            float[] rots = getRotationsTo(hitVec);
+            float backYaw = initialYaw + 180.0f;
+            float backDelta = MathHelper.wrapAngleTo180_float(rots[0] - backYaw);
+            targetYaw = backYaw + MathHelper.clamp_float(backDelta, -55.0f, 55.0f);
+            targetPitch = MathHelper.clamp_float(rots[1], 55.0f, 84.0f);
+        } else {
+            // keep looking down-back at the bridge instead of spinning wildly if no block face is found
+            targetYaw = initialYaw + 165.0f;
+            targetPitch = 75.0f;
         }
 
-        // place physically using rightClickMouse during the 180..530ms placement window
-        if (airMs >= 180L && targetBlock != null) {
+        // place physically using rightClickMouse during the 140..560ms placement window
+        if (airMs >= 140L && targetBlock != null) {
             tryPhysicalPlace(targetBlock);
         }
     }
@@ -215,21 +230,15 @@ public class TellyBridge extends Module {
             return;
         }
 
-        float yawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - initialYaw));
-        if (mc.thePlayer.onGround && yawErr >= 20.0f) {
-            // wait on the landed block while camera snaps back to initialYaw instead of walking off the edge
-            e.setForward(0.0f);
-            e.setStrafe(0.0f);
-            return;
-        }
-
-        // project movement vector along initialYaw regardless of current camera angle (gives S+A at +135deg, S at +180deg, W at 0deg)
+        // project movement vector along initialYaw and normalize to full 1.0 key strength
         double relYawRad = Math.toRadians(MathHelper.wrapAngleTo180_float(initialYaw - mc.thePlayer.rotationYaw));
-        long airMs = mc.thePlayer.onGround ? 0L : (System.currentTimeMillis() - jumpStartMs);
-        // ease off mid-air drive after 260ms so we settle squarely onto block 3 instead of overshooting 2.7+ blocks
-        float driveScale = (!mc.thePlayer.onGround && airMs >= 260L) ? 0.45f : 1.0f;
-        float projForward = (float) Math.cos(relYawRad) * driveScale;
-        float projStrafe = (float) -Math.sin(relYawRad) * driveScale;
+        float projForward = (float) Math.cos(relYawRad);
+        float projStrafe = (float) -Math.sin(relYawRad);
+        float peak = Math.max(Math.abs(projForward), Math.abs(projStrafe));
+        if (peak > 0.001f) {
+            projForward /= peak;
+            projStrafe /= peak;
+        }
 
         // gentle centerline correction perpendicular to initialYaw
         int absYaw = Math.abs(Math.round(initialYaw)) % 360;
