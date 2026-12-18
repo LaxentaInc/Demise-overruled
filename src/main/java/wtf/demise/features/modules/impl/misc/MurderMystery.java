@@ -34,6 +34,7 @@ import java.awt.*;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 
 @ModuleInfo(name = "Murder Mystery", description = "Utilities for the MurderMystery gamemode.")
 public class MurderMystery extends Module {
@@ -42,6 +43,7 @@ public class MurderMystery extends Module {
     private final BoolValue announceMurderer = new BoolValue("Announce murderer", false, this, murdererFinder::get);
     private final BoolValue detectiveFinder = new BoolValue("Detective finder", true, this);
     private final BoolValue esp = new BoolValue("ESP", true, this);
+    private final BoolValue chams = new BoolValue("Chams", true, this);
     private final BoolValue tracers = new BoolValue("Tracers", true, this);
     public final BoolValue renderDroppedBow = new BoolValue("Render dropped bow", true, this);
     private final BoolValue goldESP = new BoolValue("Gold ESP", true, this);
@@ -52,14 +54,16 @@ public class MurderMystery extends Module {
     private final SliderValue hudY = new SliderValue("HUD Y", 98, 0, 525, 1, this, displayHUD::get);
 
     private EntityPlayer murderer;
+    private UUID murdererUUID;
     private EntityPlayer detective;
+    private UUID detectiveUUID;
     private boolean detectiveDied = false;
 
     // tactical color palette: clean high-contrast colors without rainbow eye-strain
     private static final Color COLOR_MURDERER = new Color(255, 59, 48, 220);
-    private static final Color COLOR_MURDERER_FILL = new Color(255, 59, 48, 35);
+    private static final Color COLOR_MURDERER_FILL = new Color(255, 59, 48, 85);
     private static final Color COLOR_DETECTIVE = new Color(0, 122, 255, 220);
-    private static final Color COLOR_DETECTIVE_FILL = new Color(0, 122, 255, 35);
+    private static final Color COLOR_DETECTIVE_FILL = new Color(0, 122, 255, 85);
     private static final Color COLOR_BOW = new Color(255, 204, 0, 240);
     private static final Color COLOR_BOW_FILL = new Color(255, 204, 0, 45);
     private static final Color COLOR_GOLD = new Color(255, 215, 0, 180);
@@ -96,8 +100,24 @@ public class MurderMystery extends Module {
 
     private void resetGame() {
         murderer = null;
+        murdererUUID = null;
         detective = null;
+        detectiveUUID = null;
         detectiveDied = false;
+    }
+
+    // exposes role highlight color to RendererLivingEntity for through-wall player chams
+    public Color getHighlightColor(EntityPlayer player) {
+        if (!isEnabled() || !chams.get() || player == null || player == mc.thePlayer) {
+            return null;
+        }
+        if (murderer != null && player == murderer) {
+            return COLOR_MURDERER;
+        }
+        if (detective != null && player == detective) {
+            return COLOR_DETECTIVE;
+        }
+        return null;
     }
 
     private boolean isKnifeItem(ItemStack stack) {
@@ -143,6 +163,7 @@ public class MurderMystery extends Module {
 
             if (unformattedText.contains("The Detective has been killed!")) {
                 detective = null;
+                detectiveUUID = null;
                 detectiveDied = true;
                 Demise.INSTANCE.getNotificationManager().post(NotificationType.INFO, "MurderMystery", "Detective killed! Dropped bow available!", 4);
             } else if (unformattedText.contains("The Murderer has been killed!") ||
@@ -160,12 +181,29 @@ public class MurderMystery extends Module {
             return;
         }
 
-        // clean dead references if an entity was killed or despawned
+        // re-bind or clear entity references when players leave and re-enter tracking range
         if (murderer != null && (murderer.isDead || !mc.theWorld.playerEntities.contains(murderer))) {
             murderer = null;
         }
         if (detective != null && (detective.isDead || !mc.theWorld.playerEntities.contains(detective))) {
             detective = null;
+        }
+
+        if (murderer == null && murdererUUID != null) {
+            for (EntityPlayer player : mc.theWorld.playerEntities) {
+                if (murdererUUID.equals(player.getUniqueID()) && !player.isDead) {
+                    murderer = player;
+                    break;
+                }
+            }
+        }
+        if (detective == null && detectiveUUID != null) {
+            for (EntityPlayer player : mc.theWorld.playerEntities) {
+                if (detectiveUUID.equals(player.getUniqueID()) && !player.isDead) {
+                    detective = player;
+                    break;
+                }
+            }
         }
 
         // fallback per-tick inspection of visible entities in loaded world
@@ -184,6 +222,7 @@ public class MurderMystery extends Module {
         // check for murderer detection
         if (murderer == null && murdererFinder.get() && isKnifeItem(heldStack)) {
             murderer = player;
+            murdererUUID = player.getUniqueID();
             if (player != mc.thePlayer) {
                 Demise.INSTANCE.getNotificationManager().post(NotificationType.ERROR, "MurderMystery", player.getName() + " is the murderer!", 5);
                 if (announceMurderer.get()) {
@@ -201,6 +240,7 @@ public class MurderMystery extends Module {
             }
             if (detective != player) {
                 detective = player;
+                detectiveUUID = player.getUniqueID();
                 detectiveDied = false;
                 if (player != mc.thePlayer) {
                     Demise.INSTANCE.getNotificationManager().post(NotificationType.INFO, "MurderMystery", player.getName() + " has the bow!", 4);
@@ -268,9 +308,9 @@ public class MurderMystery extends Module {
         double interpY = entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partialTicks;
         double interpZ = entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * partialTicks;
 
-        double renderX = interpX - mc.getRenderManager().renderPosX;
-        double renderY = interpY - mc.getRenderManager().renderPosY;
-        double renderZ = interpZ - mc.getRenderManager().renderPosZ;
+        double renderX = interpX - mc.getRenderManager().viewerPosX;
+        double renderY = interpY - mc.getRenderManager().viewerPosY;
+        double renderZ = interpZ - mc.getRenderManager().viewerPosZ;
 
         float width = entity.width / 2.0f;
         float height = entity.height;
@@ -279,12 +319,15 @@ public class MurderMystery extends Module {
                 renderX + width, renderY + height, renderZ + width
         );
 
-        // draw clean 3d bounding box with translucent fill and crisp outline
+        // draw clean 3d bounding box with culling, lighting, and alpha test disabled so all faces render reliably
         GlStateManager.pushMatrix();
         GlStateManager.enableBlend();
         GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GL11.glLineWidth(2.0F);
         GlStateManager.disableTexture2D();
+        GlStateManager.disableLighting();
+        GlStateManager.disableAlpha();
+        GlStateManager.disableCull();
         GlStateManager.disableDepth();
         GlStateManager.depthMask(false);
 
@@ -293,8 +336,11 @@ public class MurderMystery extends Module {
 
         GlStateManager.depthMask(true);
         GlStateManager.enableDepth();
+        GlStateManager.enableCull();
+        GlStateManager.enableAlpha();
         GlStateManager.enableTexture2D();
         GlStateManager.disableBlend();
+        RenderUtils.resetColor();
         GlStateManager.popMatrix();
 
         double dist = mc.thePlayer.getDistanceToEntity(entity);
@@ -351,6 +397,8 @@ public class MurderMystery extends Module {
 
         float scale = Math.min(Math.max(0.016f, (float) (0.0018 * dist)), 0.045f);
         GlStateManager.scale(-scale, -scale, -scale);
+        GlStateManager.disableLighting();
+        GlStateManager.disableCull();
         GlStateManager.depthMask(false);
         GlStateManager.disableDepth();
 
@@ -363,6 +411,7 @@ public class MurderMystery extends Module {
 
         GlStateManager.enableDepth();
         GlStateManager.depthMask(true);
+        GlStateManager.enableCull();
         GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
         GlStateManager.popMatrix();
     }
