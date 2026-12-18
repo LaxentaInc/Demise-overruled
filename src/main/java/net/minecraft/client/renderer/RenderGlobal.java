@@ -502,6 +502,54 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
         }
     }
 
+    // culls distant/empty armor stands and non-target entities hidden behind solid walls
+    private boolean shouldCullEntity(Entity entity, double camX, double camY, double camZ) {
+        double dx = entity.posX - camX;
+        double dy = entity.posY - camY;
+        double dz = entity.posZ - camZ;
+        double distSq = dx * dx + dy * dy + dz * dz;
+
+        if (entity instanceof net.minecraft.entity.item.EntityArmorStand stand) {
+            boolean holdsBow = stand.getHeldItem() != null && stand.getHeldItem().getItem() instanceof net.minecraft.item.ItemBow;
+            if (holdsBow) {
+                return false;
+            }
+            if (distSq > 1296.0D) {
+                return true;
+            }
+            if (stand.isInvisible() && !stand.hasCustomName() && stand.getHeldItem() == null && stand.getEquipmentInSlot(4) == null) {
+                return true;
+            }
+            if (distSq > 64.0D && this.isEntityOccluded(entity, camX, camY, camZ)) {
+                return true;
+            }
+        } else if (entity instanceof EntityPlayer player && player != this.mc.thePlayer) {
+            wtf.demise.features.modules.impl.misc.MurderMystery mm = wtf.demise.Demise.INSTANCE.getModuleManager().getModule(wtf.demise.features.modules.impl.misc.MurderMystery.class);
+            if (mm != null && mm.shouldSeeThroughWalls(player)) {
+                return false;
+            }
+            if (distSq > 64.0D && this.isEntityOccluded(entity, camX, camY, camZ)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // checks head and torso visibility against opaque blocks so occluded entities skip gpu rendering
+    private boolean isEntityOccluded(Entity entity, double camX, double camY, double camZ) {
+        if (this.theWorld == null || this.mc.getRenderViewEntity() == null) {
+            return false;
+        }
+        double eyeY = camY + this.mc.getRenderViewEntity().getEyeHeight();
+        Vec3 camEye = new Vec3(camX, eyeY, camZ);
+        Vec3 targetHead = new Vec3(entity.posX, entity.posY + entity.getEyeHeight(), entity.posZ);
+        if (this.theWorld.rayTraceBlocks(camEye, targetHead, false, true, false) == null) {
+            return false;
+        }
+        Vec3 targetCenter = new Vec3(entity.posX, entity.posY + entity.height * 0.5D, entity.posZ);
+        return this.theWorld.rayTraceBlocks(camEye, targetCenter, false, true, false) != null;
+    }
+
     public void renderEntities(Entity renderViewEntity, ICamera camera, float partialTicks) {
         int i = 0;
 
@@ -646,6 +694,10 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
                                 boolean isEntityChunkLoaded = entity2.posY < 0.0D || entity2.posY >= 256.0D || this.theWorld.isChunkLoaded(entityChunkX, entityChunkZ, true);
 
                                 if ((entity2 != this.mc.getRenderViewEntity() || flag8 || this.mc.gameSettings.thirdPersonView != 0 || flag5) && isEntityChunkLoaded) {
+                                    if (this.shouldCullEntity(entity2, d0, d1, d2)) {
+                                        break;
+                                    }
+
                                     ++this.countEntitiesRendered;
                                     this.renderedEntity = entity2;
 

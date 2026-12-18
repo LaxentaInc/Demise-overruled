@@ -226,7 +226,13 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
                     GlStateManager.depthMask(true);
 
                     if (!(entity instanceof EntityPlayer) || !((EntityPlayer) entity).isSpectator()) {
-                        this.renderLayers(entity, f6, f5, partialTicks, f8, f2, f7);
+                        // skip extra armor/cape/hat layers on distant non-local players to save gpu draw calls
+                        boolean skipDistantLayers = entity instanceof EntityPlayer && entity != Minecraft.getMinecraft().thePlayer
+                                && Minecraft.getMinecraft().thePlayer != null
+                                && entity.getDistanceSqToEntity(Minecraft.getMinecraft().thePlayer) > 576.0D;
+                        if (!skipDistantLayers) {
+                            this.renderLayers(entity, f6, f5, partialTicks, f8, f2, f7);
+                        }
                     }
 
                     if (seeThroughWalls) {
