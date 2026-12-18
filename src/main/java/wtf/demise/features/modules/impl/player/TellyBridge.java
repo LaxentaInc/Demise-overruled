@@ -183,14 +183,14 @@ public class TellyBridge extends Module {
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindLeft.getKeyCode(), holdLeftStrafe);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), jumpNow);
 
-        // on ground or pre-landing (530ms+): flick forward to land with W onto the placed block and chain next jump
-        if (onGround || airMs >= 530L) {
+        // on ground or pre-landing (560ms+): flick forward to land with W onto the placed block and chain next jump
+        if (onGround || airMs >= 560L) {
             targetYaw = initialYaw;
             targetPitch = 22.0f;
             return;
         }
 
-        // mid-air (0ms -> 530ms): turn to initialYaw + 135deg (diagonal S+A angle) and aim down at the chain block
+        // mid-air (0ms -> 560ms): turn to initialYaw + 135deg (diagonal S+A angle) and aim down at the chain block
         BlockData targetBlock = findChainBlock();
         if (targetBlock != null) {
             Vec3 hitVec = getFaceCenter(targetBlock.pos, targetBlock.facing);
@@ -225,8 +225,11 @@ public class TellyBridge extends Module {
 
         // project movement vector along initialYaw regardless of current camera angle (gives S+A at +135deg, S at +180deg, W at 0deg)
         double relYawRad = Math.toRadians(MathHelper.wrapAngleTo180_float(initialYaw - mc.thePlayer.rotationYaw));
-        float projForward = (float) Math.cos(relYawRad);
-        float projStrafe = (float) -Math.sin(relYawRad);
+        long airMs = mc.thePlayer.onGround ? 0L : (System.currentTimeMillis() - jumpStartMs);
+        // ease off mid-air drive after 260ms so we settle squarely onto block 3 instead of overshooting 2.7+ blocks
+        float driveScale = (!mc.thePlayer.onGround && airMs >= 260L) ? 0.45f : 1.0f;
+        float projForward = (float) Math.cos(relYawRad) * driveScale;
+        float projStrafe = (float) -Math.sin(relYawRad) * driveScale;
 
         // gentle centerline correction perpendicular to initialYaw
         int absYaw = Math.abs(Math.round(initialYaw)) % 360;
