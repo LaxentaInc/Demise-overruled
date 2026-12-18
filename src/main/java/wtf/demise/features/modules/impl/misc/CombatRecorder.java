@@ -54,8 +54,9 @@ public class CombatRecorder extends Module {
     private double lastTargetPktZ = 0.0;
     private boolean hasTargetPktPos = false;
 
-    // tracks our own outbound C03 movement packet cadence
+    // tracks our own outbound C03 movement packet cadence and hit-to-hurt registration latency
     private long lastC03Ms = 0L;
+    private long lastClientHitMs = 0L;
 
     // tracks previous tick positions and rotations for per-tick delta and aim-error analysis
     private float prevPlyYaw = 0.0f, prevPlyPitch = 0.0f;
@@ -107,6 +108,7 @@ public class CombatRecorder extends Module {
         lastTargetMovePacketMs = 0L;
         hasTargetPktPos = false;
         lastC03Ms = 0L;
+        lastClientHitMs = 0L;
         hasPrevTickState = false;
         lastHeadLookMs = 0L;
     }
@@ -174,6 +176,7 @@ public class CombatRecorder extends Module {
         Entity target = e.getTargetEntity();
         EntityLivingBase living = target instanceof EntityLivingBase ? (EntityLivingBase) target : null;
         triggerRecording(living, "client_attack");
+        lastClientHitMs = System.currentTimeMillis();
 
         double boxDist = target != null ? PlayerUtils.getDistanceToEntityBox(target) : -1.0;
         double pktDist = getPktDist();
@@ -246,10 +249,11 @@ public class CombatRecorder extends Module {
                 }
                 if (recordingActive) {
                     double boxDist = lockedTarget != null ? PlayerUtils.getDistanceToEntityBox(lockedTarget) : -1.0;
-                    writeLogLine(String.format("[+%dms] SRV_HURT entity=%s hp=%.1f boxDist=%.3f pktDist=%.3f",
+                    long regLatency = (entity != mc.thePlayer && lastClientHitMs > 0L) ? (System.currentTimeMillis() - lastClientHitMs) : -1L;
+                    writeLogLine(String.format("[+%dms] SRV_HURT entity=%s hp=%.1f boxDist=%.3f pktDist=%.3f regMs=%d",
                             elapsedMs(), entity.getName(),
                             entity instanceof EntityLivingBase l ? l.getHealth() : -1.0f,
-                            boxDist, getPktDist()), false);
+                            boxDist, getPktDist(), regLatency), false);
                 }
             }
         } else if (recordingActive && e.getPacket() instanceof S12PacketEntityVelocity vel) {
@@ -406,12 +410,12 @@ public class CombatRecorder extends Module {
         double flGhostToTgt = flOn ? Math.sqrt(Math.pow(target.posX - FakeLag.getGhostX(), 2) + Math.pow(target.posY - FakeLag.getGhostY(), 2) + Math.pow(target.posZ - FakeLag.getGhostZ(), 2)) : dist;
 
         writeLogLine(String.format(
-                "[+%dms] TICK #%d | PlyHP=%.1f(d=%.1f) TgtHP=%.1f(d=%.1f) | PlyHT=%d TgtHT=%d BoxDist=%.3f PktDist=%.3f Desync=%.3f | LClick=%b HSBlock=%b MOP=%s | FL=(on=%b,blink=%b,q=%d,held=%dms,gDist=%.2f,gToTgt=%.2f,aimR=%.1f,aimG=%.1f,flush=%s) | PlyPos=(%.3f,%.3f,%.3f) PlyD=(%.3f,%.3f,%.3f) PlyVel=(%.3f,%.3f,%.3f) PlyRot=(%.1f,%.1f) dPlyRot=(%.1f,%.1f) | TgtPos=(%.3f,%.3f,%.3f) TgtD=(%.3f,%.3f,%.3f) TgtVel=(%.3f,%.3f,%.3f) TgtRot=(%.1f,%.1f,%.1f) dTgtRot=(%.1f,%.1f,%.1f) AimErr=%.1f | Flags=(%b,%b,%b) Gnd=(%b,%b)",
+                "[+%dms] TICK #%d | PlyHP=%.1f(d=%.1f) TgtHP=%.1f(d=%.1f) | PlyHT=%d TgtHT=%d BoxDist=%.3f PktDist=%.3f Desync=%.3f | LClick=%b HSBlock=%b MOP=%s | FL=(on=%b,blink=%b,q=%d,delay=%dms,gDist=%.2f,gToTgt=%.2f,act=%s) | PlyPos=(%.3f,%.3f,%.3f) PlyD=(%.3f,%.3f,%.3f) PlyVel=(%.3f,%.3f,%.3f) PlyRot=(%.1f,%.1f) dPlyRot=(%.1f,%.1f) | TgtPos=(%.3f,%.3f,%.3f) TgtD=(%.3f,%.3f,%.3f) TgtVel=(%.3f,%.3f,%.3f) TgtRot=(%.1f,%.1f,%.1f) dTgtRot=(%.1f,%.1f,%.1f) AimErr=%.1f | Flags=(%b,%b,%b) Gnd=(%b,%b)",
                 elapsedMs(), tickCounter,
                 plyHp, plyDmg, tgtHp, tgtDmg,
                 mc.thePlayer.hurtTime, target.hurtTime, dist, getPktDist(), desync,
                 leftClick, blocking, mop,
-                flOn, FakeLag.blinking, FakeLag.queueSize, FakeLag.currentHeldMs, flGhostDist, flGhostToTgt, FakeLag.lastAimAtReal, FakeLag.lastAimAtGhost, FakeLag.lastFlushReason,
+                flOn, FakeLag.blinking, FakeLag.queueSize, FakeLag.lastDelayMs, flGhostDist, flGhostToTgt, FakeLag.lastAction,
                 mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ,
                 plyDx, plyDy, plyDz,
                 mc.thePlayer.motionX, mc.thePlayer.motionY, mc.thePlayer.motionZ,

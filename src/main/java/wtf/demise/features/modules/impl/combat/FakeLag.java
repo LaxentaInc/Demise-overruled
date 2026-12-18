@@ -3,14 +3,9 @@ package wtf.demise.features.modules.impl.combat;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.network.Packet;
-import net.minecraft.network.play.client.C00PacketKeepAlive;
-import net.minecraft.network.play.client.C02PacketUseEntity;
-import net.minecraft.network.play.client.C03PacketPlayer;
-import net.minecraft.network.play.client.C0APacketAnimation;
-import net.minecraft.network.play.client.C0FPacketConfirmTransaction;
-import net.minecraft.network.play.server.S12PacketEntityVelocity;
+import net.minecraft.network.play.client.*;
+import net.minecraft.network.play.server.S08PacketPlayerPosLook;
 import net.minecraft.util.BlockPos;
-import net.minecraft.util.MathHelper;
 import org.lwjgl.opengl.GL11;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.misc.WorldChangeEvent;
@@ -20,41 +15,46 @@ import wtf.demise.events.impl.render.Render3DEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.modules.impl.misc.CombatRecorder;
-import wtf.demise.features.modules.impl.visual.Interface;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.SliderValue;
 import wtf.demise.utils.math.MathUtils;
-import wtf.demise.utils.math.TimerUtils;
 import wtf.demise.utils.packet.PacketUtils;
 import wtf.demise.utils.player.PlayerUtils;
-import wtf.demise.utils.render.RenderUtils;
 
-import java.awt.*;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.concurrent.ThreadLocalRandom;
 
 import static org.lwjgl.opengl.GL11.GL_ALL_ATTRIB_BITS;
 
-@ModuleInfo(name = "FakeLag", description = "Holds outbound movement while enemy aim is off you and flushes when their aim closes in.")
+@ModuleInfo(name = "FakeLag", description = "Pre-hit movement hold with staggered slow release on hit for Vulcan.")
 public class FakeLag extends Module {
-    private final SliderValue maxHoldMs = new SliderValue("Max hold (ms)", 240, 80, 400, 10, this);
+    private final SliderValue delay = new SliderValue("Hold window (ms)", 180, 60, 350, 10, this);
+    private final SliderValue releasePace = new SliderValue("Release pace (ms)", 14, 5, 35, 1, this);
     private final BoolValue realPos = new BoolValue("Display real pos", true, this);
+
+    private final Deque<Packet<?>> packetQueue = new ArrayDeque<>();
+    private final Object lock = new Object();
 
     public static boolean blinking = false, picked = false;
     public EntityPlayer target;
 
-    private final TimerUtils holdTimer = new TimerUtils();
-    private final ConcurrentLinkedQueue<Packet<?>> movementQueue = new ConcurrentLinkedQueue<>();
+    private long holdStartTime = 0L;
+    private long holdUntilTime = 0L;
+    private long nextReleaseTime = 0L;
+    private long lastAttackTime = 0L;
+    private long setbackCooldownUntil = 0L;
+    private int queuedAttacks = 0;
+    private int targetBurstHits = 2;
+    private boolean draining = false;
+
     private static double x, y, z;
     private double lerpX, lerpY, lerpZ;
 
-    // telemetry state exposed to CombatRecorder so every hold/flush transition is logged
+    // telemetry exposed to CombatRecorder
     public static volatile int queueSize = 0;
-    public static volatile long currentHeldMs = 0L;
-    public static volatile float lastAimAtReal = 0.0f;
-    public static volatile float lastAimAtGhost = 0.0f;
-    public static volatile String lastFlushReason = "none";
-    private long holdStartMs = 0L;
-    private int qC03 = 0, qC02 = 0, qC0A = 0, qC0F = 0, qC00 = 0;
+    public static volatile long lastDelayMs = 0L;
+    public static volatile String lastAction = "idle";
 
     @Override
     public void onEnable() {
@@ -63,26 +63,34 @@ public class FakeLag extends Module {
 
     @Override
     public void onDisable() {
-        flushQueue("disabled");
+        flushAll("disabled");
         resetState();
     }
 
     @EventTarget
     public void onWorldChange(WorldChangeEvent e) {
-        flushQueue("world_change");
+        flushAll("world_change");
         resetState();
     }
 
     private void resetState() {
+        synchronized (lock) {
+            packetQueue.clear();
+            queueSize = 0;
+            queuedAttacks = 0;
+        }
         blinking = false;
         picked = false;
         target = null;
-        movementQueue.clear();
-        holdTimer.reset();
-        queueSize = 0;
-        currentHeldMs = 0L;
-        holdStartMs = 0L;
-        qC03 = qC02 = qC0A = qC0F = qC00 = 0;
+        holdStartTime = 0L;
+        holdUntilTime = 0L;
+        nextReleaseTime = 0L;
+        lastAttackTime = 0L;
+        setbackCooldownUntil = 0L;
+        targetBurstHits = 2;
+        draining = false;
+        lastDelayMs = 0L;
+        lastAction = "idle";
         if (mc.thePlayer != null) {
             x = lerpX = mc.thePlayer.posX;
             y = lerpY = mc.thePlayer.posY;
@@ -94,53 +102,136 @@ public class FakeLag extends Module {
     public static double getGhostY() { return y; }
     public static double getGhostZ() { return z; }
 
-    private void flushQueue(String reason) {
-        boolean wasBlinking = blinking;
-        long heldMs = holdStartMs > 0L ? (System.currentTimeMillis() - holdStartMs) : 0L;
-        double ghostDist = mc.thePlayer != null
-                ? Math.sqrt(Math.pow(mc.thePlayer.posX - x, 2) + Math.pow(mc.thePlayer.posY - y, 2) + Math.pow(mc.thePlayer.posZ - z, 2))
-                : 0.0;
-        int totalQ = movementQueue.size();
-
-        if (wasBlinking) {
-            lastFlushReason = reason;
-            CombatRecorder.logFakeLagEvent(String.format(
-                    "FLUSH reason=%s held=%dms ghostDist=%.3f q=%d(c03=%d,c02=%d,c0a=%d,c0f=%d,c00=%d) aimReal=%.1f aimGhost=%.1f",
-                    reason, heldMs, ghostDist, totalQ, qC03, qC02, qC0A, qC0F, qC00, lastAimAtReal, lastAimAtGhost
-            ));
+    private long randomRange(long minMs, long maxMs) {
+        if (maxMs <= minMs) {
+            return minMs;
         }
+        return ThreadLocalRandom.current().nextLong(minMs, maxMs + 1L);
+    }
 
-        blinking = false;
-        picked = false;
-        queueSize = 0;
-        currentHeldMs = 0L;
-        holdStartMs = 0L;
-        qC03 = qC02 = qC0A = qC0F = qC00 = 0;
+    private void startHoldCycle(long now) {
+        long baseHold = (long) delay.get();
+        long minHold = Math.max(50L, (long) (baseHold * 0.8));
+        long maxHold = Math.max(minHold + 15L, (long) (baseHold * 1.2));
+        holdStartTime = now;
+        holdUntilTime = now + randomRange(minHold, maxHold);
+        nextReleaseTime = 0L;
+        targetBurstHits = ThreadLocalRandom.current().nextInt(1, 3);
+        draining = false;
+    }
 
-        while (!movementQueue.isEmpty()) {
-            Packet<?> pkt = movementQueue.poll();
-            if (pkt != null && mc.getNetHandler() != null) {
-                if (pkt instanceof C03PacketPlayer c03 && c03.isMoving()) {
-                    x = c03.getPositionX();
-                    y = c03.getPositionY();
-                    z = c03.getPositionZ();
-                }
-                PacketUtils.sendPacketNoEvent(pkt);
+    private void dispatchPacket(Packet<?> pkt) {
+        if (pkt == null || mc.getNetHandler() == null) {
+            return;
+        }
+        if (pkt instanceof C03PacketPlayer c03 && c03.isMoving()) {
+            x = c03.getPositionX();
+            y = c03.getPositionY();
+            z = c03.getPositionZ();
+        }
+        PacketUtils.sendPacketNoEvent(pkt);
+    }
+
+    private void flushAll(String reason) {
+        int count;
+        int atks;
+        synchronized (lock) {
+            count = packetQueue.size();
+            atks = queuedAttacks;
+            while (!packetQueue.isEmpty()) {
+                dispatchPacket(packetQueue.pollFirst());
             }
+            queuedAttacks = 0;
+            queueSize = 0;
+            blinking = false;
+            picked = false;
+            draining = false;
+        }
+        if (count > 0) {
+            lastAction = reason;
+            lastDelayMs = 0L;
+            CombatRecorder.logFakeLagEvent(String.format("FLUSH_ALL reason=%s sent=%d atks=%d", reason, count, atks));
         }
     }
 
-    // computes how many degrees off target's crosshair is from a given world position
-    private float getAimErrorDeg(EntityPlayer viewer, double px, double py, double pz) {
-        double dx = px - viewer.posX;
-        double dy = (py + mc.thePlayer.getEyeHeight() * 0.65) - (viewer.posY + viewer.getEyeHeight());
-        double dz = pz - viewer.posZ;
-        double horiz = Math.sqrt(dx * dx + dz * dz);
-        float idealYaw = (float) (Math.atan2(dz, dx) * 180.0 / Math.PI) - 90.0f;
-        float idealPitch = (float) -(Math.atan2(dy, horiz) * 180.0 / Math.PI);
-        float dYaw = Math.abs(MathHelper.wrapAngleTo180_float(idealYaw - viewer.rotationYawHead));
-        float dPitch = Math.abs(idealPitch - viewer.rotationPitch);
-        return (float) Math.sqrt(dYaw * dYaw + dPitch * dPitch);
+    // holds packets while approaching, then drains slowly in staggered intervals once hits land or hold timer expires
+    private void processSchedule() {
+        long now = System.currentTimeMillis();
+        int released = 0;
+        String drainTrigger = null;
+
+        synchronized (lock) {
+            if (packetQueue.isEmpty()) {
+                blinking = false;
+                picked = false;
+                queueSize = 0;
+                draining = false;
+                return;
+            }
+
+            if (!draining) {
+                if (queuedAttacks >= targetBurstHits) {
+                    draining = true;
+                    drainTrigger = "hit_release";
+                } else if (queuedAttacks >= 1 && lastAttackTime > 0L && now - lastAttackTime >= 55L) {
+                    draining = true;
+                    drainTrigger = "hit_follow";
+                } else if (holdUntilTime > 0L && now >= holdUntilTime) {
+                    draining = true;
+                    drainTrigger = "hold_timer";
+                } else if (packetQueue.size() >= 6) {
+                    draining = true;
+                    drainTrigger = "cap_6";
+                }
+                if (draining) {
+                    nextReleaseTime = now;
+                    lastAction = drainTrigger;
+                }
+            }
+
+            if (draining && now >= nextReleaseTime) {
+                Packet<?> pkt = packetQueue.pollFirst();
+                if (pkt != null) {
+                    dispatchPacket(pkt);
+                    released++;
+                    if (pkt instanceof C02PacketUseEntity use && use.getAction() == C02PacketUseEntity.Action.ATTACK) {
+                        queuedAttacks = Math.max(0, queuedAttacks - 1);
+                    }
+                    // keep swing paired with its immediately following attack packet
+                    if (pkt instanceof C0APacketAnimation && packetQueue.peekFirst() instanceof C02PacketUseEntity) {
+                        Packet<?> nextPkt = packetQueue.pollFirst();
+                        dispatchPacket(nextPkt);
+                        released++;
+                        if (nextPkt instanceof C02PacketUseEntity use && use.getAction() == C02PacketUseEntity.Action.ATTACK) {
+                            queuedAttacks = Math.max(0, queuedAttacks - 1);
+                        }
+                    }
+                }
+
+                long baseGap = (long) releasePace.get();
+                long minGap = Math.max(4L, (long) (baseGap * 0.7));
+                long maxGap = Math.max(minGap + 3L, (long) (baseGap * 1.3));
+                nextReleaseTime = now + randomRange(minGap, maxGap);
+                queueSize = packetQueue.size();
+                lastDelayMs = now - holdStartTime;
+
+                if (packetQueue.isEmpty()) {
+                    blinking = false;
+                    picked = false;
+                    draining = false;
+                    lastAction = "drained";
+                } else {
+                    lastAction = "stagger_drain";
+                }
+            }
+        }
+
+        if (drainTrigger != null) {
+            CombatRecorder.logFakeLagEvent(String.format("DRAIN_START reason=%s q=%d holdMs=%d", drainTrigger, queueSize, now - holdStartTime));
+        }
+        if (released > 0 && queueSize == 0) {
+            CombatRecorder.logFakeLagEvent(String.format("DRAIN_DONE holdMs=%d", now - holdStartTime));
+        }
     }
 
     @EventTarget
@@ -148,92 +239,18 @@ public class FakeLag extends Module {
         if (mc.thePlayer == null || mc.theWorld == null) {
             return;
         }
-
-        target = PlayerUtils.getTarget(6.5f, false);
-        boolean isMoving = mc.thePlayer.moveForward != 0.0f || mc.thePlayer.moveStrafing != 0.0f;
-
-        if (target == null || mc.thePlayer.isDead || !isMoving || mc.thePlayer.hurtTime > 0) {
-            flushQueue(mc.thePlayer.hurtTime > 0 ? "self_hurt" : (!isMoving ? "not_moving" : "no_target"));
-            x = lerpX = mc.thePlayer.posX;
-            y = lerpY = mc.thePlayer.posY;
-            z = lerpZ = mc.thePlayer.posZ;
-            this.setTag("Idle");
-            return;
-        }
-
-        float aimAtReal = getAimErrorDeg(target, mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ);
-        float aimAtGhost = getAimErrorDeg(target, x, y, z);
-        lastAimAtReal = aimAtReal;
-        lastAimAtGhost = aimAtGhost;
-        if (blinking && holdStartMs > 0L) {
-            currentHeldMs = System.currentTimeMillis() - holdStartMs;
-        }
-        double dist = PlayerUtils.getDistanceToEntityBox(target);
-        this.setTag(String.format("%.0f°", aimAtReal));
-
-        // flush immediately when enemy aims at our ghost (teleport away + land bundled hits), aims at real body, or hits max hold fallback
-        boolean aimedAtGhost = blinking && aimAtGhost <= 18.0f;
-        boolean aimLockedOnReal = aimAtReal <= 15.0f;
-        boolean swingingAtGhost = target.isSwingInProgress && aimAtGhost <= 28.0f && dist <= 4.2;
-        boolean capReached = blinking && holdTimer.hasTimeElapsed((long) maxHoldMs.get());
-
-        if (aimedAtGhost || aimLockedOnReal || swingingAtGhost || capReached) {
-            String reason = aimedAtGhost ? "aim_ghost" : (aimLockedOnReal ? "aim_real" : (swingingAtGhost ? "swing_ghost" : "max_hold"));
-            flushQueue(reason);
-            x = lerpX = mc.thePlayer.posX;
-            y = lerpY = mc.thePlayer.posY;
-            z = lerpZ = mc.thePlayer.posZ;
-            return;
-        }
-
-        // only hold C03 + C02 + C0A while enemy aim is off us
-        if (!blinking && aimAtReal > 18.0f) {
-            x = lerpX = mc.thePlayer.posX;
-            y = lerpY = mc.thePlayer.posY;
-            z = lerpZ = mc.thePlayer.posZ;
-            picked = true;
-            blinking = true;
-            holdStartMs = System.currentTimeMillis();
-            currentHeldMs = 0L;
-            holdTimer.reset();
-            CombatRecorder.logFakeLagEvent(String.format("HOLD_START aimReal=%.1f dist=%.2f", aimAtReal, dist));
-        }
-    }
-
-    @EventTarget
-    public void onPacket(PacketEvent e) {
-        if (!isEnabled() || mc.thePlayer == null) {
-            return;
-        }
-
-        if (e.getState() == PacketEvent.State.OUTGOING) {
-            // bundle C03 + C02 + C0A + C0F + C00 in one strict FIFO queue so C0F transactions stay in exact order with movement like real ISP lag
-            if (blinking && !e.isCancelled() && (e.getPacket() instanceof C03PacketPlayer
-                    || e.getPacket() instanceof C02PacketUseEntity
-                    || e.getPacket() instanceof C0APacketAnimation
-                    || e.getPacket() instanceof C0FPacketConfirmTransaction
-                    || e.getPacket() instanceof C00PacketKeepAlive)) {
-                e.setCancelled(true);
-                movementQueue.add(e.getPacket());
-                queueSize = movementQueue.size();
-                if (e.getPacket() instanceof C03PacketPlayer) qC03++;
-                else if (e.getPacket() instanceof C02PacketUseEntity) qC02++;
-                else if (e.getPacket() instanceof C0APacketAnimation) qC0A++;
-                else if (e.getPacket() instanceof C0FPacketConfirmTransaction) qC0F++;
-                else if (e.getPacket() instanceof C00PacketKeepAlive) qC00++;
-            }
-            return;
-        }
-
-        if (blinking && e.getState() == PacketEvent.State.INCOMING) {
-            if (e.getPacket() instanceof S12PacketEntityVelocity vel && vel.getEntityID() == mc.thePlayer.getEntityId()) {
-                flushQueue("incoming_kb");
-            }
-        }
+        target = PlayerUtils.getTarget(10.0f, false);
+        this.setTag((int) delay.get() + "ms");
     }
 
     @EventTarget
     public void onRender3D(Render3DEvent e) {
+        if (mc.thePlayer == null || mc.theWorld == null) {
+            return;
+        }
+
+        processSchedule();
+
         if (!realPos.get() || mc.gameSettings.thirdPersonView == 0 || !blinking) {
             return;
         }
@@ -253,5 +270,77 @@ public class FakeLag extends Module {
         mc.getRenderManager().doRenderEntity(mc.thePlayer, rx, ry, rz, mc.thePlayer.rotationYawHead, e.partialTicks(), true, true);
         GlStateManager.popAttrib();
         GlStateManager.popMatrix();
+    }
+
+    @EventTarget
+    public void onPacket(PacketEvent e) {
+        if (!isEnabled() || mc.thePlayer == null || mc.theWorld == null || e.isCancelled()) {
+            return;
+        }
+
+        Packet<?> packet = e.getPacket();
+
+        if (e.getState() == PacketEvent.State.INCOMING) {
+            // flush immediately and pause 500ms on server setback so vulcan never traps us in a setback loop
+            if (packet instanceof S08PacketPlayerPosLook) {
+                setbackCooldownUntil = System.currentTimeMillis() + 500L;
+                flushAll("setback");
+            }
+            return;
+        }
+
+        if (e.getState() != PacketEvent.State.OUTGOING) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        if (now < setbackCooldownUntil) {
+            return;
+        }
+
+        // never touch C0FPacketConfirmTransaction or C00PacketKeepAlive
+        boolean isMove = packet instanceof C03PacketPlayer;
+        boolean isAttack = packet instanceof C02PacketUseEntity use && use.getAction() == C02PacketUseEntity.Action.ATTACK;
+        boolean isSwing = packet instanceof C0APacketAnimation;
+        boolean isAction = packet instanceof C0BPacketEntityAction
+                || packet instanceof C09PacketHeldItemChange
+                || packet instanceof C07PacketPlayerDigging
+                || packet instanceof C08PacketPlayerBlockPlacement;
+
+        if (!isMove && !isAttack && !isSwing && !isAction) {
+            return;
+        }
+
+        boolean isMoving = mc.thePlayer.moveForward != 0.0f || mc.thePlayer.moveStrafing != 0.0f;
+        boolean inCombatRange = target != null && !target.isDead && mc.thePlayer.getDistanceToEntity(target) <= 8.5f;
+
+        if (!inCombatRange || (!isMoving && queuedAttacks == 0 && !blinking)) {
+            if (blinking) {
+                flushAll(!inCombatRange ? "out_of_range" : "idle");
+            }
+            return;
+        }
+
+        // hold packets while approaching, and keep queuing in fifo order during staggered drain so order never breaks
+        synchronized (lock) {
+            if (packetQueue.isEmpty()) {
+                startHoldCycle(now);
+            }
+            packetQueue.addLast(packet);
+            if (isAttack) {
+                queuedAttacks++;
+                lastAttackTime = now;
+            }
+            e.setCancelled(true);
+            queueSize = packetQueue.size();
+            blinking = true;
+            picked = true;
+            lastDelayMs = now - holdStartTime;
+            if (!draining) {
+                lastAction = isAttack ? "queue_atk" : "hold";
+            }
+        }
+
+        processSchedule();
     }
 }
