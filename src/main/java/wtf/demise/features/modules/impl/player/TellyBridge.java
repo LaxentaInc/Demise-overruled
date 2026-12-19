@@ -23,7 +23,7 @@ import wtf.demise.features.values.impl.SliderValue;
 @ModuleInfo(name = "TellyBridge", description = "100% physical screen/input Telly bridging activated by holding LMB + RMB.")
 public class TellyBridge extends Module {
     private final BoolValue requireBothMouse = new BoolValue("Hold LMB+RMB", true, this);
-    private final SliderValue turnSpeed = new SliderValue("Turn speed", 920, 400, 1600, 20, this);
+    private final SliderValue turnSpeed = new SliderValue("Turn speed", 1650, 400, 2200, 25, this);
     private final SliderValue edgeThreshold = new SliderValue("Jump edge", 0.20f, 0.08f, 0.35f, 0.01f, this);
 
     private boolean active = false;
@@ -116,8 +116,9 @@ public class TellyBridge extends Module {
         float dtSec = Math.min(0.05f, Math.max(0.001f, (now - lastFrameMs) / 1000.0f));
         lastFrameMs = now;
 
-        // turnSpeed is in degrees/sec (~920 deg/s matches 180deg in ~195ms from telly_recording.txt)
-        float maxStep = (float) turnSpeed.get() * dtSec;
+        // turnSpeed is in degrees/sec (~920 deg/s in air, 2.6x on ground so camera aligns to initialYaw before edge jump)
+        float groundMult = mc.thePlayer.onGround ? 2.6f : 1.0f;
+        float maxStep = (float) turnSpeed.get() * groundMult * dtSec;
         float yawDiff = MathHelper.wrapAngleTo180_float(targetYaw - mc.thePlayer.rotationYaw);
         float pitchDiff = targetPitch - mc.thePlayer.rotationPitch;
 
@@ -137,7 +138,7 @@ public class TellyBridge extends Module {
         // check physical placement at frame rate right after camera step so fast sweeps never miss the 4th block face
         if (!mc.thePlayer.onGround) {
             long airMs = now - jumpStartMs;
-            if (airMs >= 140L && airMs < 620L) {
+            if (airMs >= 100L && airMs < 620L) {
                 BlockData targetBlock = findChainBlock();
                 if (targetBlock != null) {
                     tryPhysicalPlace(targetBlock);
@@ -173,18 +174,12 @@ public class TellyBridge extends Module {
 
         if (onGround) {
             bridgeY = (int) Math.floor(mc.thePlayer.posY - 1.0);
-            int absYaw = Math.abs(Math.round(initialYaw)) % 360;
-            if (absYaw == 0 || absYaw == 180) {
-                anchorX = Math.floor(mc.thePlayer.posX) + 0.5;
-            } else {
-                anchorZ = Math.floor(mc.thePlayer.posZ) + 0.5;
-            }
         }
 
-        // physical movement key control: jump immediately at any block edge so residual momentum never slides us off
+        // gate sprint-jump on yawErr < 12deg so EntityPlayerSP.jump() never fires its 0.2 boost sideways at -47deg
         float yawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - initialYaw));
         boolean jumpNow = false;
-        if (onGround) {
+        if (onGround && yawErr < 12.0f) {
             double aheadX = mc.thePlayer.posX - Math.sin(Math.toRadians(initialYaw)) * edgeThreshold.get();
             double aheadZ = mc.thePlayer.posZ + Math.cos(Math.toRadians(initialYaw)) * edgeThreshold.get();
             BlockPos edgePos = new BlockPos(aheadX, bridgeY, aheadZ);
@@ -195,7 +190,7 @@ public class TellyBridge extends Module {
 
         boolean moveForwardKey = yawErr < 75.0f;
         boolean holdLeftStrafe = !onGround;
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), true);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), yawErr < 25.0f);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), moveForwardKey);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), !moveForwardKey);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindLeft.getKeyCode(), holdLeftStrafe);
@@ -209,9 +204,9 @@ public class TellyBridge extends Module {
             return;
         }
 
-        // mid-air: turn through initialYaw + 135deg, then track findChainBlock() smoothly without overhead flip
+        // mid-air: brief 75ms clockwise lead to +135deg, then track findChainBlock() in the +60..+76deg window
         BlockData targetBlock = findChainBlock();
-        if (airMs < 140L) {
+        if (airMs < 75L) {
             targetYaw = initialYaw + 135.0f;
             targetPitch = 70.0f;
         } else if (targetBlock != null) {
@@ -219,17 +214,16 @@ public class TellyBridge extends Module {
             float[] rots = getRotationsTo(hitVec);
             float backYaw = initialYaw + 180.0f;
             float backDelta = MathHelper.wrapAngleTo180_float(rots[0] - backYaw);
-            // stay strictly on the +135..+175deg side of 180deg so returning to initialYaw never wraps into a 360 spin
-            targetYaw = backYaw + MathHelper.clamp_float(backDelta, -45.0f, -5.0f);
-            float desiredPitch = MathHelper.clamp_float(rots[1], 55.0f, 84.0f);
-            // smooth pitch transition across block handoffs to avoid sudden vertical camera jitter
-            targetPitch = targetPitch + (desiredPitch - targetPitch) * 0.55f;
+            // keep backDelta in [-45, -1.5] so crosshair centers on the block face without crossing 180deg spin boundary
+            targetYaw = backYaw + MathHelper.clamp_float(backDelta, -45.0f, -1.5f);
+            // direct pitch tracking (onRender3D already rate-limits via maxStep) with 45deg floor so far blocks never miss underneath
+            targetPitch = MathHelper.clamp_float(rots[1], 45.0f, 84.0f);
         } else {
-            targetYaw = initialYaw + 165.0f;
-            targetPitch = 74.0f;
+            targetYaw = initialYaw + 160.0f;
+            targetPitch = 76.0f;
         }
 
-        if (airMs >= 140L && targetBlock != null) {
+        if (airMs >= 100L && targetBlock != null) {
             tryPhysicalPlace(targetBlock);
         }
     }
