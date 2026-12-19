@@ -116,7 +116,31 @@ public class TellyBridge extends Module {
         float dtSec = Math.min(0.05f, Math.max(0.001f, (now - lastFrameMs) / 1000.0f));
         lastFrameMs = now;
 
-        // turnSpeed is in degrees/sec (~920 deg/s in air, 2.6x on ground so camera aligns to initialYaw before edge jump)
+        // update targetYaw/targetPitch at frame rate so fast air motion never aims at a 50ms-stale pitch
+        long airMs = mc.thePlayer.onGround ? 0L : (now - jumpStartMs);
+        boolean landingSolid = !(mc.theWorld.getBlockState(new BlockPos(mc.thePlayer.posX, bridgeY, mc.thePlayer.posZ)).getBlock() instanceof BlockAir);
+        if (mc.thePlayer.onGround || (airMs >= 460L && landingSolid) || airMs >= 620L) {
+            targetYaw = initialYaw;
+            targetPitch = 22.0f;
+        } else if (airMs < 75L) {
+            targetYaw = initialYaw + 135.0f;
+            targetPitch = 70.0f;
+        } else {
+            BlockData aimBlock = findChainBlock();
+            if (aimBlock != null) {
+                Vec3 hitVec = getFaceCenter(aimBlock.pos, aimBlock.facing);
+                float[] rots = getRotationsTo(hitVec);
+                float backYaw = initialYaw + 180.0f;
+                float backDelta = MathHelper.wrapAngleTo180_float(rots[0] - backYaw);
+                targetYaw = backYaw + MathHelper.clamp_float(backDelta, -45.0f, -1.5f);
+                targetPitch = MathHelper.clamp_float(rots[1], 45.0f, 84.0f);
+            } else {
+                targetYaw = initialYaw + 160.0f;
+                targetPitch = 76.0f;
+            }
+        }
+
+        // turnSpeed is in degrees/sec (~1650 deg/s in air, 2.6x on ground so camera aligns to initialYaw before edge jump)
         float groundMult = mc.thePlayer.onGround ? 2.6f : 1.0f;
         float maxStep = (float) turnSpeed.get() * groundMult * dtSec;
         float yawDiff = MathHelper.wrapAngleTo180_float(targetYaw - mc.thePlayer.rotationYaw);
@@ -137,7 +161,6 @@ public class TellyBridge extends Module {
 
         // check physical placement at frame rate right after camera step so fast sweeps never miss the 4th block face
         if (!mc.thePlayer.onGround) {
-            long airMs = now - jumpStartMs;
             if (airMs >= 100L && airMs < 620L) {
                 BlockData targetBlock = findChainBlock();
                 if (targetBlock != null) {
@@ -242,6 +265,14 @@ public class TellyBridge extends Module {
         if (peak > 0.001f) {
             projForward /= peak;
             projStrafe /= peak;
+        }
+
+        // if still turning on ground, counter-brake gently so we never walk off the edge before yawErr < 12deg allows jump
+        float yawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - initialYaw));
+        if (mc.thePlayer.onGround && yawErr >= 12.0f) {
+            e.setForward(MathHelper.clamp_float(-projForward * 0.35f, -1.0f, 1.0f));
+            e.setStrafe(MathHelper.clamp_float(-projStrafe * 0.35f, -1.0f, 1.0f));
+            return;
         }
 
         // gentle centerline correction perpendicular to initialYaw
