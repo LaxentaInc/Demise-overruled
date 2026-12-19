@@ -1,10 +1,18 @@
 package wtf.demise.features.modules.impl.misc;
 
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.network.NetworkPlayerInfo;
+import net.minecraft.network.Packet;
+import net.minecraft.network.play.client.C03PacketPlayer;
+import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement;
+import net.minecraft.network.play.server.S08PacketPlayerPosLook;
+import net.minecraft.network.play.server.S23PacketBlockChange;
+import net.minecraft.util.MathHelper;
 import org.lwjglx.input.Keyboard;
 import org.lwjglx.input.Mouse;
 import wtf.demise.Demise;
 import wtf.demise.events.annotations.EventTarget;
+import wtf.demise.events.impl.packet.PacketEvent;
 import wtf.demise.events.impl.player.UpdateEvent;
 import wtf.demise.events.impl.render.Render2DEvent;
 import wtf.demise.features.modules.Module;
@@ -26,6 +34,8 @@ public class TellyRecorder extends Module {
     private int sampleCount = 0;
     private int tickCounter = 0;
     private float initialYaw = 0.0f;
+    private float lastSentYaw = 0.0f;
+    private boolean hasLastSentYaw = false;
     private boolean isRecording = false;
 
     @Override
@@ -38,6 +48,8 @@ public class TellyRecorder extends Module {
         sampleCount = 0;
         tickCounter = 0;
         initialYaw = mc.thePlayer.rotationYaw;
+        lastSentYaw = mc.thePlayer.rotationYaw;
+        hasLastSentYaw = false;
 
         try {
             File saveFile = new File(Demise.INSTANCE.getMainDir(), "telly_recording.txt");
@@ -73,6 +85,73 @@ public class TellyRecorder extends Module {
         if (isRecording) {
             tickCounter++;
         }
+    }
+
+    // captures server setbacks (s08), ghost-block reverts (s23), outgoing placements (c08), and large c03 yaw snaps
+    @EventTarget
+    public void onPacket(PacketEvent e) {
+        if (!isRecording || mc.thePlayer == null || writer == null) {
+            return;
+        }
+
+        long elapsed = System.currentTimeMillis() - startMs;
+        int pingMs = getPingMs();
+        Packet<?> pkt = e.getPacket();
+
+        if (e.getState() == PacketEvent.State.OUTGOING) {
+            if (pkt instanceof C08PacketPlayerBlockPlacement) {
+                C08PacketPlayerBlockPlacement c08 = (C08PacketPlayerBlockPlacement) pkt;
+                if (c08.getPlacedBlockDirection() != 255) {
+                    writer.printf("#EVT %6d C08_PLACE pos=(%d,%d,%d) dir=%d yaw=%.1f pit=%.1f ping=%dms%n",
+                            elapsed, c08.getPosition().getX(), c08.getPosition().getY(), c08.getPosition().getZ(),
+                            c08.getPlacedBlockDirection(), mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch, pingMs);
+                }
+            } else if (pkt instanceof C03PacketPlayer) {
+                C03PacketPlayer c03 = (C03PacketPlayer) pkt;
+                if (c03.getRotating()) {
+                    float yaw = c03.getYaw();
+                    if (hasLastSentYaw) {
+                        float dYaw = Math.abs(MathHelper.wrapAngleTo180_float(yaw - lastSentYaw));
+                        if (dYaw >= 120.0f) {
+                            writer.printf("#EVT %6d C03_SNAP dYaw=%.1f from=%.1f to=%.1f gnd=%b ping=%dms%n",
+                                    elapsed, dYaw, lastSentYaw, yaw, c03.isOnGround(), pingMs);
+                        }
+                    }
+                    lastSentYaw = yaw;
+                    hasLastSentYaw = true;
+                }
+            }
+        } else if (e.getState() == PacketEvent.State.INCOMING) {
+            if (pkt instanceof S08PacketPlayerPosLook) {
+                S08PacketPlayerPosLook s08 = (S08PacketPlayerPosLook) pkt;
+                double dist = Math.sqrt(
+                        Math.pow(s08.getX() - mc.thePlayer.posX, 2)
+                                + Math.pow(s08.getY() - mc.thePlayer.posY, 2)
+                                + Math.pow(s08.getZ() - mc.thePlayer.posZ, 2));
+                writer.printf("#EVT %6d S08_SETBACK srv=(%.2f,%.2f,%.2f) cli=(%.2f,%.2f,%.2f) dist=%.2f srvYaw=%.1f ping=%dms%n",
+                        elapsed, s08.getX(), s08.getY(), s08.getZ(),
+                        mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ,
+                        dist, s08.getYaw(), pingMs);
+            } else if (pkt instanceof S23PacketBlockChange) {
+                S23PacketBlockChange s23 = (S23PacketBlockChange) pkt;
+                if (s23.getBlockPosition() != null && mc.thePlayer.getDistanceSq(s23.getBlockPosition()) <= 64.0) {
+                    String blkName = s23.getBlockState() != null && s23.getBlockState().getBlock() != null
+                            ? s23.getBlockState().getBlock().getUnlocalizedName()
+                            : "null";
+                    writer.printf("#EVT %6d S23_BLOCK pos=(%d,%d,%d) blk=%s ping=%dms%n",
+                            elapsed, s23.getBlockPosition().getX(), s23.getBlockPosition().getY(),
+                            s23.getBlockPosition().getZ(), blkName, pingMs);
+                }
+            }
+        }
+    }
+
+    private int getPingMs() {
+        if (mc.getNetHandler() == null || mc.thePlayer == null) {
+            return -1;
+        }
+        NetworkPlayerInfo info = mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID());
+        return info != null ? info.getResponseTime() : -1;
     }
 
     // logs every rendered frame with exact ms delta so camera turns and key timings are captured sub-tick
