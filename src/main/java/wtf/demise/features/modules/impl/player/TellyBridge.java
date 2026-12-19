@@ -140,8 +140,8 @@ public class TellyBridge extends Module {
             }
         }
 
-        // turnSpeed is in degrees/sec (~1650 deg/s in air, 2.6x on ground so camera aligns to initialYaw before edge jump)
-        float groundMult = mc.thePlayer.onGround ? 2.6f : 1.0f;
+        // turnSpeed is in degrees/sec (~1650 deg/s in air, 3.4x on ground so camera aligns to initialYaw in <1 tick)
+        float groundMult = mc.thePlayer.onGround ? 3.4f : 1.0f;
         float maxStep = (float) turnSpeed.get() * groundMult * dtSec;
         float yawDiff = MathHelper.wrapAngleTo180_float(targetYaw - mc.thePlayer.rotationYaw);
         float pitchDiff = targetPitch - mc.thePlayer.rotationPitch;
@@ -267,11 +267,11 @@ public class TellyBridge extends Module {
             projStrafe /= peak;
         }
 
-        // if still turning on ground, counter-brake gently so we never walk off the edge before yawErr < 12deg allows jump
+        // if still turning on ground, apply full counter-brake so residual landing momentum never walks off the edge before yawErr < 12deg
         float yawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - initialYaw));
         if (mc.thePlayer.onGround && yawErr >= 12.0f) {
-            e.setForward(MathHelper.clamp_float(-projForward * 0.35f, -1.0f, 1.0f));
-            e.setStrafe(MathHelper.clamp_float(-projStrafe * 0.35f, -1.0f, 1.0f));
+            e.setForward(MathHelper.clamp_float(-projForward, -1.0f, 1.0f));
+            e.setStrafe(MathHelper.clamp_float(-projStrafe, -1.0f, 1.0f));
             return;
         }
 
