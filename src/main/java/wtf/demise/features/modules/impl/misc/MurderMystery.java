@@ -401,18 +401,11 @@ public class MurderMystery extends Module {
             double dz = murderer.posZ - bestTarget.posZ;
             float yawToMurderer = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
             float rel = MathHelper.wrapAngleTo180_float(yawToMurderer - bestTarget.rotationYaw);
-            if (Math.abs(rel) >= 120.0f) {
+            // split victim fov strictly in half (front vs behind) so callouts are instant to read
+            if (Math.abs(rel) >= 90.0f) {
                 callout = "murderer is BEHIND YOU";
                 ruCallout = "ubiytsa SZADI";
                 esCallout = "asesino DETRAS";
-            } else if (rel > 45.0f) {
-                callout = "murderer is to your RIGHT";
-                ruCallout = "ubiytsa SPRAVA";
-                esCallout = "asesino DERECHA";
-            } else if (rel < -45.0f) {
-                callout = "murderer is to your LEFT";
-                ruCallout = "ubiytsa SLEVA";
-                esCallout = "asesino IZQUIERDA";
             } else {
                 callout = "murderer is in FRONT of you";
                 ruCallout = "ubiytsa PERED TOBOY";
