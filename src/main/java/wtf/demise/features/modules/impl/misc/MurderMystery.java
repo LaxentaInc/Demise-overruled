@@ -63,7 +63,8 @@ public class MurderMystery extends Module {
     private final BoolValue showNames = new BoolValue("Show names", true, this);
     private final BoolValue proximityAlert = new BoolValue("Proximity alert", true, this);
     private final BoolValue warnNearbyPlayers = new BoolValue("Warn nearby players", true, this, murdererFinder::get);
-    private final BoolValue russianCallout = new BoolValue("Warn nearby players (Russian)", false, this, warnNearbyPlayers::get);
+    private final BoolValue russianCallout = new BoolValue("Warn nearby players (Russian)", true, this, warnNearbyPlayers::get);
+    private final BoolValue spanishCallout = new BoolValue("Warn nearby players (Spanish)", true, this, warnNearbyPlayers::get);
     private final BoolValue displayHUD = new BoolValue("Display HUD", true, this);
 
     private final SliderValue hudX = new SliderValue("HUD X", 78, 0, 850, 1, this, displayHUD::get);
@@ -369,9 +370,11 @@ public class MurderMystery extends Module {
 
         String callout;
         String ruCallout;
+        String esCallout;
         if (!bestHasLos) {
             callout = "the murderer is near you!";
-            ruCallout = "\u0443\u0431\u0438\u0439\u0446\u0430 \u0440\u044f\u0434\u043e\u043c!";
+            ruCallout = "ubiytsa ryadom!";
+            esCallout = "asesino cerca!";
         } else {
             double dx = murderer.posX - bestTarget.posX;
             double dz = murderer.posZ - bestTarget.posZ;
@@ -379,21 +382,32 @@ public class MurderMystery extends Module {
             float rel = MathHelper.wrapAngleTo180_float(yawToMurderer - bestTarget.rotationYaw);
             if (Math.abs(rel) >= 120.0f) {
                 callout = "murderer is behind you!";
-                ruCallout = "\u0443\u0431\u0438\u0439\u0446\u0430 \u0441\u0437\u0430\u0434\u0438!";
+                ruCallout = "ubiytsa szadi!";
+                esCallout = "asesino detras!";
             } else if (rel > 45.0f) {
                 callout = "murderer is to your right!";
-                ruCallout = "\u0443\u0431\u0438\u0439\u0446\u0430 \u0441\u043f\u0440\u0430\u0432\u0430!";
+                ruCallout = "ubiytsa sprava!";
+                esCallout = "asesino a tu derecha!";
             } else if (rel < -45.0f) {
                 callout = "murderer is to your left!";
-                ruCallout = "\u0443\u0431\u0438\u0439\u0446\u0430 \u0441\u043b\u0435\u0432\u0430!";
+                ruCallout = "ubiytsa sleva!";
+                esCallout = "asesino a tu izquierda!";
             } else {
                 callout = "murderer is right in front of you!";
-                ruCallout = "\u0443\u0431\u0438\u0439\u0446\u0430 \u043f\u0440\u044f\u043c\u043e \u043f\u0435\u0440\u0435\u0434 \u0442\u043e\u0431\u043e\u0439!";
+                ruCallout = "ubiytsa pryamo pered toboy!";
+                esCallout = "asesino enfrente!";
             }
         }
 
-        // use unicode escapes above so russian stays valid even when gradle compiles with windows cp1252
-        String suffix = russianCallout.get() ? (callout + " (" + ruCallout + ")") : callout;
+        // ascii transliterated russian and spanish bypass antispam forbidden-symbol filters
+        List<String> extras = new ArrayList<>();
+        if (russianCallout.get()) {
+            extras.add(ruCallout);
+        }
+        if (spanishCallout.get()) {
+            extras.add(esCallout);
+        }
+        String suffix = extras.isEmpty() ? callout : (callout + " (" + String.join(" / ", extras) + ")");
 
         // group any other unwarned victims who share the exact same callout into one message
         List<String> names = new ArrayList<>();
@@ -417,10 +431,17 @@ public class MurderMystery extends Module {
             }
         }
 
-        String message = String.join(", ", names) + ", " + suffix;
+        String prefix = String.join(", ", names) + ", ";
+        String message = prefix + suffix;
+        if (message.length() > 100 && russianCallout.get()) {
+            message = prefix + callout + " (" + ruCallout + ")";
+        }
+        if (message.length() > 100 && spanishCallout.get()) {
+            message = prefix + callout + " (" + esCallout + ")";
+        }
         if (message.length() > 100) {
-            // fall back to english only if a long username plus russian exceeds minecraft 1.8.9's 100-char chat cap
-            message = String.join(", ", names) + ", " + callout;
+            // fall back to english only if long usernames exceed minecraft 1.8.9's 100-char chat cap
+            message = prefix + callout;
         }
         ChatUtils.sendMessageServer(message);
         lastWarnChatMs = now;
