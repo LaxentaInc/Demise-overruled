@@ -73,8 +73,10 @@ public class MurderMystery extends Module {
 
     private EntityPlayer murderer;
     private UUID murdererUUID;
+    private String murdererName;
     private EntityPlayer detective;
     private UUID detectiveUUID;
+    private String detectiveName;
     private boolean detectiveDied = false;
     private long lastAimFrameMs = 0L;
     private long lastWarnChatMs = 0L;
@@ -125,8 +127,10 @@ public class MurderMystery extends Module {
     private void resetGame() {
         murderer = null;
         murdererUUID = null;
+        murdererName = null;
         detective = null;
         detectiveUUID = null;
+        detectiveName = null;
         detectiveDied = false;
         lastWarnChatMs = 0L;
         recentlyWarned.clear();
@@ -290,18 +294,30 @@ public class MurderMystery extends Module {
             detective = null;
         }
 
-        if (murderer == null && murdererUUID != null) {
+        if (murderer == null && (murdererUUID != null || murdererName != null)) {
             for (EntityPlayer player : mc.theWorld.playerEntities) {
-                if (murdererUUID.equals(player.getUniqueID()) && !player.isDead) {
+                if (player.isDead) {
+                    continue;
+                }
+                boolean uuidMatch = murdererUUID != null && murdererUUID.equals(player.getUniqueID());
+                boolean nameMatch = murdererName != null && murdererName.equalsIgnoreCase(cleanUsername(player.getName()));
+                if (uuidMatch || nameMatch) {
                     murderer = player;
+                    murdererUUID = player.getUniqueID();
                     break;
                 }
             }
         }
-        if (detective == null && detectiveUUID != null) {
+        if (detective == null && (detectiveUUID != null || detectiveName != null)) {
             for (EntityPlayer player : mc.theWorld.playerEntities) {
-                if (detectiveUUID.equals(player.getUniqueID()) && !player.isDead) {
+                if (player.isDead) {
+                    continue;
+                }
+                boolean uuidMatch = detectiveUUID != null && detectiveUUID.equals(player.getUniqueID());
+                boolean nameMatch = detectiveName != null && detectiveName.equalsIgnoreCase(cleanUsername(player.getName()));
+                if (uuidMatch || nameMatch) {
                     detective = player;
+                    detectiveUUID = player.getUniqueID();
                     break;
                 }
             }
@@ -465,8 +481,16 @@ public class MurderMystery extends Module {
         return stripped != null ? stripped.replace("\u00A7", "").trim() : "";
     }
 
-    // filters out server npcs, dead dummies, and fake profiles like "NPC [218444]"
+    // filters out server npcs, dead dummies, and fake profiles like "NPC [218444]" for chat warnings
     private boolean isRealPlayer(EntityPlayer player) {
+        if (!hasValidUsername(player)) {
+            return false;
+        }
+        return mc.getNetHandler() == null || mc.getNetHandler().getPlayerInfo(player.getUniqueID()) != null;
+    }
+
+    // checks basic username format without requiring tab-list presence (so disguised/off-tab murderers still detect)
+    private boolean hasValidUsername(EntityPlayer player) {
         if (player == null || player == mc.thePlayer || !player.isEntityAlive()) {
             return false;
         }
@@ -474,10 +498,7 @@ public class MurderMystery extends Module {
         if (name.length() < 3 || name.length() > 16 || !name.matches("[A-Za-z0-9_]+")) {
             return false;
         }
-        if (name.toUpperCase().startsWith("NPC")) {
-            return false;
-        }
-        return mc.getNetHandler() == null || mc.getNetHandler().getPlayerInfo(player.getUniqueID()) != null;
+        return !name.toUpperCase().startsWith("NPC");
     }
 
     private void processPlayerEquipment(EntityPlayer player, ItemStack heldStack) {
@@ -485,17 +506,18 @@ public class MurderMystery extends Module {
             return;
         }
 
-        // check for murderer detection (ignore fake npc entities)
-        if (!isRealPlayer(player) && player != mc.thePlayer) {
+        // ignore fake npc profiles while still detecting off-tab real players holding knives or bows
+        if (!hasValidUsername(player) && player != mc.thePlayer) {
             return;
         }
         if (murderer == null && murdererFinder.get() && isKnifeItem(heldStack)) {
             murderer = player;
             murdererUUID = player.getUniqueID();
+            murdererName = cleanUsername(player.getName());
             if (player != mc.thePlayer) {
-                Demise.INSTANCE.getNotificationManager().post(NotificationType.ERROR, "MurderMystery", player.getName() + " is the murderer!", 5);
+                Demise.INSTANCE.getNotificationManager().post(NotificationType.ERROR, "MurderMystery", murdererName + " is the murderer!", 5);
                 if (announceMurderer.get()) {
-                    ChatUtils.sendMessageServer(player.getName() + " is the murderer!");
+                    ChatUtils.sendMessageServer(murdererName + " is the murderer!");
                 }
             } else {
                 Demise.INSTANCE.getNotificationManager().post(NotificationType.INFO, "MurderMystery", "You are the murderer!", 5);
@@ -510,6 +532,7 @@ public class MurderMystery extends Module {
             if (detective != player) {
                 detective = player;
                 detectiveUUID = player.getUniqueID();
+                detectiveName = cleanUsername(player.getName());
                 detectiveDied = false;
                 if (player != mc.thePlayer) {
                     Demise.INSTANCE.getNotificationManager().post(NotificationType.INFO, "MurderMystery", player.getName() + " has the bow!", 4);
