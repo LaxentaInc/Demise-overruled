@@ -396,7 +396,7 @@ public class MurderMystery extends Module {
         String ruCallout;
         String esCallout;
         if (!bestHasLos) {
-            callout = "murderer is " + meters + " blocks NEAR you(idk the direction)";
+            callout = "murderer is " + meters + " blocks NEAR you(you are not in direct sight of him)";
             ruCallout = "ubiytsa RYADOM";
             esCallout = "asesino CERCA";
         } else {
