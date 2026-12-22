@@ -63,6 +63,7 @@ public class MurderMystery extends Module {
     private final BoolValue showNames = new BoolValue("Show names", true, this);
     private final BoolValue proximityAlert = new BoolValue("Proximity alert", true, this);
     private final BoolValue warnNearbyPlayers = new BoolValue("Warn nearby players", true, this, murdererFinder::get);
+    private final BoolValue russianCallout = new BoolValue("Russian callout", true, this, warnNearbyPlayers::get);
     private final BoolValue displayHUD = new BoolValue("Display HUD", true, this);
 
     private final SliderValue hudX = new SliderValue("HUD X", 78, 0, 850, 1, this, displayHUD::get);
@@ -321,11 +322,11 @@ public class MurderMystery extends Module {
             return;
         }
 
-        // allow re-warning players once they get safely more than 20m away from the murderer
+        // allow re-warning players once they escape >16m horizontally or move to another floor
         recentlyWarned.removeIf(uuid -> {
             for (EntityPlayer p : mc.theWorld.playerEntities) {
                 if (uuid.equals(p.getUniqueID())) {
-                    return p.isDead || p.getDistanceToEntity(murderer) > 20.0;
+                    return p.isDead || p.getDistanceToEntity(murderer) > 16.0 || Math.abs(p.posY - murderer.posY) > 3.5;
                 }
             }
             return true;
@@ -336,23 +337,94 @@ public class MurderMystery extends Module {
             return;
         }
 
-        List<String> names = new ArrayList<>();
-        List<UUID> warnedIds = new ArrayList<>();
+        // pick the closest unwarned victim within 10m on the same floor, prioritizing direct line of sight
+        EntityPlayer bestTarget = null;
+        boolean bestHasLos = false;
+        double bestDist = Double.MAX_VALUE;
         for (EntityPlayer p : mc.theWorld.playerEntities) {
             if (p == murderer || p == mc.thePlayer || !p.isEntityAlive() || p.isInvisible()) {
                 continue;
             }
-            if (p.getDistanceToEntity(murderer) <= 15.0 && !recentlyWarned.contains(p.getUniqueID())) {
-                names.add(p.getName());
-                warnedIds.add(p.getUniqueID());
+            if (recentlyWarned.contains(p.getUniqueID())) {
+                continue;
+            }
+            if (Math.abs(p.posY - murderer.posY) > 2.5) {
+                continue;
+            }
+            double dist = p.getDistanceToEntity(murderer);
+            if (dist > 10.0) {
+                continue;
+            }
+            boolean hasLos = p.canEntityBeSeen(murderer);
+            if (bestTarget == null || (hasLos && !bestHasLos) || (hasLos == bestHasLos && dist < bestDist)) {
+                bestTarget = p;
+                bestHasLos = hasLos;
+                bestDist = dist;
             }
         }
 
-        if (!names.isEmpty()) {
-            ChatUtils.sendMessageServer(String.join(", ", names) + ", run right now!");
-            lastWarnChatMs = now;
-            recentlyWarned.addAll(warnedIds);
+        if (bestTarget == null) {
+            return;
         }
+
+        String callout;
+        String ruCallout;
+        if (!bestHasLos) {
+            callout = "the murderer is near you!";
+            ruCallout = "\u0443\u0431\u0438\u0439\u0446\u0430 \u0440\u044f\u0434\u043e\u043c!";
+        } else {
+            double dx = murderer.posX - bestTarget.posX;
+            double dz = murderer.posZ - bestTarget.posZ;
+            float yawToMurderer = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+            float rel = MathHelper.wrapAngleTo180_float(yawToMurderer - bestTarget.rotationYaw);
+            if (Math.abs(rel) >= 120.0f) {
+                callout = "murderer is behind you!";
+                ruCallout = "\u0443\u0431\u0438\u0439\u0446\u0430 \u0441\u0437\u0430\u0434\u0438!";
+            } else if (rel > 45.0f) {
+                callout = "murderer is to your right!";
+                ruCallout = "\u0443\u0431\u0438\u0439\u0446\u0430 \u0441\u043f\u0440\u0430\u0432\u0430!";
+            } else if (rel < -45.0f) {
+                callout = "murderer is to your left!";
+                ruCallout = "\u0443\u0431\u0438\u0439\u0446\u0430 \u0441\u043b\u0435\u0432\u0430!";
+            } else {
+                callout = "murderer is right in front of you!";
+                ruCallout = "\u0443\u0431\u0438\u0439\u0446\u0430 \u043f\u0440\u044f\u043c\u043e \u043f\u0435\u0440\u0435\u0434 \u0442\u043e\u0431\u043e\u0439!";
+            }
+        }
+
+        // use unicode escapes above so russian stays valid even when gradle compiles with windows cp1252
+        String suffix = russianCallout.get() ? (callout + " (" + ruCallout + ")") : callout;
+
+        // group any other unwarned victims who share the exact same callout into one message
+        List<String> names = new ArrayList<>();
+        List<UUID> warnedIds = new ArrayList<>();
+        names.add(bestTarget.getName());
+        warnedIds.add(bestTarget.getUniqueID());
+
+        if (!bestHasLos) {
+            for (EntityPlayer p : mc.theWorld.playerEntities) {
+                if (p == bestTarget || p == murderer || p == mc.thePlayer || !p.isEntityAlive() || p.isInvisible()) {
+                    continue;
+                }
+                if (!recentlyWarned.contains(p.getUniqueID()) && Math.abs(p.posY - murderer.posY) <= 2.5
+                        && p.getDistanceToEntity(murderer) <= 10.0 && !p.canEntityBeSeen(murderer)) {
+                    String candidate = String.join(", ", names) + ", " + p.getName() + ", " + suffix;
+                    if (candidate.length() <= 100) {
+                        names.add(p.getName());
+                        warnedIds.add(p.getUniqueID());
+                    }
+                }
+            }
+        }
+
+        String message = String.join(", ", names) + ", " + suffix;
+        if (message.length() > 100) {
+            // fall back to english only if a long username plus russian exceeds minecraft 1.8.9's 100-char chat cap
+            message = String.join(", ", names) + ", " + callout;
+        }
+        ChatUtils.sendMessageServer(message);
+        lastWarnChatMs = now;
+        recentlyWarned.addAll(warnedIds);
     }
 
     private void processPlayerEquipment(EntityPlayer player, ItemStack heldStack) {
