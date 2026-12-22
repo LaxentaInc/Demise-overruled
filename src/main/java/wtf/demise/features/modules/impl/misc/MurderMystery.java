@@ -339,12 +339,12 @@ public class MurderMystery extends Module {
             return;
         }
 
-        // pick the closest unwarned victim within 10m on the same floor, prioritizing direct line of sight
+        // pick the closest unwarned real player within 10m on the same floor, prioritizing direct line of sight
         EntityPlayer bestTarget = null;
         boolean bestHasLos = false;
         double bestDist = Double.MAX_VALUE;
         for (EntityPlayer p : mc.theWorld.playerEntities) {
-            if (p == murderer || p == mc.thePlayer || !p.isEntityAlive() || p.isInvisible()) {
+            if (p == murderer || !isRealPlayer(p) || p.isInvisible()) {
                 continue;
             }
             if (recentlyWarned.contains(p.getUniqueID())) {
@@ -420,13 +420,12 @@ public class MurderMystery extends Module {
 
         if (!bestHasLos) {
             for (EntityPlayer p : mc.theWorld.playerEntities) {
-                if (p == bestTarget || p == murderer || p == mc.thePlayer || !p.isEntityAlive() || p.isInvisible()) {
+                if (p == bestTarget || p == murderer || !isRealPlayer(p) || p.isInvisible()) {
                     continue;
                 }
                 if (!recentlyWarned.contains(p.getUniqueID()) && Math.abs(p.posY - murderer.posY) <= 2.5
                         && p.getDistanceToEntity(murderer) <= 10.0 && !p.canEntityBeSeen(murderer)) {
-                    String otherName = EnumChatFormatting.getTextWithoutFormattingCodes(p.getName());
-                    otherName = otherName != null ? otherName.replace("\u00A7", "") : "";
+                    String otherName = cleanUsername(p.getName());
                     String candidate = String.join(", ", names) + ", " + otherName + ", " + suffix;
                     if (!otherName.isEmpty() && candidate.length() <= 100) {
                         names.add(otherName);
@@ -453,12 +452,39 @@ public class MurderMystery extends Module {
         recentlyWarned.addAll(warnedIds);
     }
 
+    // strips section signs and color codes from a player name
+    private String cleanUsername(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String stripped = EnumChatFormatting.getTextWithoutFormattingCodes(raw);
+        return stripped != null ? stripped.replace("\u00A7", "").trim() : "";
+    }
+
+    // filters out server npcs, dead dummies, and fake profiles like "NPC [218444]"
+    private boolean isRealPlayer(EntityPlayer player) {
+        if (player == null || player == mc.thePlayer || !player.isEntityAlive()) {
+            return false;
+        }
+        String name = cleanUsername(player.getName());
+        if (name.length() < 3 || name.length() > 16 || !name.matches("[A-Za-z0-9_]+")) {
+            return false;
+        }
+        if (name.toUpperCase().startsWith("NPC")) {
+            return false;
+        }
+        return mc.getNetHandler() == null || mc.getNetHandler().getPlayerInfo(player.getUniqueID()) != null;
+    }
+
     private void processPlayerEquipment(EntityPlayer player, ItemStack heldStack) {
         if (heldStack == null) {
             return;
         }
 
-        // check for murderer detection
+        // check for murderer detection (ignore fake npc entities)
+        if (!isRealPlayer(player) && player != mc.thePlayer) {
+            return;
+        }
         if (murderer == null && murdererFinder.get() && isKnifeItem(heldStack)) {
             murderer = player;
             murdererUUID = player.getUniqueID();
