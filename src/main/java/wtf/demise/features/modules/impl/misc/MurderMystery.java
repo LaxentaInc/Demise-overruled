@@ -63,7 +63,7 @@ public class MurderMystery extends Module {
     private final BoolValue showNames = new BoolValue("Show names", true, this);
     private final BoolValue proximityAlert = new BoolValue("Proximity alert", true, this);
     private final BoolValue warnNearbyPlayers = new BoolValue("Warn nearby players", true, this, murdererFinder::get);
-    private final BoolValue russianCallout = new BoolValue("Russian callout", true, this, warnNearbyPlayers::get);
+    private final BoolValue russianCallout = new BoolValue("Warn nearby players (Russian)", false, this, warnNearbyPlayers::get);
     private final BoolValue displayHUD = new BoolValue("Display HUD", true, this);
 
     private final SliderValue hudX = new SliderValue("HUD X", 78, 0, 850, 1, this, displayHUD::get);
