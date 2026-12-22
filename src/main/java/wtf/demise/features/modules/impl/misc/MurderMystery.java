@@ -412,7 +412,7 @@ public class MurderMystery extends Module {
         if (spanishCallout.get()) {
             extras.add(esCallout);
         }
-        String suffix = extras.isEmpty() ? callout : (callout + " (" + String.join(" ", extras) + ")");
+        String suffix = extras.isEmpty() ? callout : (callout + " (" + String.join(" / ", extras) + ")");
 
         // group any other unwarned victims who share the exact same callout into one message
         List<String> names = new ArrayList<>();
