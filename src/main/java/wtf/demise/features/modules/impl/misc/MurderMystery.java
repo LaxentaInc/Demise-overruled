@@ -412,7 +412,7 @@ public class MurderMystery extends Module {
         if (spanishCallout.get()) {
             extras.add(esCallout);
         }
-        String suffix = extras.isEmpty() ? callout : (callout + " " + String.join(" ", extras));
+        String suffix = extras.isEmpty() ? callout : (callout + " (" + String.join(" ", extras) + ")");
 
         // group any other unwarned victims who share the exact same callout into one message
         List<String> names = new ArrayList<>();
@@ -442,10 +442,10 @@ public class MurderMystery extends Module {
         String prefix = String.join(" ", names) + " ";
         String message = prefix + suffix;
         if (message.length() > 100 && russianCallout.get()) {
-            message = prefix + callout + " " + ruCallout;
+            message = prefix + callout + " (" + ruCallout + ")";
         }
         if (message.length() > 100 && spanishCallout.get()) {
-            message = prefix + callout + " " + esCallout;
+            message = prefix + callout + " (" + esCallout + ")";
         }
         if (message.length() > 100) {
             // fall back to english only if long usernames exceed minecraft 1.8.9's 100-char chat cap
