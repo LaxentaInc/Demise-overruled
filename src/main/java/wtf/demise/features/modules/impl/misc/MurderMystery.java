@@ -386,7 +386,7 @@ public class MurderMystery extends Module {
             float yawToMurderer = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
             float rel = MathHelper.wrapAngleTo180_float(yawToMurderer - bestTarget.rotationYaw);
             if (Math.abs(rel) >= 120.0f) {
-                callout = "murderer is BEHIND you";
+                callout = "murderer is BEHIND YOU";
                 ruCallout = "ubiytsa SZADI";
                 esCallout = "asesino DETRAS";
             } else if (rel > 45.0f) {
