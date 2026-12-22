@@ -396,7 +396,7 @@ public class MurderMystery extends Module {
         String ruCallout;
         String esCallout;
         if (!bestHasLos) {
-            callout = "murderer is " + meters + " blocks from you(across walls <3)";
+            callout = "murderer is " + meters + " blocks from you(across a wall <3)";
             ruCallout = "ubiytsa RYADOM";
             esCallout = "asesino CERCA";
         } else {
@@ -406,11 +406,11 @@ public class MurderMystery extends Module {
             float rel = MathHelper.wrapAngleTo180_float(yawToMurderer - bestTarget.rotationYaw);
             // split victim fov strictly in half (front vs behind) so callouts are instant to read
             if (Math.abs(rel) >= 90.0f) {
-                callout = "murderer is " + meters + " blocks BEHIND you, run n pray bro";
+                callout = "murderer is " + meters + " blocks BEHIND you ;c";
                 ruCallout = "ubiytsa SZADI";
                 esCallout = "asesino DETRAS";
             } else {
-                callout = "murderer is " + meters + " blocks in front of you.";
+                callout = "murderer is " + meters + " blocks in front of you ;p.";
                 ruCallout = "ubiytsa PERED TOBOY";
                 esCallout = "asesino ENFRENTE";
             }
