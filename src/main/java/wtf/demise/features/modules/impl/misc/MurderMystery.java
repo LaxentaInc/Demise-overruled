@@ -389,11 +389,12 @@ public class MurderMystery extends Module {
             return;
         }
 
+        int meters = Math.max(1, (int) Math.round(bestDist));
         String callout;
         String ruCallout;
         String esCallout;
         if (!bestHasLos) {
-            callout = "murderer is NEAR you";
+            callout = "murderer is " + meters + "m NEAR you";
             ruCallout = "ubiytsa RYADOM";
             esCallout = "asesino CERCA";
         } else {
@@ -403,11 +404,11 @@ public class MurderMystery extends Module {
             float rel = MathHelper.wrapAngleTo180_float(yawToMurderer - bestTarget.rotationYaw);
             // split victim fov strictly in half (front vs behind) so callouts are instant to read
             if (Math.abs(rel) >= 90.0f) {
-                callout = "murderer is BEHIND YOU";
+                callout = "murderer is " + meters + "m BEHIND YOU";
                 ruCallout = "ubiytsa SZADI";
                 esCallout = "asesino DETRAS";
             } else {
-                callout = "murderer is in FRONT of you";
+                callout = "murderer is " + meters + "m in FRONT of you";
                 ruCallout = "ubiytsa PERED TOBOY";
                 esCallout = "asesino ENFRENTE";
             }
@@ -445,6 +446,11 @@ public class MurderMystery extends Module {
                         warnedIds.add(p.getUniqueID());
                     }
                 }
+            }
+            // omit single-target distance when multiple wall-blocked players are grouped together
+            if (names.size() > 1) {
+                callout = "murderer is NEAR you";
+                suffix = extras.isEmpty() ? callout : (callout + " (" + String.join(" / ", extras) + ")");
             }
         }
 
