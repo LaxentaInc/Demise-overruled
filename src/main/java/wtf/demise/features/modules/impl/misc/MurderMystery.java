@@ -79,6 +79,10 @@ public class MurderMystery extends Module {
     private String detectiveName;
     private boolean detectiveDied = false;
     private long lastAimFrameMs = 0L;
+    private int lastMurdererVelTick = -1;
+    private double smoothMurdererVx = 0.0;
+    private double smoothMurdererVy = 0.0;
+    private double smoothMurdererVz = 0.0;
     private long lastWarnChatMs = 0L;
     private String lastWarnTargetKey = "";
     private final Set<UUID> recentlyWarned = new HashSet<>();
@@ -133,6 +137,10 @@ public class MurderMystery extends Module {
         detectiveUUID = null;
         detectiveName = null;
         detectiveDied = false;
+        lastMurdererVelTick = -1;
+        smoothMurdererVx = 0.0;
+        smoothMurdererVy = 0.0;
+        smoothMurdererVz = 0.0;
         lastWarnChatMs = 0L;
         lastWarnTargetKey = "";
         recentlyWarned.clear();
@@ -627,6 +635,30 @@ public class MurderMystery extends Module {
         float dtSec = Math.min(0.05f, Math.max(0.001f, (now - lastAimFrameMs) / 1000.0f));
         lastAimFrameMs = now;
 
+        // update smoothed murderer velocity once per tick to filter lag spikes while tracking strafes
+        if (murderer.ticksExisted != lastMurdererVelTick) {
+            double rawVx = MathHelper.clamp_double(murderer.posX - murderer.lastTickPosX, -0.45, 0.45);
+            double rawVy = murderer.onGround ? 0.0 : MathHelper.clamp_double(murderer.posY - murderer.lastTickPosY, -0.45, 0.45);
+            double rawVz = MathHelper.clamp_double(murderer.posZ - murderer.lastTickPosZ, -0.45, 0.45);
+            if (lastMurdererVelTick == -1) {
+                smoothMurdererVx = rawVx;
+                smoothMurdererVy = rawVy;
+                smoothMurdererVz = rawVz;
+            } else {
+                smoothMurdererVx = smoothMurdererVx * 0.45 + rawVx * 0.55;
+                smoothMurdererVy = smoothMurdererVy * 0.55 + rawVy * 0.45;
+                smoothMurdererVz = smoothMurdererVz * 0.45 + rawVz * 0.55;
+            }
+            lastMurdererVelTick = murderer.ticksExisted;
+        }
+
+        // account for full round-trip latency (stale interpolated position + outgoing release packet travel)
+        int pingMs = 0;
+        if (mc.getNetHandler() != null && mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()) != null) {
+            pingMs = MathHelper.clamp_int(mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()).getResponseTime(), 0, 500);
+        }
+        double latencyTicks = pingMs / 50.0;
+
         // compute exact minecraft 1.8.9 arrow launch speed from current bow draw duration
         ItemStack bow = mc.thePlayer.getItemInUse();
         int chargeTicks = bow.getMaxItemUseDuration() - mc.thePlayer.getItemInUseCount();
@@ -634,44 +666,38 @@ public class MurderMystery extends Module {
         power = (power * power + power * 2.0f) / 3.0f;
         power = MathHelper.clamp_float(power, 0.15f, 1.0f);
         double speed = power * 3.0;
-        double gravity = 0.05;
 
         double eyeX = mc.thePlayer.lastTickPosX + (mc.thePlayer.posX - mc.thePlayer.lastTickPosX) * partialTicks;
         double eyeY = mc.thePlayer.lastTickPosY + (mc.thePlayer.posY - mc.thePlayer.lastTickPosY) * partialTicks + mc.thePlayer.getEyeHeight();
         double eyeZ = mc.thePlayer.lastTickPosZ + (mc.thePlayer.posZ - mc.thePlayer.lastTickPosZ) * partialTicks;
 
         double tx = murderer.lastTickPosX + (murderer.posX - murderer.lastTickPosX) * partialTicks;
-        double ty = murderer.lastTickPosY + (murderer.posY - murderer.lastTickPosY) * partialTicks + murderer.height * 0.65;
+        double ty = murderer.lastTickPosY + (murderer.posY - murderer.lastTickPosY) * partialTicks + murderer.height * 0.62;
         double tz = murderer.lastTickPosZ + (murderer.posZ - murderer.lastTickPosZ) * partialTicks;
 
-        // lead target velocity using two-step flight time estimate
-        double vx = murderer.posX - murderer.lastTickPosX;
-        double vy = murderer.posY - murderer.lastTickPosY;
-        double vz = murderer.posZ - murderer.lastTickPosZ;
-        double flightTicks = 0.0;
-        for (int i = 0; i < 2; i++) {
-            double dx = (tx + vx * flightTicks) - eyeX;
-            double dy = (ty + vy * flightTicks) - eyeY;
-            double dz = (tz + vz * flightTicks) - eyeZ;
-            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            flightTicks = dist / Math.max(0.2, speed);
+        // iteratively solve target lead + exact 1.8.9 arrow drag (0.99) and gravity (0.05) flight time
+        double flightTicks = Math.hypot(tx - eyeX, tz - eyeZ) / Math.max(0.25, speed);
+        float targetYaw = mc.thePlayer.rotationYaw;
+        float targetPitch = mc.thePlayer.rotationPitch;
+
+        for (int iter = 0; iter < 5; iter++) {
+            double totalTicks = latencyTicks + flightTicks;
+            double leadX = tx + smoothMurdererVx * totalTicks;
+            double leadZ = tz + smoothMurdererVz * totalTicks;
+            // damp vertical lead over long flight times so jump arcs never overshoot above the target
+            double leadY = ty + (murderer.onGround ? 0.0 : smoothMurdererVy * Math.min(totalTicks, 6.0));
+
+            double dx = leadX - eyeX;
+            double dy = leadY - eyeY;
+            double dz = leadZ - eyeZ;
+            double horiz = Math.hypot(dx, dz);
+
+            targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+            double[] solved = solveArrowPitchAndFlightTicks(horiz, dy, speed);
+            targetPitch = (float) solved[0];
+            flightTicks = solved[1];
         }
 
-        double dx = (tx + vx * flightTicks) - eyeX;
-        double dy = (ty + vy * flightTicks) - eyeY;
-        double dz = (tz + vz * flightTicks) - eyeZ;
-        double horiz = Math.hypot(dx, dz);
-
-        float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-        // solve projectile pitch parabola for gravity arc compensation
-        double v2 = speed * speed;
-        double disc = v2 * v2 - gravity * (gravity * horiz * horiz + 2.0 * dy * v2);
-        float targetPitch;
-        if (disc >= 0.0 && horiz > 0.01) {
-            targetPitch = (float) -Math.toDegrees(Math.atan((v2 - Math.sqrt(disc)) / (gravity * horiz)));
-        } else {
-            targetPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.max(0.01, horiz)));
-        }
         targetPitch = MathHelper.clamp_float(targetPitch, -90.0f, 90.0f);
 
         float maxStep = (float) bowAimSpeed.get() * dtSec;
@@ -691,6 +717,66 @@ public class MurderMystery extends Module {
 
         mc.thePlayer.rotationYaw += stepYaw;
         mc.thePlayer.rotationPitch = MathHelper.clamp_float(mc.thePlayer.rotationPitch + stepPitch, -90.0f, 90.0f);
+    }
+
+    // binary-searches pitch using minecraft 1.8.9 arrow tick physics (0.99 drag, 0.05 gravity) and returns [pitchDeg, flightTicks]
+    private double[] solveArrowPitchAndFlightTicks(double horizDist, double deltaY, double speed) {
+        if (horizDist < 0.05) {
+            return new double[]{deltaY >= 0.0 ? -90.0 : 90.0, 0.0};
+        }
+
+        double low = -45.0;
+        double high = 80.0;
+        double bestPitch = -Math.toDegrees(Math.atan2(deltaY, horizDist));
+        double bestFlight = horizDist / Math.max(0.25, speed);
+
+        for (int b = 0; b < 14; b++) {
+            double mid = (low + high) * 0.5;
+            double rad = Math.toRadians(-mid);
+            double vx = Math.cos(rad) * speed;
+            double vy = Math.sin(rad) * speed;
+
+            double px = 0.0;
+            double py = 0.0;
+            double hitY = -9999.0;
+            double hitTick = 60.0;
+
+            for (int tick = 1; tick <= 60; tick++) {
+                double prevX = px;
+                double prevY = py;
+                px += vx;
+                py += vy;
+                vx *= 0.99;
+                vy = vy * 0.99 - 0.05;
+
+                if (px >= horizDist) {
+                    double frac = (horizDist - prevX) / Math.max(1e-6, px - prevX);
+                    hitY = prevY + (py - prevY) * frac;
+                    hitTick = (tick - 1) + frac;
+                    break;
+                }
+                if (py < deltaY - 25.0 && vy < 0.0) {
+                    break;
+                }
+            }
+
+            if (hitY == -9999.0) {
+                // shot fell short or never reached horizDist; aim higher (more negative pitch)
+                high = mid;
+            } else if (hitY < deltaY) {
+                // shot passed below target; aim higher (more negative pitch)
+                high = mid;
+                bestPitch = mid;
+                bestFlight = hitTick;
+            } else {
+                // shot passed above target; aim lower (more positive pitch)
+                low = mid;
+                bestPitch = mid;
+                bestFlight = hitTick;
+            }
+        }
+
+        return new double[]{bestPitch, bestFlight};
     }
 
     private void renderEntityTarget(Entity entity, float partialTicks, Color outlineColor, Color fillColor, String label, boolean showText, boolean showTracer) {
