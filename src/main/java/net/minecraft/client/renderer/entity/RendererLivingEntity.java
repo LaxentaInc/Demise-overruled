@@ -648,6 +648,12 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
         EntityPlayerSP entityplayersp = Minecraft.getMinecraft().thePlayer;
 
         if (entity instanceof EntityPlayer && entity != entityplayersp) {
+            // keep nametags visible even when scoreboard teams hide them during murder mystery
+            MurderMystery mm = Demise.INSTANCE.getModuleManager().getModule(MurderMystery.class);
+            if (mm != null && mm.shouldShowNames()) {
+                return Minecraft.isGuiEnabled() && entity != this.renderManager.livingPlayer && entity.riddenByEntity == null;
+            }
+
             Team team = entity.getTeam();
             Team team1 = entityplayersp.getTeam();
 

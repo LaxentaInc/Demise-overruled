@@ -16,6 +16,7 @@ import net.minecraft.item.*;
 import net.minecraft.network.play.server.S02PacketChat;
 import net.minecraft.network.play.server.S04PacketEntityEquipment;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Vec3;
 import org.lwjgl.opengl.GL11;
@@ -38,8 +39,10 @@ import wtf.demise.utils.render.RenderUtils;
 import java.awt.*;
 import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -55,7 +58,11 @@ public class MurderMystery extends Module {
     private final BoolValue tracers = new BoolValue("Tracers", true, this);
     public final BoolValue renderDroppedBow = new BoolValue("Render dropped bow", true, this);
     private final BoolValue goldESP = new BoolValue("Gold ESP", true, this);
+    private final BoolValue bowAim = new BoolValue("Bow aim", true, this);
+    private final SliderValue bowAimSpeed = new SliderValue("Bow aim speed", 360, 60, 900, 10, this, bowAim::get);
+    private final BoolValue showNames = new BoolValue("Show names", true, this);
     private final BoolValue proximityAlert = new BoolValue("Proximity alert", true, this);
+    private final BoolValue warnNearbyPlayers = new BoolValue("Warn nearby players", true, this, murdererFinder::get);
     private final BoolValue displayHUD = new BoolValue("Display HUD", true, this);
 
     private final SliderValue hudX = new SliderValue("HUD X", 78, 0, 850, 1, this, displayHUD::get);
@@ -66,6 +73,9 @@ public class MurderMystery extends Module {
     private EntityPlayer detective;
     private UUID detectiveUUID;
     private boolean detectiveDied = false;
+    private long lastAimFrameMs = 0L;
+    private long lastWarnChatMs = 0L;
+    private final Set<UUID> recentlyWarned = new HashSet<>();
 
     private ResourceLocation murdererMarkerTex;
     private ResourceLocation detectiveMarkerTex;
@@ -115,6 +125,8 @@ public class MurderMystery extends Module {
         detective = null;
         detectiveUUID = null;
         detectiveDied = false;
+        lastWarnChatMs = 0L;
+        recentlyWarned.clear();
     }
 
     // exposes whether RendererLivingEntity should render this player's textured skin through walls
@@ -123,6 +135,11 @@ public class MurderMystery extends Module {
             return false;
         }
         return (murderer != null && player == murderer) || (detective != null && player == detective);
+    }
+
+    // exposes whether RendererLivingEntity should bypass scoreboard team nametag hiding
+    public boolean shouldShowNames() {
+        return isEnabled() && showNames.get();
     }
 
     // lazily rasterizes crisp vector role icons into dynamic textures so we don't need external png assets
@@ -293,6 +310,49 @@ public class MurderMystery extends Module {
                 processPlayerEquipment(player, player.getHeldItem());
             }
         }
+
+        // warn other players in public chat when the murderer closes within 15m of them
+        updateNearbyPlayerWarnings();
+    }
+
+    private void updateNearbyPlayerWarnings() {
+        if (!warnNearbyPlayers.get() || murderer == null || murderer == mc.thePlayer
+                || murderer.isDead || !mc.theWorld.playerEntities.contains(murderer)) {
+            return;
+        }
+
+        // allow re-warning players once they get safely more than 20m away from the murderer
+        recentlyWarned.removeIf(uuid -> {
+            for (EntityPlayer p : mc.theWorld.playerEntities) {
+                if (uuid.equals(p.getUniqueID())) {
+                    return p.isDead || p.getDistanceToEntity(murderer) > 20.0;
+                }
+            }
+            return true;
+        });
+
+        long now = System.currentTimeMillis();
+        if (now - lastWarnChatMs < 6000L) {
+            return;
+        }
+
+        List<String> names = new ArrayList<>();
+        List<UUID> warnedIds = new ArrayList<>();
+        for (EntityPlayer p : mc.theWorld.playerEntities) {
+            if (p == murderer || p == mc.thePlayer || !p.isEntityAlive() || p.isInvisible()) {
+                continue;
+            }
+            if (p.getDistanceToEntity(murderer) <= 15.0 && !recentlyWarned.contains(p.getUniqueID())) {
+                names.add(p.getName());
+                warnedIds.add(p.getUniqueID());
+            }
+        }
+
+        if (!names.isEmpty()) {
+            ChatUtils.sendMessageServer(String.join(", ", names) + ", run right now!");
+            lastWarnChatMs = now;
+            recentlyWarned.addAll(warnedIds);
+        }
     }
 
     private void processPlayerEquipment(EntityPlayer player, ItemStack heldStack) {
@@ -373,6 +433,90 @@ public class MurderMystery extends Module {
                 renderEntityTarget(detective, partialTicks, COLOR_DETECTIVE, COLOR_DETECTIVE_FILL, "DETECTIVE", true, tracers.get(), getRoleMarkerTexture(false));
             }
         }
+
+        // smoothly guide physical camera onto the murderer with ballistic lead while drawing a bow
+        updateBowAim(partialTicks);
+    }
+
+    private void updateBowAim(float partialTicks) {
+        long now = System.currentTimeMillis();
+        if (!bowAim.get() || mc.currentScreen != null
+                || murderer == null || murderer == mc.thePlayer || murderer.isDead
+                || !mc.theWorld.playerEntities.contains(murderer)
+                || !mc.thePlayer.isUsingItem()
+                || mc.thePlayer.getItemInUse() == null
+                || !(mc.thePlayer.getItemInUse().getItem() instanceof ItemBow)) {
+            lastAimFrameMs = now;
+            return;
+        }
+
+        float dtSec = Math.min(0.05f, Math.max(0.001f, (now - lastAimFrameMs) / 1000.0f));
+        lastAimFrameMs = now;
+
+        // compute exact minecraft 1.8.9 arrow launch speed from current bow draw duration
+        ItemStack bow = mc.thePlayer.getItemInUse();
+        int chargeTicks = bow.getMaxItemUseDuration() - mc.thePlayer.getItemInUseCount();
+        float power = chargeTicks / 20.0f;
+        power = (power * power + power * 2.0f) / 3.0f;
+        power = MathHelper.clamp_float(power, 0.15f, 1.0f);
+        double speed = power * 3.0;
+        double gravity = 0.05;
+
+        double eyeX = mc.thePlayer.lastTickPosX + (mc.thePlayer.posX - mc.thePlayer.lastTickPosX) * partialTicks;
+        double eyeY = mc.thePlayer.lastTickPosY + (mc.thePlayer.posY - mc.thePlayer.lastTickPosY) * partialTicks + mc.thePlayer.getEyeHeight();
+        double eyeZ = mc.thePlayer.lastTickPosZ + (mc.thePlayer.posZ - mc.thePlayer.lastTickPosZ) * partialTicks;
+
+        double tx = murderer.lastTickPosX + (murderer.posX - murderer.lastTickPosX) * partialTicks;
+        double ty = murderer.lastTickPosY + (murderer.posY - murderer.lastTickPosY) * partialTicks + murderer.height * 0.65;
+        double tz = murderer.lastTickPosZ + (murderer.posZ - murderer.lastTickPosZ) * partialTicks;
+
+        // lead target velocity using two-step flight time estimate
+        double vx = murderer.posX - murderer.lastTickPosX;
+        double vy = murderer.posY - murderer.lastTickPosY;
+        double vz = murderer.posZ - murderer.lastTickPosZ;
+        double flightTicks = 0.0;
+        for (int i = 0; i < 2; i++) {
+            double dx = (tx + vx * flightTicks) - eyeX;
+            double dy = (ty + vy * flightTicks) - eyeY;
+            double dz = (tz + vz * flightTicks) - eyeZ;
+            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            flightTicks = dist / Math.max(0.2, speed);
+        }
+
+        double dx = (tx + vx * flightTicks) - eyeX;
+        double dy = (ty + vy * flightTicks) - eyeY;
+        double dz = (tz + vz * flightTicks) - eyeZ;
+        double horiz = Math.hypot(dx, dz);
+
+        float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        // solve projectile pitch parabola for gravity arc compensation
+        double v2 = speed * speed;
+        double disc = v2 * v2 - gravity * (gravity * horiz * horiz + 2.0 * dy * v2);
+        float targetPitch;
+        if (disc >= 0.0 && horiz > 0.01) {
+            targetPitch = (float) -Math.toDegrees(Math.atan((v2 - Math.sqrt(disc)) / (gravity * horiz)));
+        } else {
+            targetPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.max(0.01, horiz)));
+        }
+        targetPitch = MathHelper.clamp_float(targetPitch, -90.0f, 90.0f);
+
+        float maxStep = (float) bowAimSpeed.get() * dtSec;
+        float yawDiff = MathHelper.wrapAngleTo180_float(targetYaw - mc.thePlayer.rotationYaw);
+        float pitchDiff = targetPitch - mc.thePlayer.rotationPitch;
+
+        float stepYaw = MathHelper.clamp_float(yawDiff, -maxStep, maxStep);
+        float stepPitch = MathHelper.clamp_float(pitchDiff, -maxStep, maxStep);
+
+        // quantize rotation delta to minecraft mouse sensitivity gcd so camera movement stays legitimate
+        float sens = mc.gameSettings.mouseSensitivity * 0.6f + 0.2f;
+        float gcd = sens * sens * sens * 8.0f * 0.15f;
+        if (gcd > 0.0f) {
+            stepYaw = Math.round(stepYaw / gcd) * gcd;
+            stepPitch = Math.round(stepPitch / gcd) * gcd;
+        }
+
+        mc.thePlayer.rotationYaw += stepYaw;
+        mc.thePlayer.rotationPitch = MathHelper.clamp_float(mc.thePlayer.rotationPitch + stepPitch, -90.0f, 90.0f);
     }
 
     private void renderEntityTarget(Entity entity, float partialTicks, Color outlineColor, Color fillColor, String label, boolean showText, boolean showTracer) {
