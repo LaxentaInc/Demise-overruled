@@ -80,6 +80,7 @@ public class MurderMystery extends Module {
     private boolean detectiveDied = false;
     private long lastAimFrameMs = 0L;
     private long lastWarnChatMs = 0L;
+    private String lastWarnTargetKey = "";
     private final Set<UUID> recentlyWarned = new HashSet<>();
 
     private ResourceLocation murdererMarkerTex;
@@ -133,6 +134,7 @@ public class MurderMystery extends Module {
         detectiveName = null;
         detectiveDied = false;
         lastWarnChatMs = 0L;
+        lastWarnTargetKey = "";
         recentlyWarned.clear();
     }
 
@@ -426,10 +428,12 @@ public class MurderMystery extends Module {
 
         // group any other unwarned victims who share the exact same callout into one message
         List<String> names = new ArrayList<>();
+        List<String> rawKeys = new ArrayList<>();
         List<UUID> warnedIds = new ArrayList<>();
         // clean username helper so embedded color codes on disguised/nicked players never leak into chat
-        String cleanName = EnumChatFormatting.getTextWithoutFormattingCodes(bestTarget.getName());
-        names.add(cleanName != null ? cleanName.replace("\u00A7", "") : "");
+        String cleanName = cleanUsername(bestTarget.getName());
+        names.add(formatWarnName(bestTarget, cleanName));
+        rawKeys.add(cleanName);
         warnedIds.add(bestTarget.getUniqueID());
 
         if (!bestHasLos) {
@@ -439,10 +443,12 @@ public class MurderMystery extends Module {
                 }
                 if (!recentlyWarned.contains(p.getUniqueID()) && Math.abs(p.posY - murderer.posY) <= 2.5
                         && p.getDistanceToEntity(murderer) <= 10.0 && !p.canEntityBeSeen(murderer)) {
-                    String otherName = cleanUsername(p.getName());
-                    String candidate = String.join(" ", names) + " " + otherName + " " + suffix;
-                    if (!otherName.isEmpty() && candidate.length() <= 100) {
-                        names.add(otherName);
+                    String otherClean = cleanUsername(p.getName());
+                    String otherLabel = formatWarnName(p, otherClean);
+                    String candidate = String.join(" ", names) + " " + otherLabel + " " + suffix;
+                    if (!otherClean.isEmpty() && candidate.length() <= 100) {
+                        names.add(otherLabel);
+                        rawKeys.add(otherClean);
                         warnedIds.add(p.getUniqueID());
                     }
                 }
@@ -452,6 +458,12 @@ public class MurderMystery extends Module {
                 callout = "murderer is NEAR you";
                 suffix = extras.isEmpty() ? callout : (callout + " (" + String.join(" / ", extras) + ")");
             }
+        }
+
+        // never warn the exact same username(s) twice in a row so hiding players do not trigger mute spam
+        String targetKey = String.join(" ", rawKeys);
+        if (targetKey.isEmpty() || targetKey.equalsIgnoreCase(lastWarnTargetKey)) {
+            return;
         }
 
         String prefix = String.join(" ", names) + " ";
@@ -468,7 +480,19 @@ public class MurderMystery extends Module {
         }
         ChatUtils.sendMessageServer(message);
         lastWarnChatMs = now;
+        lastWarnTargetKey = targetKey;
         recentlyWarned.addAll(warnedIds);
+    }
+
+    // prefixes [Detective] before the detective's clean username when issuing a warning to them
+    private String formatWarnName(EntityPlayer player, String cleanName) {
+        if (cleanName == null || cleanName.isEmpty()) {
+            return "";
+        }
+        boolean isDet = (detective != null && player == detective)
+                || (detectiveUUID != null && detectiveUUID.equals(player.getUniqueID()))
+                || (detectiveName != null && detectiveName.equalsIgnoreCase(cleanName));
+        return isDet ? ("[Detective] " + cleanName) : cleanName;
     }
 
     // strips section signs and color codes from a player name
