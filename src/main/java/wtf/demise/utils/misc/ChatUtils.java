@@ -28,6 +28,17 @@ public class ChatUtils implements InstanceAccess {
     }
 
     public void sendMessageServer(String message) {
-        mc.thePlayer.sendChatMessage(message);
+        if (message == null || mc.thePlayer == null) {
+            return;
+        }
+        // strip section signs and formatting codes so server never kicks with Illegal characters in chat (\u00A7)
+        String clean = EnumChatFormatting.getTextWithoutFormattingCodes(message);
+        if (clean == null) {
+            return;
+        }
+        clean = clean.replace("\u00A7", "").trim();
+        if (!clean.isEmpty()) {
+            mc.thePlayer.sendChatMessage(clean);
+        }
     }
 }

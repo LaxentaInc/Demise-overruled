@@ -16,6 +16,7 @@ import net.minecraft.item.*;
 import net.minecraft.network.play.server.S02PacketChat;
 import net.minecraft.network.play.server.S04PacketEntityEquipment;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Vec3;
@@ -412,7 +413,9 @@ public class MurderMystery extends Module {
         // group any other unwarned victims who share the exact same callout into one message
         List<String> names = new ArrayList<>();
         List<UUID> warnedIds = new ArrayList<>();
-        names.add(bestTarget.getName());
+        // clean username helper so embedded color codes on disguised/nicked players never leak into chat
+        String cleanName = EnumChatFormatting.getTextWithoutFormattingCodes(bestTarget.getName());
+        names.add(cleanName != null ? cleanName.replace("\u00A7", "") : "");
         warnedIds.add(bestTarget.getUniqueID());
 
         if (!bestHasLos) {
@@ -422,9 +425,11 @@ public class MurderMystery extends Module {
                 }
                 if (!recentlyWarned.contains(p.getUniqueID()) && Math.abs(p.posY - murderer.posY) <= 2.5
                         && p.getDistanceToEntity(murderer) <= 10.0 && !p.canEntityBeSeen(murderer)) {
-                    String candidate = String.join(", ", names) + ", " + p.getName() + ", " + suffix;
-                    if (candidate.length() <= 100) {
-                        names.add(p.getName());
+                    String otherName = EnumChatFormatting.getTextWithoutFormattingCodes(p.getName());
+                    otherName = otherName != null ? otherName.replace("\u00A7", "") : "";
+                    String candidate = String.join(", ", names) + ", " + otherName + ", " + suffix;
+                    if (!otherName.isEmpty() && candidate.length() <= 100) {
+                        names.add(otherName);
                         warnedIds.add(p.getUniqueID());
                     }
                 }
