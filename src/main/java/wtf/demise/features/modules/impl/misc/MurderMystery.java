@@ -324,11 +324,11 @@ public class MurderMystery extends Module {
             return;
         }
 
-        // allow re-warning players once they escape >16m horizontally or move to another floor
+        // allow re-warning players once they escape >24m horizontally or move to another floor
         recentlyWarned.removeIf(uuid -> {
             for (EntityPlayer p : mc.theWorld.playerEntities) {
                 if (uuid.equals(p.getUniqueID())) {
-                    return p.isDead || p.getDistanceToEntity(murderer) > 16.0 || Math.abs(p.posY - murderer.posY) > 3.5;
+                    return p.isDead || p.getDistanceToEntity(murderer) > 24.0 || Math.abs(p.posY - murderer.posY) > 3.5;
                 }
             }
             return true;
@@ -339,7 +339,7 @@ public class MurderMystery extends Module {
             return;
         }
 
-        // pick the closest unwarned real player within 10m on the same floor, prioritizing direct line of sight
+        // warn earlier at 18m with direct line of sight, keep wall-blocked warnings tighter at 10m
         EntityPlayer bestTarget = null;
         boolean bestHasLos = false;
         double bestDist = Double.MAX_VALUE;
@@ -354,10 +354,14 @@ public class MurderMystery extends Module {
                 continue;
             }
             double dist = p.getDistanceToEntity(murderer);
-            if (dist > 10.0) {
+            if (dist > 18.0) {
                 continue;
             }
             boolean hasLos = p.canEntityBeSeen(murderer);
+            double maxRange = hasLos ? 18.0 : 10.0;
+            if (dist > maxRange) {
+                continue;
+            }
             if (bestTarget == null || (hasLos && !bestHasLos) || (hasLos == bestHasLos && dist < bestDist)) {
                 bestTarget = p;
                 bestHasLos = hasLos;
@@ -373,34 +377,34 @@ public class MurderMystery extends Module {
         String ruCallout;
         String esCallout;
         if (!bestHasLos) {
-            callout = "the murderer is near you!";
-            ruCallout = "ubiytsa ryadom!";
-            esCallout = "asesino cerca!";
+            callout = "murderer is NEAR you";
+            ruCallout = "ubiytsa RYADOM";
+            esCallout = "asesino CERCA";
         } else {
             double dx = murderer.posX - bestTarget.posX;
             double dz = murderer.posZ - bestTarget.posZ;
             float yawToMurderer = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
             float rel = MathHelper.wrapAngleTo180_float(yawToMurderer - bestTarget.rotationYaw);
             if (Math.abs(rel) >= 120.0f) {
-                callout = "murderer is behind you!";
-                ruCallout = "ubiytsa szadi!";
-                esCallout = "asesino detras!";
+                callout = "murderer is BEHIND you";
+                ruCallout = "ubiytsa SZADI";
+                esCallout = "asesino DETRAS";
             } else if (rel > 45.0f) {
-                callout = "murderer is to your right!";
-                ruCallout = "ubiytsa sprava!";
-                esCallout = "asesino a tu derecha!";
+                callout = "murderer is to your RIGHT";
+                ruCallout = "ubiytsa SPRAVA";
+                esCallout = "asesino DERECHA";
             } else if (rel < -45.0f) {
-                callout = "murderer is to your left!";
-                ruCallout = "ubiytsa sleva!";
-                esCallout = "asesino a tu izquierda!";
+                callout = "murderer is to your LEFT";
+                ruCallout = "ubiytsa SLEVA";
+                esCallout = "asesino IZQUIERDA";
             } else {
-                callout = "murderer is right in front of you!";
-                ruCallout = "ubiytsa pryamo pered toboy!";
-                esCallout = "asesino enfrente!";
+                callout = "murderer is in FRONT of you";
+                ruCallout = "ubiytsa PERED TOBOY";
+                esCallout = "asesino ENFRENTE";
             }
         }
 
-        // ascii transliterated russian and spanish bypass antispam forbidden-symbol filters
+        // ascii transliterated russian and spanish with no punctuation and caps directions for fast reading
         List<String> extras = new ArrayList<>();
         if (russianCallout.get()) {
             extras.add(ruCallout);
@@ -408,7 +412,7 @@ public class MurderMystery extends Module {
         if (spanishCallout.get()) {
             extras.add(esCallout);
         }
-        String suffix = extras.isEmpty() ? callout : (callout + " (" + String.join(" / ", extras) + ")");
+        String suffix = extras.isEmpty() ? callout : (callout + " " + String.join(" ", extras));
 
         // group any other unwarned victims who share the exact same callout into one message
         List<String> names = new ArrayList<>();
@@ -426,7 +430,7 @@ public class MurderMystery extends Module {
                 if (!recentlyWarned.contains(p.getUniqueID()) && Math.abs(p.posY - murderer.posY) <= 2.5
                         && p.getDistanceToEntity(murderer) <= 10.0 && !p.canEntityBeSeen(murderer)) {
                     String otherName = cleanUsername(p.getName());
-                    String candidate = String.join(", ", names) + ", " + otherName + ", " + suffix;
+                    String candidate = String.join(" ", names) + " " + otherName + " " + suffix;
                     if (!otherName.isEmpty() && candidate.length() <= 100) {
                         names.add(otherName);
                         warnedIds.add(p.getUniqueID());
@@ -435,13 +439,13 @@ public class MurderMystery extends Module {
             }
         }
 
-        String prefix = String.join(", ", names) + ", ";
+        String prefix = String.join(" ", names) + " ";
         String message = prefix + suffix;
         if (message.length() > 100 && russianCallout.get()) {
-            message = prefix + callout + " (" + ruCallout + ")";
+            message = prefix + callout + " " + ruCallout;
         }
         if (message.length() > 100 && spanishCallout.get()) {
-            message = prefix + callout + " (" + esCallout + ")";
+            message = prefix + callout + " " + esCallout;
         }
         if (message.length() > 100) {
             // fall back to english only if long usernames exceed minecraft 1.8.9's 100-char chat cap
