@@ -58,7 +58,7 @@ public class ModuleManager {
     private static final Set<Class<? extends Module>> VISUAL_MODULES = Set.of(
             Atmosphere.class, Animations.class, BlockOverlay.class, Breadcrumbs.class, BreakProgress.class, Cape.class,
             ChestESP.class, ChinaHat.class, ClickGUI.class, CustomSkin.class, CustomWidgetsModule.class, NameTags.class,
-            ForceDinnerbone.class, FullBright.class, Interface.class, ItemESP.class, ItemPhysics.class,
+            ForceDinnerbone.class, FullBright.class, Interface.class, ItemESP.class, ItemPhysics.class, PlayerESP.class,
             MainMenuOptions.class, MotionBlur.class, NoHurtCam.class, NoRenderOffsetReset.class,
             Rotation.class, Shaders.class, ThirdPersonDistance.class, Trajectories.class, ViewBobbing.class,
             VisualAimPoint.class, TargetHud.class, RealPos.class, FreeCam.class

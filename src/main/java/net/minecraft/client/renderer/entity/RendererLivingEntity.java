@@ -28,6 +28,7 @@ import org.lwjgl.opengl.GL11;
 import wtf.demise.Demise;
 import wtf.demise.events.impl.render.RenderNameTagEvent;
 import wtf.demise.features.modules.impl.misc.MurderMystery;
+import wtf.demise.features.modules.impl.visual.PlayerESP;
 import wtf.demise.features.modules.impl.visual.ForceDinnerbone;
 
 import java.nio.FloatBuffer;
@@ -189,18 +190,62 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
                     }
 
                     boolean seeThroughWalls = false;
+                    PlayerESP playerESP = null;
+                    boolean chamsHighlight = false;
                     if (entity instanceof EntityPlayer player) {
                         MurderMystery mm = Demise.INSTANCE.getModuleManager().getModule(MurderMystery.class);
                         seeThroughWalls = mm != null && mm.shouldSeeThroughWalls(player);
+                        playerESP = Demise.INSTANCE.getModuleManager().getModule(PlayerESP.class);
+                        if (playerESP != null && playerESP.shouldHighlight(player)) {
+                            if (playerESP.mode.is("Chams")) {
+                                chamsHighlight = true;
+                            } else {
+                                seeThroughWalls = true;
+                            }
+                        }
                     }
 
-                    // push depth offset before model + layers so the player's actual textured skin renders through walls
+                    if (chamsHighlight) {
+                        // disable depth test (not polygon offset) so the highlight renders through thick walls and at any distance
+                        EntityPlayer chamsPlayer = (EntityPlayer) entity;
+                        int col = playerESP.getHighlightColor(chamsPlayer);
+                        float a = ((col >> 24) & 0xFF) / 255.0F;
+                        float r = ((col >> 16) & 0xFF) / 255.0F;
+                        float g = ((col >> 8) & 0xFF) / 255.0F;
+                        float b = (col & 0xFF) / 255.0F;
+
+                        GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
+                        GlStateManager.disableTexture2D();
+                        GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
+                        GlStateManager.disableTexture2D();
+                        GlStateManager.disableLighting();
+                        GlStateManager.disableDepth();
+                        GlStateManager.depthMask(false);
+                        GlStateManager.enableBlend();
+                        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+                        GlStateManager.color(r, g, b, a);
+                        this.renderModel(entity, f6, f5, f8, f2, f7, 0.0625F);
+                        GlStateManager.disableBlend();
+                        GlStateManager.depthMask(true);
+                        GlStateManager.enableDepth();
+                        GlStateManager.enableLighting();
+                        GlStateManager.enableTexture2D();
+                        GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
+                        GlStateManager.enableTexture2D();
+                        GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
+                        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+                        this.bindEntityTexture(entity);
+                    }
+
+                    // disable depth test before model + layers so wallhack renders the player's skin through any wall
                     if (seeThroughWalls) {
-                        GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
-                        GL11.glPolygonOffset(1.0F, -1100000.0F);
+                        GlStateManager.disableDepth();
+                        GlStateManager.depthMask(false);
                     }
 
-                    this.renderModel(entity, f6, f5, f8, f2, f7, 0.0625F);
+                    if (!chamsHighlight || !playerESP.colorVisible.get()) {
+                        this.renderModel(entity, f6, f5, f8, f2, f7, 0.0625F);
+                    }
 
                     if (this.renderModelPushMatrix) {
                         GlStateManager.popMatrix();
@@ -236,8 +281,8 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
                     }
 
                     if (seeThroughWalls) {
-                        GL11.glPolygonOffset(1.0F, 1100000.0F);
-                        GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
+                        GlStateManager.enableDepth();
+                        GlStateManager.depthMask(true);
                     }
                 }
 

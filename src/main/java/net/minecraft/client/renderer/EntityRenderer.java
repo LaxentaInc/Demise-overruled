@@ -156,6 +156,16 @@ public class EntityRenderer implements IResourceManagerReloadListener {
     private final ShaderGroup[] fxaaShaders = new ShaderGroup[10];
     private boolean loadVisibleChunks = false;
     private static float interpolatedZoom;
+    // adjustable zoom multiplier controlled by the scroll wheel while holding zoom key
+    public static float zoomFactor = 4.0f;
+
+    public static void adjustZoom(int wheelDelta) {
+        if (wheelDelta == 0) {
+            return;
+        }
+        float step = wheelDelta > 0 ? 1.18f : (1.0f / 1.18f);
+        zoomFactor = MathHelper.clamp_float(zoomFactor * step, 1.25f, 16.0f);
+    }
 
     public EntityRenderer(Minecraft mcIn, IResourceManager resourceManagerIn) {
         shaderIndex = shaderCount;
@@ -479,13 +489,15 @@ public class EntityRenderer implements IResourceManagerReloadListener {
                     Config.zoomMode = true;
                     Config.zoomSmoothCamera = mc.gameSettings.smoothCamera;
                     mc.gameSettings.smoothCamera = true;
+                    zoomFactor = 4.0f;
                     mc.renderGlobal.displayListEntitiesDirty = true;
                 } else {
-                    interpolatedZoom = MathUtils.interpolateNoUpdateCheck(interpolatedZoom, mc.gameSettings.fovSetting / 4f, 0.1f);
+                    interpolatedZoom = MathUtils.interpolateNoUpdateCheck(interpolatedZoom, mc.gameSettings.fovSetting / zoomFactor, 0.1f);
                     f = interpolatedZoom;
                 }
             } else if (Config.zoomMode) {
                 Config.zoomMode = false;
+                zoomFactor = 4.0f;
                 mc.gameSettings.smoothCamera = Config.zoomSmoothCamera;
                 mouseFilterXAxis = new MouseFilter();
                 mouseFilterYAxis = new MouseFilter();

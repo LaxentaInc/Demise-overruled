@@ -70,11 +70,11 @@ public class MurderMystery extends Module {
     private ResourceLocation murdererMarkerTex;
     private ResourceLocation detectiveMarkerTex;
 
-    // tactical color palette: clean high-contrast colors without rainbow eye-strain
-    private static final Color COLOR_MURDERER = new Color(255, 59, 48, 220);
-    private static final Color COLOR_MURDERER_FILL = new Color(255, 59, 48, 25);
-    private static final Color COLOR_DETECTIVE = new Color(0, 122, 255, 220);
-    private static final Color COLOR_DETECTIVE_FILL = new Color(0, 122, 255, 25);
+    // tactical color palette: subtle outline and ultra-light fill so distant player skins stay readable
+    private static final Color COLOR_MURDERER = new Color(255, 59, 48, 135);
+    private static final Color COLOR_MURDERER_FILL = new Color(255, 59, 48, 10);
+    private static final Color COLOR_DETECTIVE = new Color(0, 122, 255, 135);
+    private static final Color COLOR_DETECTIVE_FILL = new Color(0, 122, 255, 10);
     private static final Color COLOR_BOW = new Color(255, 204, 0, 240);
     private static final Color COLOR_BOW_FILL = new Color(255, 204, 0, 45);
     private static final Color COLOR_GOLD = new Color(255, 215, 0, 180);
@@ -388,18 +388,22 @@ public class MurderMystery extends Module {
         double renderY = interpY - mc.getRenderManager().viewerPosY;
         double renderZ = interpZ - mc.getRenderManager().viewerPosZ;
 
+        // widen player boxes slightly so the outline never hugs or obscures the player's skin at range
         float width = entity.width / 2.0f;
         float height = entity.height;
+        double padX = (entity instanceof EntityPlayer) ? 0.22 : 0.05;
+        double padTop = (entity instanceof EntityPlayer) ? 0.16 : 0.05;
+        double padBot = (entity instanceof EntityPlayer) ? 0.06 : 0.0;
         AxisAlignedBB bb = new AxisAlignedBB(
-                renderX - width, renderY, renderZ - width,
-                renderX + width, renderY + height, renderZ + width
+                renderX - width - padX, renderY - padBot, renderZ - width - padX,
+                renderX + width + padX, renderY + height + padTop, renderZ + width + padX
         );
 
-        // draw clean 3d bounding box with culling, lighting, and alpha test disabled so all faces render reliably
+        // draw clean subtle 3d bounding box with culling, lighting, and alpha test disabled so all faces render reliably
         GlStateManager.pushMatrix();
         GlStateManager.enableBlend();
         GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-        GL11.glLineWidth(2.0F);
+        GL11.glLineWidth(1.2F);
         GlStateManager.disableTexture2D();
         GlStateManager.disableLighting();
         GlStateManager.disableAlpha();

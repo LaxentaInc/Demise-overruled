@@ -54,12 +54,21 @@ public class AutoRod extends Module {
     private final TimerUtils recastTimer = new TimerUtils();
     private final TimerUtils delayTimer = new TimerUtils();
     private boolean usingRod;
-    private int oldSlot;
+    private int oldSlot = -1;
     private static EntityLivingBase currentTarget;
     public boolean rotating;
 
+    @Override
+    public void onDisable() {
+        reset();
+    }
+
     @EventTarget
     public void onUpdate(UpdateEvent e) {
+        if (mc.theWorld == null || mc.thePlayer == null) {
+            return;
+        }
+
         rotationManager.updateRotSpeed(e);
 
         currentTarget = findTarget();
@@ -76,7 +85,8 @@ public class AutoRod extends Module {
         if (Range.between(minRange.get(), maxRange.get()).contains(range)) {
             if (RotationUtils.getRotationDifference(currentTarget) <= fov.get()) {
                 if (!usingRod) {
-                    if (delayTimer.hasTimeElapsed(maxDelay.get()) || currentTarget.hurtTime <= 3) {
+                    // require delay elapsed and target hurt time low so rod does not spam continuously
+                    if (delayTimer.hasTimeElapsed(maxDelay.get()) && currentTarget.hurtTime <= 3) {
                         int rod = findRod();
 
                         if (rod == -1) {
@@ -91,6 +101,8 @@ public class AutoRod extends Module {
                         reset();
                     }
                 }
+            } else if (usingRod) {
+                reset();
             }
         } else {
             reset();
@@ -148,17 +160,21 @@ public class AutoRod extends Module {
     }
 
     private void reset() {
-        if (oldSlot != -1) {
+        // only restore slot and sync controller when we actually swapped to the rod
+        if (!usingRod && oldSlot == -1) {
+            return;
+        }
+        if (mc.thePlayer != null && oldSlot != -1) {
             mc.thePlayer.inventory.currentItem = oldSlot;
+            mc.playerController.syncCurrentPlayItem();
         }
         SpoofSlotUtils.stopSpoofing();
-        mc.playerController.updateController();
         resetOutsideOfUsingRod();
     }
 
     @EventTarget
     public void onAngle(AngleEvent e) {
-        if (!getModule(KillAura.class).isEnabled() && onlyOnKillAura.get()) {
+        if (mc.theWorld == null || mc.thePlayer == null || currentTarget == null || (!getModule(KillAura.class).isEnabled() && onlyOnKillAura.get())) {
             rotating = false;
             return;
         }

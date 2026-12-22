@@ -70,6 +70,7 @@ import net.minecraft.profiler.PlayerUsageSnooper;
 import net.minecraft.profiler.Profiler;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.integrated.IntegratedServer;
+import net.minecraft.src.Config;
 import net.minecraft.stats.AchievementList;
 import net.minecraft.stats.StatFileWriter;
 import net.minecraft.tileentity.TileEntity;
@@ -1387,7 +1388,10 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
                     int j = Mouse.getEventDWheel();
 
                     if (j != 0) {
-                        if (this.thePlayer.isSpectator()) {
+                        if (this.currentScreen == null && (Config.zoomMode || GameSettings.isKeyDown(this.gameSettings.ofKeyBindZoom))) {
+                            // adjust optifine zoom level instead of scrolling the hotbar while zoom key is held
+                            EntityRenderer.adjustZoom(j);
+                        } else if (this.thePlayer.isSpectator()) {
                             j = j < 0 ? -1 : 1;
 
                             if (this.ingameGUI.getSpectatorGui().func_175262_a()) {
@@ -1697,7 +1701,10 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
                     int j = Mouse.getEventDWheel();
 
                     if (j != 0) {
-                        if (this.thePlayer.isSpectator()) {
+                        if (this.currentScreen == null && (Config.zoomMode || GameSettings.isKeyDown(this.gameSettings.ofKeyBindZoom))) {
+                            // adjust optifine zoom level instead of scrolling the hotbar while zoom key is held
+                            EntityRenderer.adjustZoom(j);
+                        } else if (this.thePlayer.isSpectator()) {
                             j = j < 0 ? -1 : 1;
 
                             if (this.ingameGUI.getSpectatorGui().func_175262_a()) {

@@ -509,9 +509,12 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
         double dz = entity.posZ - camZ;
         double distSq = dx * dx + dy * dy + dz * dz;
 
+        wtf.demise.features.modules.impl.misc.MurderMystery mm = wtf.demise.Demise.INSTANCE.getModuleManager().getModule(wtf.demise.features.modules.impl.misc.MurderMystery.class);
+        boolean mmEnabled = mm != null && mm.isEnabled();
+
         if (entity instanceof net.minecraft.entity.item.EntityArmorStand stand) {
             boolean holdsBow = stand.getHeldItem() != null && stand.getHeldItem().getItem() instanceof net.minecraft.item.ItemBow;
-            if (holdsBow) {
+            if (holdsBow || mmEnabled) {
                 return false;
             }
             if (distSq > 1296.0D) {
@@ -524,8 +527,13 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
                 return true;
             }
         } else if (entity instanceof EntityPlayer player && player != this.mc.thePlayer) {
-            wtf.demise.features.modules.impl.misc.MurderMystery mm = wtf.demise.Demise.INSTANCE.getModuleManager().getModule(wtf.demise.features.modules.impl.misc.MurderMystery.class);
-            if (mm != null && mm.shouldSeeThroughWalls(player)) {
+            // keep all players unculled while murder mystery is active so tracking and visuals never drop behind walls
+            if (mmEnabled || (mm != null && mm.shouldSeeThroughWalls(player))) {
+                return false;
+            }
+            // bypass wall occlusion culling when player esp is highlighting this player
+            wtf.demise.features.modules.impl.visual.PlayerESP playerESP = wtf.demise.Demise.INSTANCE.getModuleManager().getModule(wtf.demise.features.modules.impl.visual.PlayerESP.class);
+            if (playerESP != null && playerESP.shouldHighlight(player)) {
                 return false;
             }
             if (distSq > 64.0D && this.isEntityOccluded(entity, camX, camY, camZ)) {
