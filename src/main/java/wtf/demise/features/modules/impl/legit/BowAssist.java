@@ -1,0 +1,284 @@
+package wtf.demise.features.modules.impl.legit;
+
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemBow;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.MathHelper;
+import wtf.demise.Demise;
+import wtf.demise.events.annotations.EventTarget;
+import wtf.demise.events.impl.render.Render3DEvent;
+import wtf.demise.features.modules.Module;
+import wtf.demise.features.modules.ModuleInfo;
+import wtf.demise.features.modules.impl.combat.AntiBot;
+import wtf.demise.features.values.impl.BoolValue;
+import wtf.demise.features.values.impl.SliderValue;
+import wtf.demise.utils.player.PlayerUtils;
+
+import java.util.UUID;
+
+@ModuleInfo(name = "BowAssist", description = "Legit physical bow aim assist with 1.8.9 drag, velocity, and ping prediction.")
+public class BowAssist extends Module {
+    private final SliderValue fov = new SliderValue("FOV", 45, 10, 180, 1, this);
+    private final SliderValue maxRange = new SliderValue("Max range", 55, 10, 100, 1, this);
+    private final SliderValue aimSpeed = new SliderValue("Aim speed", 220, 40, 720, 10, this);
+    private final BoolValue pingLead = new BoolValue("Ping lead", true, this);
+    private final BoolValue requireLos = new BoolValue("Require LOS", true, this);
+    private final BoolValue ignoreTeams = new BoolValue("Ignore teams", true, this);
+    private final BoolValue ignoreBots = new BoolValue("Ignore bots", true, this);
+    private final BoolValue ignoreInvis = new BoolValue("Ignore invisibles", true, this);
+
+    private EntityPlayer lockedTarget;
+    private UUID lockedTargetId;
+    private long lastFrameMs = 0L;
+    private int lastVelTick = -1;
+    private double smoothVx = 0.0;
+    private double smoothVy = 0.0;
+    private double smoothVz = 0.0;
+
+    @Override
+    public void onDisable() {
+        resetState();
+    }
+
+    private void resetState() {
+        lockedTarget = null;
+        lockedTargetId = null;
+        lastVelTick = -1;
+        smoothVx = 0.0;
+        smoothVy = 0.0;
+        smoothVz = 0.0;
+    }
+
+    @EventTarget
+    public void onRender3D(Render3DEvent e) {
+        long now = System.currentTimeMillis();
+        if (mc.theWorld == null || mc.thePlayer == null || mc.currentScreen != null
+                || !mc.thePlayer.isUsingItem()
+                || mc.thePlayer.getItemInUse() == null
+                || !(mc.thePlayer.getItemInUse().getItem() instanceof ItemBow)) {
+            lastFrameMs = now;
+            resetState();
+            return;
+        }
+
+        float dtSec = Math.min(0.05f, Math.max(0.001f, (now - lastFrameMs) / 1000.0f));
+        lastFrameMs = now;
+
+        EntityPlayer target = findTarget();
+        if (target == null) {
+            resetState();
+            return;
+        }
+
+        if (lockedTargetId == null || !lockedTargetId.equals(target.getUniqueID())) {
+            lockedTarget = target;
+            lockedTargetId = target.getUniqueID();
+            lastVelTick = -1;
+            smoothVx = 0.0;
+            smoothVy = 0.0;
+            smoothVz = 0.0;
+        } else {
+            lockedTarget = target;
+        }
+
+        // update smoothed per-tick target velocity once per game tick to filter lag spikes
+        if (target.ticksExisted != lastVelTick) {
+            double rawVx = MathHelper.clamp_double(target.posX - target.lastTickPosX, -0.45, 0.45);
+            double rawVy = target.onGround ? 0.0 : MathHelper.clamp_double(target.posY - target.lastTickPosY, -0.45, 0.45);
+            double rawVz = MathHelper.clamp_double(target.posZ - target.lastTickPosZ, -0.45, 0.45);
+            if (lastVelTick == -1) {
+                smoothVx = rawVx;
+                smoothVy = rawVy;
+                smoothVz = rawVz;
+            } else {
+                smoothVx = smoothVx * 0.45 + rawVx * 0.55;
+                smoothVy = smoothVy * 0.55 + rawVy * 0.45;
+                smoothVz = smoothVz * 0.45 + rawVz * 0.55;
+            }
+            lastVelTick = target.ticksExisted;
+        }
+
+        double latencyTicks = 0.0;
+        if (pingLead.get() && mc.getNetHandler() != null && mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()) != null) {
+            int pingMs = MathHelper.clamp_int(mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()).getResponseTime(), 0, 500);
+            latencyTicks = pingMs / 50.0;
+        }
+
+        // exact minecraft 1.8.9 bow launch speed from current draw ticks
+        ItemStack bow = mc.thePlayer.getItemInUse();
+        int chargeTicks = bow.getMaxItemUseDuration() - mc.thePlayer.getItemInUseCount();
+        float power = chargeTicks / 20.0f;
+        power = (power * power + power * 2.0f) / 3.0f;
+        power = MathHelper.clamp_float(power, 0.15f, 1.0f);
+        double speed = power * 3.0;
+
+        float partialTicks = e.partialTicks();
+        double eyeX = mc.thePlayer.lastTickPosX + (mc.thePlayer.posX - mc.thePlayer.lastTickPosX) * partialTicks;
+        double eyeY = mc.thePlayer.lastTickPosY + (mc.thePlayer.posY - mc.thePlayer.lastTickPosY) * partialTicks + mc.thePlayer.getEyeHeight();
+        double eyeZ = mc.thePlayer.lastTickPosZ + (mc.thePlayer.posZ - mc.thePlayer.lastTickPosZ) * partialTicks;
+
+        double tx = target.lastTickPosX + (target.posX - target.lastTickPosX) * partialTicks;
+        double ty = target.lastTickPosY + (target.posY - target.lastTickPosY) * partialTicks + target.height * 0.62;
+        double tz = target.lastTickPosZ + (target.posZ - target.lastTickPosZ) * partialTicks;
+
+        // iteratively couple lead time with simulated 0.99-drag / 0.05-gravity arrow flight time
+        double flightTicks = Math.hypot(tx - eyeX, tz - eyeZ) / Math.max(0.25, speed);
+        float targetYaw = mc.thePlayer.rotationYaw;
+        float targetPitch = mc.thePlayer.rotationPitch;
+
+        for (int iter = 0; iter < 5; iter++) {
+            double totalTicks = latencyTicks + flightTicks;
+            double leadX = tx + smoothVx * totalTicks;
+            double leadZ = tz + smoothVz * totalTicks;
+            double leadY = ty + (target.onGround ? 0.0 : smoothVy * Math.min(totalTicks, 6.0));
+
+            double dx = leadX - eyeX;
+            double dy = leadY - eyeY;
+            double dz = leadZ - eyeZ;
+            double horiz = Math.hypot(dx, dz);
+
+            targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+            double[] solved = solveArrowPitchAndFlightTicks(horiz, dy, speed);
+            targetPitch = (float) solved[0];
+            flightTicks = solved[1];
+        }
+
+        targetPitch = MathHelper.clamp_float(targetPitch, -90.0f, 90.0f);
+
+        float yawDiff = MathHelper.wrapAngleTo180_float(targetYaw - mc.thePlayer.rotationYaw);
+        float pitchDiff = targetPitch - mc.thePlayer.rotationPitch;
+        float angDist = (float) Math.hypot(yawDiff, pitchDiff);
+
+        // gentle ease-out near the target so physical tracking feels smooth and human
+        float ease = angDist < 4.0f ? Math.max(0.35f, angDist / 4.0f) : 1.0f;
+        float maxStep = (float) aimSpeed.get() * ease * dtSec;
+
+        float stepYaw = MathHelper.clamp_float(yawDiff, -maxStep, maxStep);
+        float stepPitch = MathHelper.clamp_float(pitchDiff, -maxStep, maxStep);
+
+        // quantize rotation delta to minecraft mouse sensitivity gcd
+        float sens = mc.gameSettings.mouseSensitivity * 0.6f + 0.2f;
+        float gcd = sens * sens * sens * 8.0f * 0.15f;
+        if (gcd > 0.0f) {
+            stepYaw = Math.round(stepYaw / gcd) * gcd;
+            stepPitch = Math.round(stepPitch / gcd) * gcd;
+        }
+
+        mc.thePlayer.rotationYaw += stepYaw;
+        mc.thePlayer.rotationPitch = MathHelper.clamp_float(mc.thePlayer.rotationPitch + stepPitch, -90.0f, 90.0f);
+    }
+
+    // selects the closest enemy to the crosshair within fov and range with mild target stickiness
+    private EntityPlayer findTarget() {
+        EntityPlayer best = null;
+        double bestScore = Double.MAX_VALUE;
+        double rangeLimit = maxRange.get();
+        double fovLimit = fov.get();
+        AntiBot antiBot = getModule(AntiBot.class);
+
+        for (EntityPlayer p : mc.theWorld.playerEntities) {
+            if (p == null || p == mc.thePlayer || !p.isEntityAlive()) {
+                continue;
+            }
+            if (ignoreInvis.get() && p.isInvisible()) {
+                continue;
+            }
+            if (Demise.INSTANCE.getFriendManager().isFriend(p)) {
+                continue;
+            }
+            if (ignoreTeams.get() && PlayerUtils.isInTeam(p)) {
+                continue;
+            }
+            if (ignoreBots.get() && antiBot != null && antiBot.isBot(p)) {
+                continue;
+            }
+            if (requireLos.get() && !mc.thePlayer.canEntityBeSeen(p)) {
+                continue;
+            }
+
+            double dist = mc.thePlayer.getDistanceToEntity(p);
+            if (dist > rangeLimit || dist < 1.0) {
+                continue;
+            }
+
+            double dx = p.posX - mc.thePlayer.posX;
+            double dy = (p.posY + p.height * 0.62) - (mc.thePlayer.posY + mc.thePlayer.getEyeHeight());
+            double dz = p.posZ - mc.thePlayer.posZ;
+            double horiz = Math.hypot(dx, dz);
+            float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+            float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.max(0.01, horiz)));
+            float ang = (float) Math.hypot(
+                    MathHelper.wrapAngleTo180_float(yaw - mc.thePlayer.rotationYaw),
+                    pitch - mc.thePlayer.rotationPitch
+            );
+            if (ang > fovLimit) {
+                continue;
+            }
+
+            double score = (lockedTarget != null && p == lockedTarget) ? ang * 0.7 : ang;
+            if (score < bestScore) {
+                bestScore = score;
+                best = p;
+            }
+        }
+
+        return best;
+    }
+
+    // binary-searches pitch on the monotonic direct-fire arc [-45, 80] using exact 1.8.9 arrow physics
+    private double[] solveArrowPitchAndFlightTicks(double horizDist, double deltaY, double speed) {
+        if (horizDist < 0.05) {
+            return new double[]{deltaY >= 0.0 ? -90.0 : 90.0, 0.0};
+        }
+
+        double low = -45.0;
+        double high = 80.0;
+        double bestPitch = -Math.toDegrees(Math.atan2(deltaY, horizDist));
+        double bestFlight = horizDist / Math.max(0.25, speed);
+
+        for (int b = 0; b < 14; b++) {
+            double mid = (low + high) * 0.5;
+            double rad = Math.toRadians(-mid);
+            double vx = Math.cos(rad) * speed;
+            double vy = Math.sin(rad) * speed;
+
+            double px = 0.0;
+            double py = 0.0;
+            double hitY = -9999.0;
+            double hitTick = 60.0;
+
+            for (int tick = 1; tick <= 60; tick++) {
+                double prevX = px;
+                double prevY = py;
+                px += vx;
+                py += vy;
+                vx *= 0.99;
+                vy = vy * 0.99 - 0.05;
+
+                if (px >= horizDist) {
+                    double frac = (horizDist - prevX) / Math.max(1e-6, px - prevX);
+                    hitY = prevY + (py - prevY) * frac;
+                    hitTick = (tick - 1) + frac;
+                    break;
+                }
+                if (py < deltaY - 25.0 && vy < 0.0) {
+                    break;
+                }
+            }
+
+            if (hitY == -9999.0 || hitY < deltaY) {
+                high = mid;
+                if (hitY != -9999.0) {
+                    bestPitch = mid;
+                    bestFlight = hitTick;
+                }
+            } else {
+                low = mid;
+                bestPitch = mid;
+                bestFlight = hitTick;
+            }
+        }
+
+        return new double[]{bestPitch, bestFlight};
+    }
+}
