@@ -20,7 +20,7 @@ import java.util.UUID;
 public class BowAssist extends Module {
     private final SliderValue fov = new SliderValue("FOV", 45, 10, 180, 1, this);
     private final SliderValue maxRange = new SliderValue("Max range", 55, 10, 100, 1, this);
-    private final SliderValue aimSpeed = new SliderValue("Aim speed", 220, 40, 720, 10, this);
+    private final SliderValue aimSpeed = new SliderValue("Aim speed", 420, 40, 720, 10, this);
     private final BoolValue pingLead = new BoolValue("Ping lead", true, this);
     private final BoolValue requireLos = new BoolValue("Require LOS", true, this);
     private final BoolValue ignoreTeams = new BoolValue("Ignore teams", true, this);
@@ -81,7 +81,7 @@ public class BowAssist extends Module {
             lockedTarget = target;
         }
 
-        // update smoothed per-tick target velocity once per game tick to filter lag spikes
+        // update smoothed per-tick target velocity, snapping fast on direction reversal to catch strafes
         if (target.ticksExisted != lastVelTick) {
             double rawVx = MathHelper.clamp_double(target.posX - target.lastTickPosX, -0.45, 0.45);
             double rawVy = target.onGround ? 0.0 : MathHelper.clamp_double(target.posY - target.lastTickPosY, -0.45, 0.45);
@@ -91,9 +91,11 @@ public class BowAssist extends Module {
                 smoothVy = rawVy;
                 smoothVz = rawVz;
             } else {
-                smoothVx = smoothVx * 0.45 + rawVx * 0.55;
-                smoothVy = smoothVy * 0.55 + rawVy * 0.45;
-                smoothVz = smoothVz * 0.45 + rawVz * 0.55;
+                boolean flipX = (rawVx * smoothVx < 0.0) && Math.abs(rawVx) > 0.05;
+                boolean flipZ = (rawVz * smoothVz < 0.0) && Math.abs(rawVz) > 0.05;
+                smoothVx = flipX ? (smoothVx * 0.15 + rawVx * 0.85) : (smoothVx * 0.30 + rawVx * 0.70);
+                smoothVz = flipZ ? (smoothVz * 0.15 + rawVz * 0.85) : (smoothVz * 0.30 + rawVz * 0.70);
+                smoothVy = smoothVy * 0.50 + rawVy * 0.50;
             }
             lastVelTick = target.ticksExisted;
         }
@@ -130,7 +132,8 @@ public class BowAssist extends Module {
             double totalTicks = latencyTicks + flightTicks;
             double leadX = tx + smoothVx * totalTicks;
             double leadZ = tz + smoothVz * totalTicks;
-            double leadY = ty + (target.onGround ? 0.0 : smoothVy * Math.min(totalTicks, 6.0));
+            // simulate gravity on vertical motion (never project linear knockback upward into the sky)
+            double leadY = predictVerticalY(ty, target.onGround, smoothVy, target.hurtTime, totalTicks);
 
             double dx = leadX - eyeX;
             double dy = leadY - eyeY;
@@ -223,6 +226,25 @@ public class BowAssist extends Module {
         }
 
         return best;
+    }
+
+    // simulates minecraft 1.8.9 vertical gravity (vy = (vy - 0.08) * 0.98) so knockback hits never aim into the sky
+    private double predictVerticalY(double startY, boolean onGround, double vy, int hurtTime, double ticks) {
+        if (onGround || hurtTime > 0) {
+            return startY;
+        }
+        double simY = startY;
+        double simVy = MathHelper.clamp_double(vy, -0.6, 0.35);
+        int steps = Math.min(18, (int) Math.ceil(ticks));
+        for (int i = 0; i < steps; i++) {
+            simY += simVy;
+            simVy = (simVy - 0.08) * 0.98;
+            if (simY < startY - 0.5) {
+                simY = startY - 0.5;
+                break;
+            }
+        }
+        return MathHelper.clamp_double(simY, startY - 0.5, startY + 1.0);
     }
 
     // binary-searches pitch on the monotonic direct-fire arc [-45, 80] using exact 1.8.9 arrow physics

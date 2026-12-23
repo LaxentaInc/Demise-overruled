@@ -60,7 +60,7 @@ public class MurderMystery extends Module {
     public final BoolValue renderDroppedBow = new BoolValue("Render dropped bow", true, this);
     private final BoolValue goldESP = new BoolValue("Gold ESP", true, this);
     private final BoolValue bowAim = new BoolValue("Bow aim", true, this);
-    private final SliderValue bowAimSpeed = new SliderValue("Bow aim speed", 360, 60, 900, 10, this, bowAim::get);
+    private final SliderValue bowAimSpeed = new SliderValue("Bow aim speed", 720, 60, 900, 10, this, bowAim::get);
     private final BoolValue showNames = new BoolValue("Show names", true, this);
     private final BoolValue proximityAlert = new BoolValue("Proximity alert", true, this);
     private final BoolValue warnNearbyPlayers = new BoolValue("Warn nearby players", true, this, murdererFinder::get);
@@ -635,7 +635,7 @@ public class MurderMystery extends Module {
         float dtSec = Math.min(0.05f, Math.max(0.001f, (now - lastAimFrameMs) / 1000.0f));
         lastAimFrameMs = now;
 
-        // update smoothed murderer velocity once per tick to filter lag spikes while tracking strafes
+        // update smoothed murderer velocity once per tick, snapping fast on direction reversal to catch strafes
         if (murderer.ticksExisted != lastMurdererVelTick) {
             double rawVx = MathHelper.clamp_double(murderer.posX - murderer.lastTickPosX, -0.45, 0.45);
             double rawVy = murderer.onGround ? 0.0 : MathHelper.clamp_double(murderer.posY - murderer.lastTickPosY, -0.45, 0.45);
@@ -645,9 +645,11 @@ public class MurderMystery extends Module {
                 smoothMurdererVy = rawVy;
                 smoothMurdererVz = rawVz;
             } else {
-                smoothMurdererVx = smoothMurdererVx * 0.45 + rawVx * 0.55;
-                smoothMurdererVy = smoothMurdererVy * 0.55 + rawVy * 0.45;
-                smoothMurdererVz = smoothMurdererVz * 0.45 + rawVz * 0.55;
+                boolean flipX = (rawVx * smoothMurdererVx < 0.0) && Math.abs(rawVx) > 0.05;
+                boolean flipZ = (rawVz * smoothMurdererVz < 0.0) && Math.abs(rawVz) > 0.05;
+                smoothMurdererVx = flipX ? (smoothMurdererVx * 0.15 + rawVx * 0.85) : (smoothMurdererVx * 0.30 + rawVx * 0.70);
+                smoothMurdererVz = flipZ ? (smoothMurdererVz * 0.15 + rawVz * 0.85) : (smoothMurdererVz * 0.30 + rawVz * 0.70);
+                smoothMurdererVy = smoothMurdererVy * 0.50 + rawVy * 0.50;
             }
             lastMurdererVelTick = murderer.ticksExisted;
         }
@@ -684,8 +686,8 @@ public class MurderMystery extends Module {
             double totalTicks = latencyTicks + flightTicks;
             double leadX = tx + smoothMurdererVx * totalTicks;
             double leadZ = tz + smoothMurdererVz * totalTicks;
-            // damp vertical lead over long flight times so jump arcs never overshoot above the target
-            double leadY = ty + (murderer.onGround ? 0.0 : smoothMurdererVy * Math.min(totalTicks, 6.0));
+            // simulate gravity on vertical motion (never project linear knockback upward into the sky)
+            double leadY = predictVerticalY(ty, murderer.onGround, smoothMurdererVy, murderer.hurtTime, totalTicks);
 
             double dx = leadX - eyeX;
             double dy = leadY - eyeY;
@@ -717,6 +719,25 @@ public class MurderMystery extends Module {
 
         mc.thePlayer.rotationYaw += stepYaw;
         mc.thePlayer.rotationPitch = MathHelper.clamp_float(mc.thePlayer.rotationPitch + stepPitch, -90.0f, 90.0f);
+    }
+
+    // simulates minecraft 1.8.9 vertical gravity (vy = (vy - 0.08) * 0.98) so knockback hits never aim into the sky
+    private double predictVerticalY(double startY, boolean onGround, double vy, int hurtTime, double ticks) {
+        if (onGround || hurtTime > 0) {
+            return startY;
+        }
+        double simY = startY;
+        double simVy = MathHelper.clamp_double(vy, -0.6, 0.35);
+        int steps = Math.min(18, (int) Math.ceil(ticks));
+        for (int i = 0; i < steps; i++) {
+            simY += simVy;
+            simVy = (simVy - 0.08) * 0.98;
+            if (simY < startY - 0.5) {
+                simY = startY - 0.5;
+                break;
+            }
+        }
+        return MathHelper.clamp_double(simY, startY - 0.5, startY + 1.0);
     }
 
     // binary-searches pitch using minecraft 1.8.9 arrow tick physics (0.99 drag, 0.05 gravity) and returns [pitchDeg, flightTicks]
