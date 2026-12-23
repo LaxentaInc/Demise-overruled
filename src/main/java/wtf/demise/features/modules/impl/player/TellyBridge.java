@@ -14,21 +14,45 @@ import org.lwjglx.input.Keyboard;
 import org.lwjglx.input.Mouse;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.misc.TickEvent;
+import wtf.demise.events.impl.packet.PacketEvent;
 import wtf.demise.events.impl.player.MoveInputEvent;
 import wtf.demise.events.impl.player.UpdateEvent;
 import wtf.demise.events.impl.render.Render3DEvent;
+import net.minecraft.network.play.server.S08PacketPlayerPosLook;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.SliderValue;
+import wtf.demise.utils.misc.ChatUtils;
 
 @ModuleInfo(name = "TellyBridge", description = "100% physical screen/input Telly bridging activated by holding LMB + RMB.")
 public class TellyBridge extends Module {
     private final BoolValue requireBothMouse = new BoolValue("Hold LMB+RMB", true, this);
+    private final BoolValue autoProbe = new BoolValue("Auto probe", true, this);
     private final SliderValue turnSpeed = new SliderValue("Turn speed", 1650, 400, 2200, 25, this);
     private final SliderValue edgeThreshold = new SliderValue("Jump edge", 0.20f, 0.08f, 0.35f, 0.01f, this);
     private final SliderValue aimRelax = new SliderValue("Aim relax", 0.45f, 0.0f, 0.85f, 0.05f, this);
     private final SliderValue landPauseMs = new SliderValue("Land pause ms", 125, 0, 220, 5, this);
+
+    // isolated test profiles cycling one anticheat variable at a time while keeping whentellyworked jump geometry
+    private static final ProbeProfile[] PROFILES = new ProbeProfile[]{
+            new ProbeProfile("P0_DISCRETE", true, false, 1750.0f, 850.0f, 2.45f, 999.0f, 65L, 125L),
+            new ProbeProfile("P1_NOWRAP", true, true, 1750.0f, 850.0f, 2.45f, 110.0f, 65L, 125L),
+            new ProbeProfile("P2_SOFT_OUT", true, true, 1150.0f, 520.0f, 2.45f, 85.0f, 65L, 125L),
+            new ProbeProfile("P3_SLOW_OUT", true, true, 750.0f, 380.0f, 2.45f, 60.0f, 95L, 150L),
+            new ProbeProfile("P4_SOFT_ALL", true, true, 750.0f, 380.0f, 1.95f, 60.0f, 95L, 150L)
+    };
+
+    private int probeIndex = 0;
+    private int probeS08 = 0;
+    private long probeStartMs = 0L;
+    private long probeGraceUntilMs = 0L;
+    private boolean probeLocked = false;
+    private int bestProbeIndex = 0;
+    private int bestProbeS08 = Integer.MAX_VALUE;
+    private int[] probeS08History = new int[PROFILES.length];
+    private int lastBudgetTick = -1;
+    private float tickYawBudgetUsed = 0.0f;
 
     private boolean active = false;
     private boolean wasOnGround = true;
@@ -58,9 +82,29 @@ public class TellyBridge extends Module {
         return isEnabled() && active;
     }
 
+    public String getActiveProfileName() {
+        if (!autoProbe.get()) {
+            return PROFILES[0].name;
+        }
+        return PROFILES[probeIndex].name;
+    }
+
+    private ProbeProfile activeProfile() {
+        if (!autoProbe.get()) {
+            return PROFILES[0];
+        }
+        return PROFILES[probeIndex];
+    }
+
     @Override
     public void onEnable() {
         active = false;
+        probeIndex = 0;
+        probeS08 = 0;
+        probeLocked = false;
+        bestProbeIndex = 0;
+        bestProbeS08 = Integer.MAX_VALUE;
+        probeS08History = new int[PROFILES.length];
         lastFrameMs = System.currentTimeMillis();
         if (!requireBothMouse.get() && mc.thePlayer != null) {
             activateBridge();
@@ -93,6 +137,25 @@ public class TellyBridge extends Module {
         targetPitch = cycleLandPitch;
         lastAimPos = null;
         lastFrameMs = now;
+        if (autoProbe.get() && !probeLocked) {
+            probeStartMs = now;
+            probeGraceUntilMs = now + 200L;
+            probeS08 = 0;
+        }
+    }
+
+    // count incoming s08 setbacks per probe profile so auto-probe can rotate past flagged configs
+    @EventTarget
+    public void onPacket(PacketEvent e) {
+        if (!active || !autoProbe.get() || e.getState() != PacketEvent.State.INCOMING) {
+            return;
+        }
+        if (e.getPacket() instanceof S08PacketPlayerPosLook) {
+            long now = System.currentTimeMillis();
+            if (now >= probeGraceUntilMs) {
+                probeS08++;
+            }
+        }
     }
 
     private void deactivateBridge() {
@@ -154,10 +217,15 @@ public class TellyBridge extends Module {
         boolean landingSolid = !(mc.theWorld.getBlockState(new BlockPos(mc.thePlayer.posX, bridgeY, mc.thePlayer.posZ)).getBlock() instanceof BlockAir);
         updateTargetAngles(airMs, landingSolid);
 
-        // slightly calmer ground return (2.45x, cap 1.20) paired with early 380ms return keeps jump #2 at 0 falls without 7800deg/s snaps
-        float groundMult = mc.thePlayer.onGround ? 2.45f : 1.0f;
+        // slightly calmer ground return (2.45x, cap 1.20) paired with early 460ms return keeps jump #2 at 0 falls without 7800deg/s snaps
+        ProbeProfile prof = activeProfile();
+        if (mc.thePlayer.ticksExisted != lastBudgetTick) {
+            lastBudgetTick = mc.thePlayer.ticksExisted;
+            tickYawBudgetUsed = 0.0f;
+        }
+        float groundMult = mc.thePlayer.onGround ? prof.groundMult : 1.0f;
         float yawDiff = targetYaw - mc.thePlayer.rotationYaw;
-        if (Math.abs(yawDiff) > 260.0f) {
+        if (!prof.clampNoWrap && Math.abs(yawDiff) > 260.0f) {
             yawDiff = MathHelper.wrapAngleTo180_float(yawDiff);
         }
         float pitchDiff = targetPitch - mc.thePlayer.rotationPitch;
@@ -174,8 +242,14 @@ public class TellyBridge extends Module {
             // smooth 50ms ramp into air flick avoids frantic macro feel while still catching block #1 reliably
             long airTurnElapsed = Math.max(0L, airMs - cycleTurnDelayMs);
             float ramp = MathHelper.clamp_float((airTurnElapsed + 15.0f) / 50.0f, 0.50f, 1.0f);
-            maxYawStep = Math.min(maxStep, 1750.0f * ramp * dtSec);
-            maxPitchStep = Math.min(maxStep, 850.0f * ramp * dtSec);
+            maxYawStep = Math.min(maxStep, prof.outYawCap * ramp * dtSec);
+            maxPitchStep = Math.min(maxStep, prof.outPitCap * ramp * dtSec);
+        }
+
+        // cap cumulative yaw moved across all render frames inside one server tick so high fps never creates giant tick snaps
+        if (prof.clampNoWrap) {
+            float remainingTickYaw = Math.max(0.0f, prof.maxTickYaw - tickYawBudgetUsed);
+            maxYawStep = Math.min(maxYawStep, remainingTickYaw);
         }
 
         float stepYaw = MathHelper.clamp_float(yawDiff, -maxYawStep, maxYawStep);
@@ -189,6 +263,7 @@ public class TellyBridge extends Module {
             stepPitch = Math.round(stepPitch / gcd) * gcd;
         }
 
+        tickYawBudgetUsed += Math.abs(stepYaw);
         mc.thePlayer.rotationYaw += stepYaw;
         mc.thePlayer.rotationPitch = MathHelper.clamp_float(mc.thePlayer.rotationPitch + stepPitch, -90.0f, 90.0f);
     }
@@ -231,6 +306,32 @@ public class TellyBridge extends Module {
 
         boolean onGround = mc.thePlayer.onGround;
         long now = System.currentTimeMillis();
+        if (autoProbe.get() && !probeLocked) {
+            long elapsed = now - probeStartMs;
+            if ((elapsed >= 1200L && probeS08 >= 4) || elapsed >= 3000L) {
+                probeS08History[probeIndex] = probeS08;
+                if (probeS08 < bestProbeS08) {
+                    bestProbeS08 = probeS08;
+                    bestProbeIndex = probeIndex;
+                }
+                String prevName = PROFILES[probeIndex].name;
+                int prevS08 = probeS08;
+                if (probeIndex + 1 < PROFILES.length) {
+                    probeIndex++;
+                    probeS08 = 0;
+                    probeStartMs = now;
+                    probeGraceUntilMs = now + 200L;
+                    ChatUtils.sendMessageClient("[Probe] " + prevName + " s08=" + prevS08 + " -> trying " + PROFILES[probeIndex].name);
+                } else {
+                    probeIndex = bestProbeIndex;
+                    probeLocked = true;
+                    probeS08 = 0;
+                    probeStartMs = now;
+                    probeGraceUntilMs = now + 200L;
+                    ChatUtils.sendMessageClient("[Probe] done! locking " + PROFILES[probeIndex].name + " (best s08=" + bestProbeS08 + ")");
+                }
+            }
+        }
         if (wasOnGround && !onGround) {
             jumpStartMs = now;
             rollJumpVariance();
@@ -327,14 +428,50 @@ public class TellyBridge extends Module {
 
         // if still turning sharply on ground at the edge, apply counter-brake so residual momentum never walks off
         float yawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - initialYaw));
+        float outFwd = projForward;
+        float outStr = projStrafe;
         if (mc.thePlayer.onGround && yawErr >= 20.0f) {
-            e.setForward(MathHelper.clamp_float(-projForward, -1.0f, 1.0f));
-            e.setStrafe(MathHelper.clamp_float(-projStrafe, -1.0f, 1.0f));
-            return;
+            outFwd = -projForward;
+            outStr = -projStrafe;
         }
 
-        e.setForward(MathHelper.clamp_float(projForward, -1.0f, 1.0f));
-        e.setStrafe(MathHelper.clamp_float(projStrafe, -1.0f, 1.0f));
+        // quantize movement inputs to legal discrete {-1, 0, 1} wasd combinations so simulation anticheats never flag analog vectors
+        if (activeProfile().discreteWasd) {
+            float[] discrete = snapToDiscreteWasd(outFwd, outStr);
+            e.setForward(discrete[0]);
+            e.setStrafe(discrete[1]);
+        } else {
+            e.setForward(MathHelper.clamp_float(outFwd, -1.0f, 1.0f));
+            e.setStrafe(MathHelper.clamp_float(outStr, -1.0f, 1.0f));
+        }
+    }
+
+    // picks the legal keyboard direction in {-1, 0, 1} x {-1, 0, 1} closest in angle to the desired movement vector
+    private float[] snapToDiscreteWasd(float forward, float strafe) {
+        double mag = Math.hypot(forward, strafe);
+        if (mag < 0.05) {
+            return new float[]{0.0f, 0.0f};
+        }
+        double dirX = forward / mag;
+        double dirZ = strafe / mag;
+        float bestF = 0.0f;
+        float bestS = 0.0f;
+        double bestDot = -2.0;
+        for (int f = -1; f <= 1; f++) {
+            for (int s = -1; s <= 1; s++) {
+                if (f == 0 && s == 0) {
+                    continue;
+                }
+                double cm = Math.hypot(f, s);
+                double dot = (f / cm) * dirX + (s / cm) * dirZ;
+                if (dot > bestDot) {
+                    bestDot = dot;
+                    bestF = f;
+                    bestS = s;
+                }
+            }
+        }
+        return new float[]{bestF, bestS};
     }
 
     // finds the next solid block face at bridgeY along initialYaw so placed blocks chain through the 4th block
@@ -435,8 +572,9 @@ public class TellyBridge extends Module {
 
     private void rollJumpVariance() {
         ThreadLocalRandom rng = ThreadLocalRandom.current();
-        // match whentellyworked ~77ms takeoff dwell so the jump rides real momentum before turning
-        cycleTurnDelayMs = rng.nextLong(65L, 125L);
+        ProbeProfile prof = activeProfile();
+        // per-profile takeoff dwell so auto-probe can compare baseline vs slightly calmer timing
+        cycleTurnDelayMs = rng.nextLong(prof.dwellMinMs, prof.dwellMaxMs);
         cycleBackDeltaBias = 6.0f + rng.nextFloat() * 18.0f;
         pickTrianglePoint();
     }
@@ -496,6 +634,32 @@ public class TellyBridge extends Module {
             }
         }
         return -1;
+    }
+
+    private static final class ProbeProfile {
+        final String name;
+        final boolean discreteWasd;
+        final boolean clampNoWrap;
+        final float outYawCap;
+        final float outPitCap;
+        final float groundMult;
+        final float maxTickYaw;
+        final long dwellMinMs;
+        final long dwellMaxMs;
+
+        ProbeProfile(String name, boolean discreteWasd, boolean clampNoWrap,
+                     float outYawCap, float outPitCap, float groundMult, float maxTickYaw,
+                     long dwellMinMs, long dwellMaxMs) {
+            this.name = name;
+            this.discreteWasd = discreteWasd;
+            this.clampNoWrap = clampNoWrap;
+            this.outYawCap = outYawCap;
+            this.outPitCap = outPitCap;
+            this.groundMult = groundMult;
+            this.maxTickYaw = maxTickYaw;
+            this.dwellMinMs = dwellMinMs;
+            this.dwellMaxMs = dwellMaxMs;
+        }
     }
 
     private static final class BlockData {

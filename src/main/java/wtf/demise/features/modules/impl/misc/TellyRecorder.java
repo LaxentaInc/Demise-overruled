@@ -5,6 +5,9 @@ import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement;
 import net.minecraft.network.play.server.S08PacketPlayerPosLook;
+import net.minecraft.network.play.server.S23PacketBlockChange;
+import net.minecraft.network.play.server.S32PacketConfirmTransaction;
+import net.minecraft.network.play.server.S3FPacketCustomPayload;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.MathHelper;
@@ -27,6 +30,9 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @ModuleInfo(name = "TellyRecorder", description = "Straightforward BOT vs HUMAN telly telemetry for turn scaling, relax timing, and snap diagnosis.")
 public class TellyRecorder extends Module {
@@ -49,6 +55,14 @@ public class TellyRecorder extends Module {
     private int chainBlocks = 0;
     private int bestChainBlocks = 0;
     private int totalSetbacks = 0;
+    private int totalGhostBlocks = 0;
+    private int s32Count = 0;
+    private long lastS32Ms = 0L;
+    private long s32IntervalSum = 0L;
+    private int s32IntervalCount = 0;
+    private String serverBrand = "unknown";
+    private final Map<BlockPos, Long> recentPlaces = new HashMap<BlockPos, Long>();
+    private final Map<String, ActorStats> profileStats = new LinkedHashMap<String, ActorStats>();
     private CycleData activeCycle = null;
 
     private final ActorStats botStats = new ActorStats("BOT");
@@ -114,9 +128,25 @@ public class TellyRecorder extends Module {
         chainBlocks = 0;
         bestChainBlocks = 0;
         totalSetbacks = 0;
+        totalGhostBlocks = 0;
+        s32Count = 0;
+        lastS32Ms = 0L;
+        s32IntervalSum = 0L;
+        s32IntervalCount = 0;
+        serverBrand = "unknown";
+        recentPlaces.clear();
+        profileStats.clear();
         activeCycle = null;
         botStats.reset();
         humanStats.reset();
+    }
+
+    private String getActiveProfile() {
+        if (!isBotActive()) {
+            return "HUMAN";
+        }
+        TellyBridge tb = getModule(TellyBridge.class);
+        return tb != null ? tb.getActiveProfileName() : "BOT";
     }
 
     // bot mode is active whenever TellyBridge controls inputs or both mouse buttons are held
@@ -157,13 +187,14 @@ public class TellyRecorder extends Module {
             if (Math.abs(mc.thePlayer.motionY) > 0.15 || mc.thePlayer.posY > bridgeY + 1.02) {
                 long pauseMs = now - lastLandMs;
                 float jumpYawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - bridgeYaw));
-                activeCycle = new CycleData(++cycleCounter, bot ? "BOT" : "HUMAN", now, pauseMs, jumpYawErr, mc.thePlayer.rotationYaw);
+                activeCycle = new CycleData(++cycleCounter, bot ? "BOT" : "HUMAN", getActiveProfile(), now, pauseMs, jumpYawErr, mc.thePlayer.rotationYaw);
             }
         }
 
         if (activeCycle != null) {
             if (bot) {
                 activeCycle.actor = "BOT";
+                activeCycle.profile = getActiveProfile();
             }
             activeCycle.recordTick(now, tickDYaw, tickDPit, mc.thePlayer.rotationYaw, bridgeYaw, onGround);
 
@@ -219,11 +250,11 @@ public class TellyRecorder extends Module {
         }
 
         ScaledResolution sr = new ScaledResolution(mc);
-        String act = isBotActive() ? "BOT" : "HUMAN";
+        String act = isBotActive() ? ("BOT:" + getActiveProfile()) : "HUMAN";
         int color = isBotActive() ? new Color(255, 170, 60).getRGB() : Color.GREEN.getRGB();
-        String hud = String.format("TELLY REC [%s] Chain: %d | Best: %d | S08: %d",
-                act, chainBlocks, bestChainBlocks, totalSetbacks);
-        Fonts.interMedium.get(15).drawStringWithShadow(hud, sr.getScaledWidth() / 2.0f - 110, sr.getScaledHeight() - 62, color);
+        String hud = String.format("TELLY REC [%s] Chain: %d | Best: %d | S08: %d | Ghost: %d",
+                act, chainBlocks, bestChainBlocks, totalSetbacks, totalGhostBlocks);
+        Fonts.interMedium.get(15).drawStringWithShadow(hud, sr.getScaledWidth() / 2.0f - 140, sr.getScaledHeight() - 62, color);
     }
 
     @EventTarget
@@ -247,6 +278,7 @@ public class TellyRecorder extends Module {
             if (chainBlocks > bestChainBlocks) {
                 bestChainBlocks = chainBlocks;
             }
+            recentPlaces.put(placed, System.currentTimeMillis());
             if (activeCycle != null) {
                 double u = 0.5;
                 double v = 0.5;
@@ -272,14 +304,59 @@ public class TellyRecorder extends Module {
         } else if (packet instanceof S08PacketPlayerPosLook && e.getState() == PacketEvent.State.INCOMING) {
             S08PacketPlayerPosLook s08 = (S08PacketPlayerPosLook) packet;
             totalSetbacks++;
-            double dist = Math.hypot(s08.getX() - mc.thePlayer.posX, s08.getZ() - mc.thePlayer.posZ);
+            double dx = s08.getX() - mc.thePlayer.posX;
+            double dy = s08.getY() - mc.thePlayer.posY;
+            double dz = s08.getZ() - mc.thePlayer.posZ;
+            double dist = Math.hypot(dx, dz);
+            String prof = activeCycle != null ? activeCycle.profile : getActiveProfile();
             if (activeCycle != null) {
                 activeCycle.s08Count++;
             }
             if (writer != null) {
-                writer.printf("#WARN cyc=%d act=%s S08_SETBACK dist=%.2f srv=(%.2f,%.2f,%.2f)%n",
-                        activeCycle != null ? activeCycle.id : 0, isBotActive() ? "BOT" : "HUMAN",
-                        dist, s08.getX(), s08.getY(), s08.getZ());
+                writer.printf(
+                        "#WARN cyc=%d act=%s prof=%s S08_SETBACK dist=%.2f d=(%.2f,%.2f,%.2f) srv=(%.2f,%.2f,%.2f) srvRot=(%.1f,%.1f) cliRot=(%.1f,%.1f) flags=%s gnd=%s%n",
+                        activeCycle != null ? activeCycle.id : 0, isBotActive() ? "BOT" : "HUMAN", prof,
+                        dist, dx, dy, dz, s08.getX(), s08.getY(), s08.getZ(),
+                        s08.getYaw(), s08.getPitch(), mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch,
+                        s08.func_179834_f().toString(), mc.thePlayer.onGround);
+            }
+        } else if (packet instanceof S23PacketBlockChange && e.getState() == PacketEvent.State.INCOMING) {
+            S23PacketBlockChange s23 = (S23PacketBlockChange) packet;
+            Long placedAt = recentPlaces.get(s23.getBlockPosition());
+            if (placedAt != null && s23.getBlockState().getBlock() instanceof BlockAir) {
+                long ageMs = System.currentTimeMillis() - placedAt;
+                recentPlaces.remove(s23.getBlockPosition());
+                if (ageMs <= 2000L) {
+                    totalGhostBlocks++;
+                    String prof = activeCycle != null ? activeCycle.profile : getActiveProfile();
+                    if (writer != null) {
+                        writer.printf("#AC_GHOST cyc=%d act=%s prof=%s pos=(%d,%d,%d) after=%dms%n",
+                                activeCycle != null ? activeCycle.id : 0, isBotActive() ? "BOT" : "HUMAN", prof,
+                                s23.getBlockPosition().getX(), s23.getBlockPosition().getY(), s23.getBlockPosition().getZ(), ageMs);
+                    }
+                }
+            }
+        } else if (packet instanceof S32PacketConfirmTransaction && e.getState() == PacketEvent.State.INCOMING) {
+            long now = System.currentTimeMillis();
+            s32Count++;
+            if (lastS32Ms > 0L) {
+                long dt = now - lastS32Ms;
+                if (dt > 0L && dt < 2000L) {
+                    s32IntervalSum += dt;
+                    s32IntervalCount++;
+                }
+            }
+            lastS32Ms = now;
+        } else if (packet instanceof S3FPacketCustomPayload && e.getState() == PacketEvent.State.INCOMING) {
+            S3FPacketCustomPayload payload = (S3FPacketCustomPayload) packet;
+            if ("MC|Brand".equals(payload.getChannelName()) && payload.getBufferData() != null) {
+                try {
+                    serverBrand = payload.getBufferData().readStringFromBuffer(64);
+                } catch (Exception ex) {
+                    if (writer != null) {
+                        writer.printf("#WARN BRAND_READ_ERROR msg=%s%n", ex.getMessage());
+                    }
+                }
             }
         }
     }
@@ -290,6 +367,12 @@ public class TellyRecorder extends Module {
         }
         ActorStats stats = "BOT".equals(c.actor) ? botStats : humanStats;
         stats.absorb(c, outcome);
+        ActorStats pStats = profileStats.get(c.profile);
+        if (pStats == null) {
+            pStats = new ActorStats(c.profile);
+            profileStats.put(c.profile, pStats);
+        }
+        pStats.absorb(c, outcome);
 
         String outDirStr = c.turnOutSign > 0 ? "R" : (c.turnOutSign < 0 ? "L" : "-");
         String backDirStr = c.turnBackSign > 0 ? "R" : (c.turnBackSign < 0 ? "L" : "-");
@@ -298,8 +381,8 @@ public class TellyRecorder extends Module {
         long outDelay = c.turnOutStartMs > 0 ? (c.turnOutStartMs - c.takeoffMs) : -1L;
 
         writer.printf(
-                "#CYCLE id=%d act=%s out=%s blk=%d chain=%d | outDir=%s delay=%dms dur=%dms peak=%.0fdeg/s cnt/s=%.0f maxTick=(%.1f,%.1f) | backDir=%s dur=%dms peak=%.0fdeg/s maxTick=(%.1f,%.1f) | relYaw=[%.1f..%.1f] wrap360=%s flips=%d | landPause=%dms jumpErr=%.1f landErr=%.1f s08=%d%n",
-                c.id, c.actor, outcome, c.places, chainBlocks,
+                "#CYCLE id=%d act=%s prof=%s out=%s blk=%d chain=%d | outDir=%s delay=%dms dur=%dms peak=%.0fdeg/s cnt/s=%.0f maxTick=(%.1f,%.1f) | backDir=%s dur=%dms peak=%.0fdeg/s maxTick=(%.1f,%.1f) | relYaw=[%.1f..%.1f] wrap360=%s flips=%d | landPause=%dms jumpErr=%.1f landErr=%.1f s08=%d%n",
+                c.id, c.actor, c.profile, outcome, c.places, chainBlocks,
                 outDirStr, outDelay, outDur, c.outPeakDegS, c.outPeakCountsS, c.outMaxTickYaw, c.outMaxTickPit,
                 backDirStr, backDur, c.backPeakDegS, c.backMaxTickYaw, c.backMaxTickPit,
                 c.minRelYaw, c.maxRelYaw, c.wrapped360, c.dirFlips,
@@ -323,15 +406,23 @@ public class TellyRecorder extends Module {
     }
 
     private void writeSummary() {
+        double avgS32 = s32IntervalCount > 0 ? (double) s32IntervalSum / s32IntervalCount : -1.0;
+        writer.printf("#AC_PROFILE brand=%s s32Count=%d s32AvgMs=%.1f ghostBlocks=%d totalS08=%d%n",
+                serverBrand, s32Count, avgS32, totalGhostBlocks, totalSetbacks);
         writer.println("=== SESSION SUMMARY (BOT vs HUMAN) ===");
         botStats.write(writer);
         humanStats.write(writer);
+        writer.println("=== PER-PROFILE BREAKDOWN ===");
+        for (ActorStats ps : profileStats.values()) {
+            ps.write(writer);
+        }
         writer.println("=== END ===");
     }
 
     private static final class CycleData {
         final int id;
         String actor;
+        String profile;
         final long takeoffMs;
         final long landPauseMs;
         final float jumpYawErr;
@@ -369,9 +460,10 @@ public class TellyRecorder extends Module {
         double minU = 1.0, maxU = 0.0, minV = 1.0, maxV = 0.0;
         float minPit = 90.0f, maxPit = -90.0f;
 
-        CycleData(int id, String actor, long takeoffMs, long landPauseMs, float jumpYawErr, float takeoffYaw) {
+        CycleData(int id, String actor, String profile, long takeoffMs, long landPauseMs, float jumpYawErr, float takeoffYaw) {
             this.id = id;
             this.actor = actor;
+            this.profile = profile;
             this.takeoffMs = takeoffMs;
             this.landPauseMs = landPauseMs;
             this.jumpYawErr = jumpYawErr;
