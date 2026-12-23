@@ -80,9 +80,16 @@ public class MurderMystery extends Module {
     private boolean detectiveDied = false;
     private long lastAimFrameMs = 0L;
     private int lastMurdererVelTick = -1;
+    private int lastValidPingMs = 0;
     private double smoothMurdererVx = 0.0;
     private double smoothMurdererVy = 0.0;
     private double smoothMurdererVz = 0.0;
+    private int murdererZeroTicks = 0;
+    private static final int VEL_WINDOW = 6;
+    private final double[] murdererHistX = new double[VEL_WINDOW];
+    private final double[] murdererHistZ = new double[VEL_WINDOW];
+    private int murdererHistCount = 0;
+    private int murdererHistHead = 0;
     private long lastWarnChatMs = 0L;
     private String lastWarnTargetKey = "";
     private final Set<UUID> recentlyWarned = new HashSet<>();
@@ -141,6 +148,9 @@ public class MurderMystery extends Module {
         smoothMurdererVx = 0.0;
         smoothMurdererVy = 0.0;
         smoothMurdererVz = 0.0;
+        murdererZeroTicks = 0;
+        murdererHistCount = 0;
+        murdererHistHead = 0;
         lastWarnChatMs = 0L;
         lastWarnTargetKey = "";
         recentlyWarned.clear();
@@ -629,37 +639,82 @@ public class MurderMystery extends Module {
                 || mc.thePlayer.getItemInUse() == null
                 || !(mc.thePlayer.getItemInUse().getItem() instanceof ItemBow)) {
             lastAimFrameMs = now;
+            lastMurdererVelTick = -1;
+            smoothMurdererVx = 0.0;
+            smoothMurdererVy = 0.0;
+            smoothMurdererVz = 0.0;
+            murdererZeroTicks = 0;
+            murdererHistCount = 0;
+            murdererHistHead = 0;
             return;
         }
 
         float dtSec = Math.min(0.05f, Math.max(0.001f, (now - lastAimFrameMs) / 1000.0f));
         lastAimFrameMs = now;
 
-        // update smoothed murderer velocity once per tick, snapping fast on direction reversal to catch strafes
+        // update target velocity using a sliding position window so 1-2 tick packet gaps never collapse lead
         if (murderer.ticksExisted != lastMurdererVelTick) {
-            double rawVx = MathHelper.clamp_double(murderer.posX - murderer.lastTickPosX, -0.45, 0.45);
-            double rawVy = murderer.onGround ? 0.0 : MathHelper.clamp_double(murderer.posY - murderer.lastTickPosY, -0.45, 0.45);
-            double rawVz = MathHelper.clamp_double(murderer.posZ - murderer.lastTickPosZ, -0.45, 0.45);
-            if (lastMurdererVelTick == -1) {
-                smoothMurdererVx = rawVx;
-                smoothMurdererVy = rawVy;
-                smoothMurdererVz = rawVz;
-            } else {
-                boolean flipX = (rawVx * smoothMurdererVx < 0.0) && Math.abs(rawVx) > 0.05;
-                boolean flipZ = (rawVz * smoothMurdererVz < 0.0) && Math.abs(rawVz) > 0.05;
-                smoothMurdererVx = flipX ? (smoothMurdererVx * 0.15 + rawVx * 0.85) : (smoothMurdererVx * 0.30 + rawVx * 0.70);
-                smoothMurdererVz = flipZ ? (smoothMurdererVz * 0.15 + rawVz * 0.85) : (smoothMurdererVz * 0.30 + rawVz * 0.70);
-                smoothMurdererVy = smoothMurdererVy * 0.50 + rawVy * 0.50;
+            double rawVx = MathHelper.clamp_double(murderer.posX - murderer.lastTickPosX, -0.5, 0.5);
+            double rawVy = murderer.onGround ? 0.0 : MathHelper.clamp_double(murderer.posY - murderer.lastTickPosY, -0.5, 0.5);
+            double rawVz = MathHelper.clamp_double(murderer.posZ - murderer.lastTickPosZ, -0.5, 0.5);
+
+            boolean flipX = (rawVx * smoothMurdererVx < 0.0) && Math.abs(rawVx) > 0.04;
+            boolean flipZ = (rawVz * smoothMurdererVz < 0.0) && Math.abs(rawVz) > 0.04;
+            if (flipX || flipZ) {
+                // clear stale history immediately on genuine strafe reversal
+                murdererHistCount = 0;
+                murdererHistHead = 0;
+                murdererZeroTicks = 0;
+                smoothMurdererVx = flipX ? rawVx : smoothMurdererVx;
+                smoothMurdererVz = flipZ ? rawVz : smoothMurdererVz;
             }
+
+            murdererHistX[murdererHistHead] = murderer.posX;
+            murdererHistZ[murdererHistHead] = murderer.posZ;
+            murdererHistHead = (murdererHistHead + 1) % VEL_WINDOW;
+            if (murdererHistCount < VEL_WINDOW) {
+                murdererHistCount++;
+            }
+
+            if (Math.hypot(rawVx, rawVz) < 0.008) {
+                murdererZeroTicks++;
+            } else {
+                murdererZeroTicks = 0;
+            }
+
+            if (murdererHistCount >= 2) {
+                int oldestIdx = (murdererHistHead - murdererHistCount + VEL_WINDOW) % VEL_WINDOW;
+                int span = murdererHistCount - 1;
+                double winVx = MathHelper.clamp_double((murderer.posX - murdererHistX[oldestIdx]) / span, -0.45, 0.45);
+                double winVz = MathHelper.clamp_double((murderer.posZ - murdererHistZ[oldestIdx]) / span, -0.45, 0.45);
+                // only decay to zero after 4+ consecutive stationary ticks (real stop vs packet gap)
+                if (murdererZeroTicks >= 4) {
+                    smoothMurdererVx *= 0.45;
+                    smoothMurdererVz *= 0.45;
+                } else {
+                    smoothMurdererVx = smoothMurdererVx * 0.25 + winVx * 0.75;
+                    smoothMurdererVz = smoothMurdererVz * 0.25 + winVz * 0.75;
+                }
+            } else {
+                smoothMurdererVx = rawVx;
+                smoothMurdererVz = rawVz;
+            }
+
+            smoothMurdererVy = smoothMurdererVy * 0.50 + rawVy * 0.50;
             lastMurdererVelTick = murderer.ticksExisted;
         }
 
-        // account for full round-trip latency (stale interpolated position + outgoing release packet travel)
+        // account for full round-trip latency plus 1 tick server arrow-spawn processing delay
         int pingMs = 0;
         if (mc.getNetHandler() != null && mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()) != null) {
             pingMs = MathHelper.clamp_int(mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()).getResponseTime(), 0, 500);
         }
-        double latencyTicks = pingMs / 50.0;
+        if (pingMs > 0) {
+            lastValidPingMs = pingMs;
+        } else if (!mc.isSingleplayer()) {
+            pingMs = lastValidPingMs > 0 ? lastValidPingMs : 150;
+        }
+        double latencyTicks = (pingMs > 0 || !mc.isSingleplayer()) ? (pingMs / 50.0 + 1.0) : 0.0;
 
         // compute exact minecraft 1.8.9 arrow launch speed from current bow draw duration
         ItemStack bow = mc.thePlayer.getItemInUse();
@@ -674,7 +729,7 @@ public class MurderMystery extends Module {
         double eyeZ = mc.thePlayer.lastTickPosZ + (mc.thePlayer.posZ - mc.thePlayer.lastTickPosZ) * partialTicks;
 
         double tx = murderer.lastTickPosX + (murderer.posX - murderer.lastTickPosX) * partialTicks;
-        double ty = murderer.lastTickPosY + (murderer.posY - murderer.lastTickPosY) * partialTicks + murderer.height * 0.62;
+        double ty = murderer.lastTickPosY + (murderer.posY - murderer.lastTickPosY) * partialTicks + murderer.height * 0.50;
         double tz = murderer.lastTickPosZ + (murderer.posZ - murderer.lastTickPosZ) * partialTicks;
 
         // iteratively solve target lead + exact 1.8.9 arrow drag (0.99) and gravity (0.05) flight time
@@ -684,8 +739,11 @@ public class MurderMystery extends Module {
 
         for (int iter = 0; iter < 5; iter++) {
             double totalTicks = latencyTicks + flightTicks;
-            double leadX = tx + smoothMurdererVx * totalTicks;
-            double leadZ = tz + smoothMurdererVz * totalTicks;
+            // gently damp long-horizon horizontal projection so settling or turning targets are not over-led
+            double damp = totalTicks > 8.0 ? (1.0 - 0.18 * MathHelper.clamp_double((totalTicks - 8.0) / 14.0, 0.0, 1.0)) : 1.0;
+            double horizLeadTicks = totalTicks * damp;
+            double leadX = tx + smoothMurdererVx * horizLeadTicks;
+            double leadZ = tz + smoothMurdererVz * horizLeadTicks;
             // simulate gravity on vertical motion (never project linear knockback upward into the sky)
             double leadY = predictVerticalY(ty, murderer.onGround, smoothMurdererVy, murderer.hurtTime, totalTicks);
 
@@ -702,9 +760,13 @@ public class MurderMystery extends Module {
 
         targetPitch = MathHelper.clamp_float(targetPitch, -90.0f, 90.0f);
 
-        float maxStep = (float) bowAimSpeed.get() * dtSec;
         float yawDiff = MathHelper.wrapAngleTo180_float(targetYaw - mc.thePlayer.rotationYaw);
         float pitchDiff = targetPitch - mc.thePlayer.rotationPitch;
+        float angDist = (float) Math.hypot(yawDiff, pitchDiff);
+
+        // gentle ease-out near the target so physical tracking feels smooth and human
+        float ease = angDist < 3.5f ? Math.max(0.60f, angDist / 3.5f) : 1.0f;
+        float maxStep = (float) bowAimSpeed.get() * ease * dtSec;
 
         float stepYaw = MathHelper.clamp_float(yawDiff, -maxStep, maxStep);
         float stepPitch = MathHelper.clamp_float(pitchDiff, -maxStep, maxStep);
