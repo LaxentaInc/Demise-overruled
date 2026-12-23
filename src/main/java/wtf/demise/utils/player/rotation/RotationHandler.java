@@ -139,7 +139,11 @@ public class RotationHandler implements InstanceAccess {
 
     @EventTarget
     public void onWorldChange(WorldChangeEvent e) {
-        currentRotation = targetRotation = mc.thePlayer.getRotation();
+        if (mc.thePlayer != null) {
+            currentRotation = targetRotation = mc.thePlayer.getRotation();
+        } else {
+            currentRotation = targetRotation = null;
+        }
         reset = true;
     }
 
