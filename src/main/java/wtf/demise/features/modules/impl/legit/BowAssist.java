@@ -21,6 +21,8 @@ public class BowAssist extends Module {
     private final SliderValue fov = new SliderValue("FOV", 45, 10, 180, 1, this);
     private final SliderValue maxRange = new SliderValue("Max range", 55, 10, 100, 1, this);
     private final SliderValue aimSpeed = new SliderValue("Aim speed", 480, 40, 720, 10, this);
+    private final SliderValue relaxZone = new SliderValue("Relax zone", 1.8f, 0.0f, 5.0f, 0.2f, this);
+    private final SliderValue hitChance = new SliderValue("Hit chance", 100, 10, 100, 5, this);
     private final BoolValue pingLead = new BoolValue("Ping lead", true, this);
     private final BoolValue requireLos = new BoolValue("Require LOS", true, this);
     private final BoolValue ignoreTeams = new BoolValue("Ignore teams", true, this);
@@ -32,6 +34,10 @@ public class BowAssist extends Module {
     private long lastFrameNanos = 0L;
     private float gcdYawRemainder = 0.0f;
     private float gcdPitchRemainder = 0.0f;
+    private boolean wasDrawingBow = false;
+    private boolean shotWillHit = true;
+    private float missYawOffset = 0.0f;
+    private float missPitchOffset = 0.0f;
     private int lastVelTick = -1;
     private int lastValidPingMs = 0;
     private double smoothVx = 0.0;
@@ -55,6 +61,10 @@ public class BowAssist extends Module {
         lastVelTick = -1;
         gcdYawRemainder = 0.0f;
         gcdPitchRemainder = 0.0f;
+        wasDrawingBow = false;
+        shotWillHit = true;
+        missYawOffset = 0.0f;
+        missPitchOffset = 0.0f;
         smoothVx = 0.0;
         smoothVy = 0.0;
         smoothVz = 0.0;
@@ -218,10 +228,41 @@ public class BowAssist extends Module {
             flightTicks = solved[1];
         }
 
+        if (!wasDrawingBow) {
+            wasDrawingBow = true;
+            // roll hit chance once per arrow draw so an intentional miss stays a consistent natural near-miss
+            shotWillHit = Math.random() * 100.0 <= hitChance.get();
+            if (shotWillHit) {
+                missYawOffset = 0.0f;
+                missPitchOffset = 0.0f;
+            } else {
+                float side = Math.random() < 0.5 ? -1.0f : 1.0f;
+                missYawOffset = side * (2.6f + (float) (Math.random() * 1.8));
+                missPitchOffset = (float) ((Math.random() - 0.5) * 2.0);
+            }
+        }
+
         targetPitch = MathHelper.clamp_float(targetPitch, -90.0f, 90.0f);
+        if (!shotWillHit) {
+            targetYaw += missYawOffset;
+            targetPitch = MathHelper.clamp_float(targetPitch + missPitchOffset, -90.0f, 90.0f);
+        }
 
         float yawDiff = MathHelper.wrapAngleTo180_float(targetYaw - mc.thePlayer.rotationYaw);
         float pitchDiff = targetPitch - mc.thePlayer.rotationPitch;
+
+        // relaxed triangular comfort zone (wider at torso/legs, narrower near head) prevents micro-jitter on one pixel
+        float relax = (float) relaxZone.get();
+        if (relax > 0.0f && pitchDiff >= -relax * 0.9f && pitchDiff <= relax * 0.8f) {
+            float triT = MathHelper.clamp_float((pitchDiff + relax * 0.9f) / (1.7f * relax), 0.0f, 1.0f);
+            float triHalfWidth = relax * (1.15f - 0.75f * triT);
+            if (Math.abs(yawDiff) <= triHalfWidth) {
+                gcdYawRemainder = 0.0f;
+                gcdPitchRemainder = 0.0f;
+                return;
+            }
+        }
+
         float angDist = (float) Math.hypot(yawDiff, pitchDiff);
 
         // gentle ease-out near the target so physical tracking feels smooth and human
