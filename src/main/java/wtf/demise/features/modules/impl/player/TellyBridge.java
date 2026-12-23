@@ -283,7 +283,7 @@ public class TellyBridge extends Module {
             return;
         }
         long airMs = System.currentTimeMillis() - jumpStartMs;
-        if (airMs < 100L || airMs >= 620L) {
+        if (airMs < 60L || airMs >= 640L) {
             return;
         }
         BlockData targetBlock = findChainBlock();
@@ -431,11 +431,11 @@ public class TellyBridge extends Module {
             projStrafe /= peak;
         }
 
-        // if still turning sharply on ground at the edge, apply counter-brake so residual momentum never walks off
+        // if still turning sharply on ground at the edge, apply counter-brake so residual momentum never walks off sideways
         float yawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - initialYaw));
         float outFwd = projForward;
         float outStr = projStrafe;
-        if (mc.thePlayer.onGround && yawErr >= 20.0f) {
+        if (mc.thePlayer.onGround && yawErr >= 30.0f) {
             outFwd = -projForward;
             outStr = -projStrafe;
         }
@@ -534,6 +534,8 @@ public class TellyBridge extends Module {
             KeyBinding.onTick(mc.gameSettings.keyBindUseItem.getKeyCode());
             lastPlaceTick = mc.thePlayer.ticksExisted;
             airBlocksPlaced++;
+            // shift aim smoothly to a fresh spot inside the safe face zone so consecutive blocks never hit one exact pixel
+            driftTrianglePoint();
         }
     }
 
@@ -614,8 +616,21 @@ public class TellyBridge extends Module {
         double normHeight = (v - 0.36) / 0.48;
         double halfWidth = relax * (0.12 + 0.26 * normHeight);
         double u = 0.5 + (rng.nextDouble() * 2.0 - 1.0) * halfWidth;
-        faceTriU = MathHelper.clamp_double(u, 0.22, 0.78);
-        faceTriV = MathHelper.clamp_double(v, 0.34, 0.84);
+        faceTriU = MathHelper.clamp_double(u, 0.20, 0.80);
+        faceTriV = MathHelper.clamp_double(v, 0.30, 0.86);
+    }
+
+    // nudges the current face target smoothly after each placed block to add realistic vertical and horizontal spread without edge misses
+    private void driftTrianglePoint() {
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+        float relax = aimRelax.get();
+        if (relax <= 0.01f) {
+            return;
+        }
+        double du = (rng.nextDouble() * 2.0 - 1.0) * 0.14 * relax;
+        double dv = (rng.nextDouble() * 2.0 - 1.0) * 0.16 * relax;
+        faceTriU = MathHelper.clamp_double(faceTriU + du, 0.20, 0.80);
+        faceTriV = MathHelper.clamp_double(faceTriV + dv, 0.30, 0.86);
     }
 
     private Vec3 getTriangleFacePoint(BlockPos pos, EnumFacing face) {
