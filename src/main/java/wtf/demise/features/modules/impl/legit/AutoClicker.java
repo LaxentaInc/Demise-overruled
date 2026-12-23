@@ -1,6 +1,11 @@
 package wtf.demise.features.modules.impl.legit;
 
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.item.ItemBow;
+import net.minecraft.item.ItemBucketMilk;
+import net.minecraft.item.ItemFood;
+import net.minecraft.item.ItemPotion;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemSword;
 import org.lwjglx.input.Mouse;
 import wtf.demise.events.annotations.EventTarget;
@@ -29,6 +34,7 @@ public class AutoClicker extends Module {
 
     private long nextLeftDelay = 33;
     private long nextRightDelay = 33;
+    private int lastRightClickTick = -1;
 
     @Override
     public void onEnable() {
@@ -100,19 +106,33 @@ public class AutoClicker extends Module {
         if (right.get()) {
             // poll physical right mouse button directly via lwjgl
             boolean isPhysicalRightDown = Mouse.isButtonDown(1);
+            ItemStack held = mc.thePlayer.getHeldItem();
+            boolean holdUseItem = held != null && (held.getItem() instanceof ItemSword
+                    || held.getItem() instanceof ItemBow
+                    || held.getItem() instanceof ItemFood
+                    || held.getItem() instanceof ItemPotion
+                    || held.getItem() instanceof ItemBucketMilk);
 
-            if (isPhysicalRightDown) {
-                if (rightTimer.hasTimeElapsed(nextRightDelay)) {
-                    // clear native 4-tick right click cooldown delay
-                    mc.rightClickDelayTimer = 0;
+            if (isPhysicalRightDown && !holdUseItem) {
+                if (!mc.thePlayer.isUsingItem()) {
+                    // ungrab vanilla use-item keybind so runTick never fires a duplicate rightClickMouse on the same tick
+                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
 
-                    mc.rightClickMouse();
+                    if (rightTimer.hasTimeElapsed(nextRightDelay) && mc.thePlayer.ticksExisted != lastRightClickTick) {
+                        // refresh raytrace and cap to one placement per tick so servers never revert same-tick duplicate C08s
+                        if (mc.entityRenderer != null) {
+                            mc.entityRenderer.getMouseOver(1.0f);
+                        }
+                        mc.rightClickDelayTimer = 0;
+                        mc.rightClickMouse();
+                        lastRightClickTick = mc.thePlayer.ticksExisted;
 
-                    mc.rightClickDelayTimer = 0;
-
-                    rightTimer.reset();
-                    nextRightDelay = calculateDelay(rightDelay.get(), rightRandom.get());
+                        rightTimer.reset();
+                        nextRightDelay = calculateDelay(rightDelay.get(), rightRandom.get());
+                    }
                 }
+            } else if (!isPhysicalRightDown) {
+                KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
             }
         }
     }
