@@ -33,6 +33,8 @@ import wtf.demise.gui.altmanager.mslogin.Auth;
 import wtf.demise.gui.altmanager.repository.credential.AltCredential;
 import wtf.demise.gui.altmanager.repository.credential.MicrosoftAltCredential;
 import wtf.demise.gui.altmanager.utils.FakeEntityPlayer;
+import wtf.demise.gui.altmanager.proxy.GuiProxyManager;
+import wtf.demise.gui.altmanager.proxy.ProxyManager;
 import wtf.demise.gui.font.Fonts;
 import wtf.demise.gui.mainmenu.GuiMainMenu;
 import wtf.demise.gui.notification.NotificationType;
@@ -190,6 +192,9 @@ public class AltRepositoryGUI extends GuiScreen {
                     demise.getNotificationManager().post(NotificationType.INFO, "Select an alt first");
                 }
                 break;
+            case 73:
+                mc.displayGuiScreen(new GuiProxyManager(this));
+                break;
             case 71:
                 try {
                     JFileChooser jFileChooser = new JFileChooser() {
@@ -325,35 +330,35 @@ public class AltRepositoryGUI extends GuiScreen {
         updateVisibleAlts();
 
         this.buttonList.clear();
-        boolean twoRows = width < 580;
+        boolean twoRows = width < 640;
         int gap = 4;
         if (!twoRows) {
-            int btnW = Math.min(82, (width - 20 - gap * 6) / 7);
-            int totalW = btnW * 7 + gap * 6;
+            int btnW = Math.min(76, (width - 20 - gap * 7) / 8);
+            int totalW = btnW * 8 + gap * 7;
             int startX = (width - totalW) / 2;
             int y = height - 26;
             this.buttonList.add(new GuiButton(0, startX, y, btnW, 20, "Add"));
             this.buttonList.add(new GuiButton(72, startX + (btnW + gap), y, btnW, 20, "Login"));
             this.buttonList.add(new GuiButton(1, startX + (btnW + gap) * 2, y, btnW, 20, "Remove"));
-            this.buttonList.add(new GuiButton(69, startX + (btnW + gap) * 3, y, btnW, 20, "Copy IGN"));
-            this.buttonList.add(new GuiButton(71, startX + (btnW + gap) * 4, y, btnW, 20, "Skin"));
-            this.buttonList.add(new GuiButton(3, startX + (btnW + gap) * 5, y, btnW, 20, "Refresh"));
-            this.buttonList.add(new GuiButton(4, startX + (btnW + gap) * 6, y, btnW, 20, "Back"));
+            this.buttonList.add(new GuiButton(73, startX + (btnW + gap) * 3, y, btnW, 20, "Proxy"));
+            this.buttonList.add(new GuiButton(69, startX + (btnW + gap) * 4, y, btnW, 20, "Copy IGN"));
+            this.buttonList.add(new GuiButton(71, startX + (btnW + gap) * 5, y, btnW, 20, "Skin"));
+            this.buttonList.add(new GuiButton(3, startX + (btnW + gap) * 6, y, btnW, 20, "Refresh"));
+            this.buttonList.add(new GuiButton(4, startX + (btnW + gap) * 7, y, btnW, 20, "Back"));
         } else {
             int btnW = Math.min(92, (width - 20 - gap * 3) / 4);
-            int row1W = btnW * 4 + gap * 3;
-            int row2W = btnW * 3 + gap * 2;
-            int startX1 = (width - row1W) / 2;
-            int startX2 = (width - row2W) / 2;
+            int totalW = btnW * 4 + gap * 3;
+            int startX = (width - totalW) / 2;
             int y1 = height - 50;
             int y2 = height - 26;
-            this.buttonList.add(new GuiButton(0, startX1, y1, btnW, 20, "Add"));
-            this.buttonList.add(new GuiButton(72, startX1 + (btnW + gap), y1, btnW, 20, "Login"));
-            this.buttonList.add(new GuiButton(1, startX1 + (btnW + gap) * 2, y1, btnW, 20, "Remove"));
-            this.buttonList.add(new GuiButton(69, startX1 + (btnW + gap) * 3, y1, btnW, 20, "Copy IGN"));
-            this.buttonList.add(new GuiButton(71, startX2, y2, btnW, 20, "Skin"));
-            this.buttonList.add(new GuiButton(3, startX2 + (btnW + gap), y2, btnW, 20, "Refresh"));
-            this.buttonList.add(new GuiButton(4, startX2 + (btnW + gap) * 2, y2, btnW, 20, "Back"));
+            this.buttonList.add(new GuiButton(0, startX, y1, btnW, 20, "Add"));
+            this.buttonList.add(new GuiButton(72, startX + (btnW + gap), y1, btnW, 20, "Login"));
+            this.buttonList.add(new GuiButton(1, startX + (btnW + gap) * 2, y1, btnW, 20, "Remove"));
+            this.buttonList.add(new GuiButton(73, startX + (btnW + gap) * 3, y1, btnW, 20, "Proxy"));
+            this.buttonList.add(new GuiButton(69, startX, y2, btnW, 20, "Copy IGN"));
+            this.buttonList.add(new GuiButton(71, startX + (btnW + gap), y2, btnW, 20, "Skin"));
+            this.buttonList.add(new GuiButton(3, startX + (btnW + gap) * 2, y2, btnW, 20, "Refresh"));
+            this.buttonList.add(new GuiButton(4, startX + (btnW + gap) * 3, y2, btnW, 20, "Back"));
         }
     }
 
@@ -362,7 +367,7 @@ public class AltRepositoryGUI extends GuiScreen {
     }
 
     private int getFooterHeight() {
-        return width < 580 ? 54 : 30;
+        return width < 640 ? 54 : 30;
     }
 
     private static final float DOWN_MARGIN = 5;
@@ -395,7 +400,10 @@ public class AltRepositoryGUI extends GuiScreen {
             RoundedUtils.drawRound(0, height - getFooterHeight() - 4, width, getFooterHeight() + 4, 0, new Color(12, 12, 16, 175));
 
             String sessionName = mc.session != null ? mc.session.getUsername() : "None";
-            Fonts.interSemiBold.get(16).drawString("Session: " + sessionName, 10, 13, 0xFFEAEAEA);
+            Fonts.interSemiBold.get(16).drawString("Session: " + sessionName, 10, 8, 0xFFEAEAEA);
+            ProxyManager.ProxyEntry activeProxy = ProxyManager.INSTANCE.getActiveProxy();
+            String proxyStr = activeProxy != null ? "Proxy: " + activeProxy.getHost() + ":" + activeProxy.getPort() : "Proxy: OFF";
+            Fonts.interMedium.get(13).drawString(proxyStr, 10, 21, activeProxy != null ? 0xFF7CE88C : 0xFF999999);
             String countStr = altsCount + " alts";
             Fonts.interMedium.get(15).drawString(countStr, width - Fonts.interMedium.get(15).getStringWidth(countStr) - 10, 13, 0xFFAAAAAA);
 

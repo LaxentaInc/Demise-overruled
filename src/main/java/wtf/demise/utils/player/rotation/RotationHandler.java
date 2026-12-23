@@ -172,6 +172,9 @@ public class RotationHandler implements InstanceAccess {
 
     @EventTarget
     public void onMouseMove(MouseMoveEvent e) {
+        if (mc.thePlayer == null || mc.theWorld == null) {
+            return;
+        }
         if (currentRotation == null) {
             currentRotation = mc.thePlayer.getRotation();
         }

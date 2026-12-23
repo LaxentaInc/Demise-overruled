@@ -3,6 +3,7 @@ package wtf.demise.gui.click.components.impl;
 import org.lwjglx.input.Keyboard;
 import wtf.demise.features.modules.Module;
 import wtf.demise.gui.click.Component;
+import wtf.demise.gui.click.PanelGui;
 import wtf.demise.gui.font.Fonts;
 import wtf.demise.utils.misc.SoundUtil;
 import wtf.demise.utils.render.MouseUtils;
@@ -52,9 +53,22 @@ public class KeybindComponent extends Component {
         float badgeX = getX() + getWidth() - badgeW - 6.0f;
         float badgeY = getY() + (getHeight() - badgeH) / 2.0f;
 
+        boolean hasBind = module.getKeyBind() != 0;
+        if (hasBind) {
+            // draw an explicit reset (x) pill to the left of the key badge so users can unbind with one click
+            float resetSize = 14.0f;
+            float resetX = badgeX - resetSize - 4.0f;
+            boolean resetHover = MouseUtils.isHovered(resetX, badgeY, resetSize, resetSize, mouseX, mouseY);
+            Color resetBg = resetHover ? COLOR_BADGE_BG_ACTIVE : COLOR_BADGE_BG;
+            Color resetBorder = resetHover ? COLOR_BADGE_BORDER_ACTIVE : COLOR_BADGE_BORDER;
+            Color resetCol = resetHover ? COLOR_TEXT_ACTIVE : COLOR_TEXT_MUTED;
+            RoundedUtils.drawRoundOutline(resetX, badgeY, resetSize, resetSize, 4.0f, 0.8f, resetBg, resetBorder);
+            Fonts.urbanist.get(13.5f).drawCenteredString("x", resetX + resetSize / 2.0f, badgeY + (resetSize - Fonts.urbanist.get(13.5f).getHeight()) / 2.0f + 0.5f, resetCol.getRGB());
+        }
+
         Color badgeBg = binding ? COLOR_BADGE_BG_ACTIVE : COLOR_BADGE_BG;
         Color badgeBorder = binding ? COLOR_BADGE_BORDER_ACTIVE : COLOR_BADGE_BORDER;
-        Color textCol = binding ? COLOR_TEXT_ACTIVE : (module.getKeyBind() == 0 ? COLOR_TEXT_MUTED : Color.white);
+        Color textCol = binding ? COLOR_TEXT_ACTIVE : (hasBind ? COLOR_TEXT : COLOR_TEXT_MUTED);
 
         // draw interactive key badge
         RoundedUtils.drawRoundOutline(badgeX, badgeY, badgeW, badgeH, 4.0f, 0.8f, badgeBg, badgeBorder);
@@ -66,19 +80,42 @@ public class KeybindComponent extends Component {
     @Override
     public void mouseClicked(int mouseX, int mouseY, int mouseButton) {
         if (MouseUtils.isHovered(getX(), getY(), getWidth(), getHeight(), mouseX, mouseY)) {
+            if (mouseButton == 0 && module.getKeyBind() != 0) {
+                String keyText = binding ? "..." : Keyboard.getKeyName(module.getKeyBind());
+                if (keyText == null || keyText.isEmpty()) {
+                    keyText = "Key " + module.getKeyBind();
+                }
+                float badgeW = Math.max(30.0f, Fonts.urbanist.get(13.5f).getStringWidth(keyText) + 12.0f);
+                float badgeX = getX() + getWidth() - badgeW - 6.0f;
+                float resetSize = 14.0f;
+                float resetX = badgeX - resetSize - 4.0f;
+                float resetY = getY() + (getHeight() - resetSize) / 2.0f;
+                if (MouseUtils.isHovered(resetX, resetY, resetSize, resetSize, mouseX, mouseY)) {
+                    module.setKeyBind(0);
+                    binding = false;
+                    PanelGui.bindingListening = false;
+                    SoundUtil.playSound("demise.tick");
+                    super.mouseClicked(mouseX, mouseY, mouseButton);
+                    return;
+                }
+            }
+
             if (mouseButton == 0) {
                 // toggle listening state for user key press
                 binding = !binding;
+                PanelGui.bindingListening = binding;
                 SoundUtil.playSound("demise.tick");
             } else if (mouseButton == 1) {
                 // right-click instantly clears the assigned keybind
                 module.setKeyBind(0);
                 binding = false;
+                PanelGui.bindingListening = false;
                 SoundUtil.playSound("demise.tick");
             }
         } else if (binding) {
             // clicking elsewhere on the screen cancels keybind capture mode
             binding = false;
+            PanelGui.bindingListening = false;
         }
         super.mouseClicked(mouseX, mouseY, mouseButton);
     }
@@ -94,6 +131,7 @@ public class KeybindComponent extends Component {
                 module.setKeyBind(keyCode);
             }
             binding = false;
+            PanelGui.bindingListening = false;
             SoundUtil.playSound("demise.tick");
         }
         super.keyTyped(typedChar, keyCode);

@@ -37,6 +37,8 @@ import org.apache.logging.log4j.MarkerManager;
 import wtf.demise.Demise;
 import wtf.demise.events.impl.packet.PacketEvent;
 import wtf.demise.features.modules.impl.exploit.Disabler;
+import wtf.demise.gui.altmanager.proxy.ProxyManager;
+import wtf.demise.gui.altmanager.proxy.Socks5ProxyHandler;
 
 import javax.crypto.SecretKey;
 import java.net.InetAddress;
@@ -272,7 +274,8 @@ public class NetworkManager extends SimpleChannelInboundHandler<Packet> {
             // fallback to default nio event loop group to prevent nullpointerexception on server connection
             group = new NioEventLoopGroup();
         }
-         // TODO: KEEP AN EYE ON THESE CHANGES IN FUTURE.
+        final ProxyManager.ProxyEntry activeProxy = ProxyManager.INSTANCE.getActiveProxy();
+        // TODO: KEEP AN EYE ON THESE CHANGES IN FUTURE.
         Bootstrap bootstrap = new Bootstrap();
         bootstrap.group(group)
                 .channel(oclass)
@@ -298,6 +301,11 @@ public class NetworkManager extends SimpleChannelInboundHandler<Packet> {
                         } catch (ChannelException ignored) {
                         }
 
+                        if (activeProxy != null) {
+                            p_initChannel_1_.pipeline().addLast("socks5",
+                                    new Socks5ProxyHandler(address, serverPort, activeProxy.getUsername(), activeProxy.getPassword()));
+                        }
+
                         p_initChannel_1_.pipeline().addLast("timeout", new ReadTimeoutHandler(30))
                                 .addLast("splitter", new MessageDeserializer2())
                                 .addLast("decoder", new MessageDeserializer(EnumPacketDirection.CLIENTBOUND))
@@ -314,7 +322,12 @@ public class NetworkManager extends SimpleChannelInboundHandler<Packet> {
                     }
                 });
 
-        bootstrap.connect(address, serverPort).syncUninterruptibly();
+        if (activeProxy != null) {
+            logger.info("[Proxy] Routing {}:{} via SOCKS5 {}:{}", address.getHostAddress(), serverPort, activeProxy.getHost(), activeProxy.getPort());
+            bootstrap.connect(activeProxy.getHost(), activeProxy.getPort()).syncUninterruptibly();
+        } else {
+            bootstrap.connect(address, serverPort).syncUninterruptibly();
+        }
         return networkmanager;
     }
 
