@@ -68,11 +68,11 @@ public class CustomWidgets implements InstanceAccess {
 
     @EventTarget
     public void onRender2D(Render2DEvent e) {
-        int i = sr.getScaledWidth() / 2;
-
-        if (!customWidgetsModule.isEnabled()) {
+        if (!customWidgetsModule.isEnabled() || sr == null) {
             return;
         }
+
+        int i = sr.getScaledWidth() / 2;
 
         if (customWidgetsModule.hotbar.get() && customWidgetsModule.isEnabled()) {
             drawCustomHotbar(i);
