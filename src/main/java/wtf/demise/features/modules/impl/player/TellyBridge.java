@@ -37,10 +37,6 @@ public class TellyBridge extends Module {
     private float targetPitch = 22.0f;
     private int turnSign = 1;
     private boolean returningForward = false;
-    private float velYaw = 0.0f;
-    private float velPitch = 0.0f;
-    private float remYaw = 0.0f;
-    private float remPitch = 0.0f;
     private int bridgeY = 0;
     private long jumpStartMs = 0L;
     private long landStartMs = 0L;
@@ -57,8 +53,6 @@ public class TellyBridge extends Module {
     private double faceTriU = 0.5;
     private double faceTriV = 0.6;
     private BlockPos lastAimPos = null;
-    private boolean cycleStepUp = false;
-    private int airBlocksPlaced = 0;
 
     public boolean isActive() {
         return isEnabled() && active;
@@ -92,10 +86,6 @@ public class TellyBridge extends Module {
         // lock one turn side per bridge session so outbound and return swings never wrap 360
         turnSign = 1;
         returningForward = true;
-        velYaw = 0.0f;
-        velPitch = 0.0f;
-        remYaw = 0.0f;
-        remPitch = 0.0f;
         bridgeY = (int) Math.floor(mc.thePlayer.posY - 1.0);
         rollLandingVariance();
         rollJumpVariance();
@@ -164,41 +154,40 @@ public class TellyBridge extends Module {
         boolean landingSolid = !(mc.theWorld.getBlockState(new BlockPos(mc.thePlayer.posX, bridgeY, mc.thePlayer.posZ)).getBlock() instanceof BlockAir);
         updateTargetAngles(airMs, landingSolid);
 
-        // use continuous unwrapped yaw difference from initialYaw so 180+ deg aims never clamp to the right corner or wrap 360
+        // restore responsive ground return so jump #2 never lands 40-58deg sideways and walks off
+        float groundMult = mc.thePlayer.onGround ? 2.8f : 1.0f;
         float yawDiff = targetYaw - mc.thePlayer.rotationYaw;
         if (Math.abs(yawDiff) > 260.0f) {
             yawDiff = MathHelper.wrapAngleTo180_float(yawDiff);
         }
         float pitchDiff = targetPitch - mc.thePlayer.rotationPitch;
+        float totalDiff = (float) Math.hypot(yawDiff, pitchDiff);
+        // keep ground ease-out floor high enough (0.65) so the last 15-35deg snaps home in <15ms instead of drifting across jumps
+        float easeScale = mc.thePlayer.onGround
+                ? MathHelper.clamp_float(totalDiff / 45.0f, 0.65f, 1.45f)
+                : MathHelper.clamp_float(totalDiff / 45.0f, 0.30f, 1.45f);
+        float maxStep = (float) turnSpeed.get() * groundMult * easeScale * dtSec;
+        float maxYawStep = maxStep;
+        float maxPitchStep = maxStep;
 
-        // smooth angular velocity interpolation produces an s-curve acceleration and ease-out without jagged frame jitter
-        boolean airOutbound = !mc.thePlayer.onGround && !returningForward;
-        float speedScale = (float) turnSpeed.get() / 1650.0f;
-        float maxVelYaw = (airOutbound ? 2100.0f : 4200.0f) * speedScale;
-        float maxVelPitch = (airOutbound ? 1050.0f : 2400.0f) * speedScale;
-        float accelRate = airOutbound ? 28.0f : 45.0f;
-        float decelWindow = airOutbound ? 0.045f : 0.032f;
+        if (!mc.thePlayer.onGround && !returningForward) {
+            // smooth air cap prevents 150deg/tick outbound snaps while catching the first block face cleanly
+            long airTurnElapsed = Math.max(0L, airMs - cycleTurnDelayMs);
+            float ramp = MathHelper.clamp_float((airTurnElapsed + 15.0f) / 35.0f, 0.60f, 1.0f);
+            maxYawStep = Math.min(maxStep, 1850.0f * ramp * dtSec);
+            maxPitchStep = Math.min(maxStep, 950.0f * ramp * dtSec);
+        }
 
-        float desiredVelYaw = MathHelper.clamp_float(yawDiff / decelWindow, -maxVelYaw, maxVelYaw);
-        float desiredVelPitch = MathHelper.clamp_float(pitchDiff / decelWindow, -maxVelPitch, maxVelPitch);
-        float alpha = 1.0f - (float) Math.exp(-dtSec * accelRate);
-        velYaw += (desiredVelYaw - velYaw) * alpha;
-        velPitch += (desiredVelPitch - velPitch) * alpha;
+        float stepYaw = MathHelper.clamp_float(yawDiff, -maxYawStep, maxYawStep);
+        float stepPitch = MathHelper.clamp_float(pitchDiff, -maxPitchStep, maxPitchStep);
 
-        remYaw += velYaw * dtSec;
-        remPitch += velPitch * dtSec;
-        float stepYaw = remYaw;
-        float stepPitch = remPitch;
-
-        // quantize rotation steps to minecraft's mouse sensitivity gcd while carrying sub-gcd remainder smoothly
+        // quantize rotation steps to minecraft's mouse sensitivity gcd so every delta maps to valid mouse counts
         float sens = mc.gameSettings.mouseSensitivity * 0.6f + 0.2f;
         float gcd = sens * sens * sens * 8.0f * 0.15f;
         if (gcd > 0.0f) {
-            stepYaw = Math.round(remYaw / gcd) * gcd;
-            stepPitch = Math.round(remPitch / gcd) * gcd;
+            stepYaw = Math.round(stepYaw / gcd) * gcd;
+            stepPitch = Math.round(stepPitch / gcd) * gcd;
         }
-        remYaw -= stepYaw;
-        remPitch -= stepPitch;
 
         mc.thePlayer.rotationYaw += stepYaw;
         mc.thePlayer.rotationPitch = MathHelper.clamp_float(mc.thePlayer.rotationPitch + stepPitch, -90.0f, 90.0f);
@@ -271,10 +260,10 @@ public class TellyBridge extends Module {
             boolean pauseDone = (now - landStartMs) >= cycleLandPauseMs;
 
             if (tightEdgeAir && yawErr < 55.0f) {
-                // emergency edge jump so we never walk off un-jumped
+                // emergency edge jump so we never walk off un-jumped into the void
                 jumpNow = true;
             } else if (edgeAir) {
-                if (pauseDone && yawErr < 20.0f) {
+                if (pauseDone && yawErr < 10.0f) {
                     jumpNow = true;
                 } else {
                     pauseAtEdge = true;
@@ -347,23 +336,11 @@ public class TellyBridge extends Module {
         e.setStrafe(MathHelper.clamp_float(projStrafe, -1.0f, 1.0f));
     }
 
-    // finds the next solid block face at bridgeY, or steps up 1 block on step-up cycles for vertical variance
+    // finds the next solid block face at bridgeY along initialYaw so placed blocks chain through the 4th block
     private BlockData findChainBlock() {
         EnumFacing moveFacing = EnumFacing.fromAngle(initialYaw);
         EnumFacing backFacing = moveFacing.getOpposite();
         BlockPos playerFootPlane = new BlockPos(mc.thePlayer.posX, bridgeY, mc.thePlayer.posZ);
-
-        // on step-up cycles, finish horizontal landing blocks first (3+) then place on top at or ahead of feet
-        if (cycleStepUp && airBlocksPlaced >= 3 && mc.thePlayer.posY >= bridgeY + 1.08) {
-            for (int i = -1; i <= 0; i++) {
-                BlockPos topTarget = playerFootPlane.offset(backFacing, i);
-                BlockPos aboveTop = topTarget.up();
-                if (!(mc.theWorld.getBlockState(topTarget).getBlock() instanceof BlockAir)
-                        && mc.theWorld.getBlockState(aboveTop).getBlock() instanceof BlockAir) {
-                    return new BlockData(topTarget, EnumFacing.UP);
-                }
-            }
-        }
 
         // scan from 2 blocks ahead back to 3 blocks behind at bridgeY so we never lose the 3rd/4th block
         for (int i = -2; i <= 3; i++) {
@@ -401,18 +378,13 @@ public class TellyBridge extends Module {
             // queue a real pressTime click into vanilla runTick instead of calling rightClickMouse outside the tick input phase
             KeyBinding.onTick(mc.gameSettings.keyBindUseItem.getKeyCode());
             lastPlaceTick = mc.thePlayer.ticksExisted;
-            airBlocksPlaced++;
-            // apply tiny micro-drift inside the triangle instead of jumping across the face between every block
-            ThreadLocalRandom rng = ThreadLocalRandom.current();
-            faceTriU = MathHelper.clamp_double(faceTriU + (rng.nextDouble() - 0.5) * 0.06, 0.14, 0.86);
-            faceTriV = MathHelper.clamp_double(faceTriV + (rng.nextDouble() - 0.5) * 0.06, 0.28, 0.88);
         }
     }
 
-    // updates targetYaw/targetPitch using per-cycle random delays and a triangular face comfort zone
+    // updates targetYaw/targetPitch using per-cycle random delays and a steady triangular face comfort zone
     private void updateTargetAngles(long airMs, boolean landingSolid) {
-        long returnThreshold = (cycleStepUp && airBlocksPlaced < 3) ? 510L : 460L;
-        if (mc.thePlayer.onGround || (airMs >= returnThreshold && landingSolid) || airMs >= 620L) {
+        // begin returning forward at 380ms when landingSolid is true so the turn finishes smoothly before touching ground
+        if (mc.thePlayer.onGround || (airMs >= 380L && landingSolid) || airMs >= 620L) {
             returningForward = true;
             targetYaw = initialYaw + cycleLandYawOffset;
             targetPitch = cycleLandPitch;
@@ -424,12 +396,6 @@ public class TellyBridge extends Module {
             // human takeoff dwell before snapping back toward the bridge
             targetYaw = mc.thePlayer.rotationYaw;
             targetPitch = mc.thePlayer.rotationPitch;
-            return;
-        }
-
-        if (airMs < cycleTurnDelayMs + 55L) {
-            targetYaw = initialYaw + turnSign * (132.0f + cycleBackDeltaBias * 0.45f);
-            targetPitch = 66.0f;
             return;
         }
 
@@ -446,8 +412,7 @@ public class TellyBridge extends Module {
             }
             float clampedOffset = MathHelper.clamp_float(signedOffset, 122.0f, 205.0f);
             targetYaw = initialYaw + turnSign * clampedOffset;
-            float maxPitch = aimBlock.facing == EnumFacing.UP ? 86.5f : 82.0f;
-            targetPitch = MathHelper.clamp_float(rots[1], 45.0f, maxPitch);
+            targetPitch = MathHelper.clamp_float(rots[1], 45.0f, 82.0f);
         } else {
             targetYaw = initialYaw + turnSign * (158.0f - cycleBackDeltaBias * 0.35f);
             targetPitch = 72.0f;
@@ -471,12 +436,10 @@ public class TellyBridge extends Module {
         ThreadLocalRandom rng = ThreadLocalRandom.current();
         cycleTurnDelayMs = rng.nextLong(35L, 95L);
         cycleBackDeltaBias = 6.0f + rng.nextFloat() * 18.0f;
-        cycleStepUp = rng.nextFloat() < 0.10f;
-        airBlocksPlaced = 0;
         pickTrianglePoint();
     }
 
-    // samples (u, v) inside a safe upside-down triangle on the block face: wider near top edge, narrower near bottom
+    // samples (u, v) once per jump inside a steady upside-down triangle on the block face
     private void pickTrianglePoint() {
         ThreadLocalRandom rng = ThreadLocalRandom.current();
         float relax = aimRelax.get();
@@ -485,12 +448,12 @@ public class TellyBridge extends Module {
             faceTriV = 0.55;
             return;
         }
-        double v = 0.34 + rng.nextDouble() * 0.52;
-        double normHeight = (v - 0.34) / 0.52;
-        double halfWidth = relax * (0.14 + 0.34 * normHeight);
+        double v = 0.42 + rng.nextDouble() * 0.34;
+        double normHeight = (v - 0.42) / 0.34;
+        double halfWidth = relax * (0.10 + 0.18 * normHeight);
         double u = 0.5 + (rng.nextDouble() * 2.0 - 1.0) * halfWidth;
-        faceTriU = MathHelper.clamp_double(u, 0.14, 0.86);
-        faceTriV = MathHelper.clamp_double(v, 0.28, 0.88);
+        faceTriU = MathHelper.clamp_double(u, 0.28, 0.72);
+        faceTriV = MathHelper.clamp_double(v, 0.40, 0.78);
     }
 
     private Vec3 getTriangleFacePoint(BlockPos pos, EnumFacing face) {
