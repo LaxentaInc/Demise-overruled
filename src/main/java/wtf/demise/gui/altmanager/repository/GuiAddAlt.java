@@ -7,6 +7,8 @@ import net.minecraft.client.gui.GuiTextField;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL20;
 import org.lwjglx.Sys;
 import org.lwjglx.input.Keyboard;
 import wtf.demise.Demise;
@@ -15,6 +17,7 @@ import wtf.demise.gui.altmanager.repository.credential.AltCredential;
 import wtf.demise.gui.altmanager.repository.credential.MicrosoftAltCredential;
 import wtf.demise.gui.altmanager.utils.Checks;
 import wtf.demise.gui.font.Fonts;
+import wtf.demise.utils.render.RoundedUtils;
 import wtf.demise.utils.render.shader.impl.MainMenu;
 
 import java.awt.*;
@@ -52,19 +55,29 @@ public final class GuiAddAlt extends GuiScreen {
 
     @Override
     public void initGui() {
-        int height = GuiScreen.height / 2 - 30;
-
         this.groupAltInfo = new GuiGroupAltLogin(this, title);
 
-        List<GuiButton> buttonList = this.buttonList;
-        buttonList.add(new GuiButton(4, width / 2 - 100, height + 72 + 12 - 72, "Microsoft"));
-        buttonList.add(new GuiButton(3,width / 2 - 100, height + 72 + 12 - 48, "Generate"));
-        buttonList.add(fakerMode = new GuiButton(5, width / 2 - 100, height + 72 - 12, "Faker: NORMAL"));
-        buttonList.add(new GuiButton(0, width / 2 - 100, height + 72 + 12, addAltButtonName));
-        buttonList.add(new GuiButton(1, width / 2 - 100, height + 72 + 36, "Back"));
+        int cardW = 250;
+        int cardH = 218;
+        int cardX = (width - cardW) / 2;
+        int cardY = Math.max(12, (height - cardH) / 2);
+        int innerX = cardX + 15;
+        int innerW = cardW - 30;
+        int halfW = (innerW - 6) / 2;
 
-        this.usernameField = new GuiTextField(0, mc.fontRendererObj, width / 2 - 100, height - 65, 200, 20);
-        this.passwordField = new GuiTextField(1, mc.fontRendererObj, width / 2 - 100, height - 30, 200, 20);
+        List<GuiButton> buttonList = this.buttonList;
+        buttonList.clear();
+        buttonList.add(new GuiButton(3, innerX, cardY + 104, halfW, 20, "Generate"));
+        buttonList.add(fakerMode = new GuiButton(5, innerX + halfW + 6, cardY + 104, halfW, 20, "Faker: " + currFMode.name()));
+        buttonList.add(new GuiButton(6, innerX, cardY + 130, halfW, 20, "Paste Clip"));
+        buttonList.add(new GuiButton(4, innerX + halfW + 6, cardY + 130, halfW, 20, "Microsoft"));
+        buttonList.add(new GuiButton(0, innerX, cardY + 158, innerW, 20, addAltButtonName));
+        buttonList.add(new GuiButton(1, innerX, cardY + 184, innerW, 20, "Back"));
+
+        this.usernameField = new GuiTextField(0, mc.fontRendererObj, innerX, cardY + 46, innerW, 20);
+        this.passwordField = new GuiTextField(1, mc.fontRendererObj, innerX, cardY + 74, innerW, 20);
+        this.usernameField.setMaxStringLength(128);
+        this.passwordField.setMaxStringLength(128);
         usernameField.setFocused(true);
 
         Keyboard.enableRepeatEvents(true);
@@ -73,28 +86,43 @@ public final class GuiAddAlt extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         MainMenu.draw(Demise.INSTANCE.getStartTimeLong());
+        GL11.glBegin(GL11.GL_QUADS);
+        GL11.glVertex2f(-1f, -1f);
+        GL11.glVertex2f(-1f, 1f);
+        GL11.glVertex2f(1f, 1f);
+        GL11.glVertex2f(1f, -1f);
+        GL11.glEnd();
+        GL20.glUseProgram(0);
 
-        GuiTextField usernameField = this.usernameField;
-        GuiTextField passwordField = this.passwordField;
+        int cardW = 250;
+        int cardH = 218;
+        int cardX = (width - cardW) / 2;
+        int cardY = Math.max(12, (height - cardH) / 2);
+        RoundedUtils.drawRound(cardX, cardY, cardW, cardH, 10, new Color(18, 18, 22, 215));
+
+        if (this.title != null) {
+            Fonts.interSemiBold.get(20).drawString(this.title,
+                    cardX + (cardW - Fonts.interSemiBold.get(20).getStringWidth(this.title)) / 2.0F,
+                    cardY + 10,
+                    -1);
+        }
+
+        // draw status line directly from groupAltInfo without duplicating the title
+        String status = groupAltInfo.getStatusText();
+        Fonts.interMedium.get(15).drawString(status,
+                cardX + (cardW - Fonts.interMedium.get(15).getStringWidth(status)) / 2.0F,
+                cardY + 28,
+                0xFFBBBBBB);
 
         usernameField.drawTextBox();
         passwordField.drawTextBox();
 
-        groupAltInfo.drawGroup(mc, mouseX, mouseY);
-
-        if (this.title != null) {
-            Fonts.interSemiBold.get(22).drawString(this.title,
-                    (int) ((width - width) / 2F) + (width - Fonts.interSemiBold.get(22).getStringWidth(this.title)) / 2.0F,
-                    15 + 5,
-                    -1);
-        }
-
         if (StringUtils.isBlank(usernameField.getText()) && !usernameField.isFocused()) {
-            mc.fontRendererObj.drawStringWithShadow("Username / E-Mail", width / 2F - 96, height / 2 - 89, 0xFF888888);
+            mc.fontRendererObj.drawStringWithShadow("Username / Email (or user:pass)", usernameField.xPosition + 4, usernameField.yPosition + 6, 0xFF888888);
         }
 
         if (StringUtils.isBlank(passwordField.getText()) && !passwordField.isFocused()) {
-            mc.fontRendererObj.drawStringWithShadow("Password", width / 2F - 96, height / 2 - 54, 0xFF888888);
+            mc.fontRendererObj.drawStringWithShadow("Password (empty = Cracked)", passwordField.xPosition + 4, passwordField.yPosition + 6, 0xFF888888);
         }
 
         super.drawScreen(mouseX, mouseY, partialTicks);
@@ -111,9 +139,23 @@ public final class GuiAddAlt extends GuiScreen {
 
     private void add_login() {
         try {
-            if (usernameField.getText().trim().isEmpty()) return;
+            String userText = usernameField.getText().trim();
+            String passText = passwordField.getText();
+            if (userText.isEmpty()) {
+                groupAltInfo.updateStatus(RED + "Enter a username or email");
+                return;
+            }
 
-            AltCredential altCredential = new AltCredential(usernameField.getText(), passwordField.getText());
+            // auto-split pasted user:pass combos entered directly into the username box
+            int colon = userText.indexOf(':');
+            if (colon > 0 && StringUtils.isBlank(passText)) {
+                passText = userText.substring(colon + 1);
+                userText = userText.substring(0, colon).trim();
+                usernameField.setText(userText);
+                passwordField.setText(passText);
+            }
+
+            AltCredential altCredential = new AltCredential(userText, StringUtils.isBlank(passText) ? null : passText);
             String login = altCredential.getLogin();
 
             if (altCredential.getPassword() == null) {
@@ -128,11 +170,13 @@ public final class GuiAddAlt extends GuiScreen {
                 }
             } else if (!isEmail(login)) {
                 groupAltInfo.updateStatus(RED + "Invalid e-mail");
+                return;
             }
 
             consumer.accept(this, altCredential);
         } catch (Exception e) {
             e.printStackTrace();
+            groupAltInfo.updateStatus(RED + "Error: " + e.getMessage());
         }
     }
 
@@ -152,17 +196,25 @@ public final class GuiAddAlt extends GuiScreen {
 
                 Sys.openURL(MicrosoftAuthCallback.url);
 
-                future.whenCompleteAsync((o, t) -> {
+                future.whenCompleteAsync((o, t) -> mc.addScheduledTask(() -> {
                     if (t != null) {
-
-                        groupAltInfo.updateStatus(t.getClass().getName() + ':' + t.getMessage());
+                        groupAltInfo.updateStatus(RED + t.getClass().getSimpleName() + ": " + t.getMessage());
                         t.printStackTrace();
                     } else {
-
                         groupAltInfo.updateStatus("Done");
                         consumer.accept(this, o);
                     }
-                });
+                }));
+                break;
+            case 6:
+                AltCredential clip = getDataFromClipboard();
+                if (clip != null) {
+                    usernameField.setText(clip.getLogin());
+                    passwordField.setText(clip.getPassword() != null ? clip.getPassword() : "");
+                    groupAltInfo.updateStatus("Pasted from clipboard");
+                } else {
+                    groupAltInfo.updateStatus(RED + "Clipboard has no user:pass");
+                }
                 break;
             case 3:
                 usernameField.setText(wtf.demise.utils.misc.StringUtils.randomName(currFMode));
@@ -177,33 +229,23 @@ public final class GuiAddAlt extends GuiScreen {
 
     @Override
     protected void keyTyped(char character, int key) {
-        if (key == 1) {
+        if (key == Keyboard.KEY_ESCAPE) {
             mc.displayGuiScreen(gui);
             return;
         }
-        if (key == Keyboard.KEY_RETURN) {
+        if (key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER) {
             add_login();
             return;
         }
-
-        switch (character) {
-            case '\t':
-                boolean passwordFieldFocused = passwordField.isFocused();
-                boolean usernameFieldFocused = usernameField.isFocused();
-
-                if (usernameFieldFocused && !passwordFieldFocused) {
-                    usernameField.setFocused(false);
-                    passwordField.setFocused(true);
-                    return;
-                }
-
+        if (key == Keyboard.KEY_TAB) {
+            if (usernameField.isFocused()) {
+                usernameField.setFocused(false);
+                passwordField.setFocused(true);
+            } else {
                 usernameField.setFocused(true);
                 passwordField.setFocused(false);
-                break;
-
-            case '\r':
-                mc.displayGuiScreen(gui);
-                break;
+            }
+            return;
         }
 
         usernameField.textboxKeyTyped(character, key);

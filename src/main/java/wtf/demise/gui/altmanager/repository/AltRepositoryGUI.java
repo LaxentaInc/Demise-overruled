@@ -33,12 +33,14 @@ import wtf.demise.gui.altmanager.mslogin.Auth;
 import wtf.demise.gui.altmanager.repository.credential.AltCredential;
 import wtf.demise.gui.altmanager.repository.credential.MicrosoftAltCredential;
 import wtf.demise.gui.altmanager.utils.FakeEntityPlayer;
+import wtf.demise.gui.font.Fonts;
 import wtf.demise.gui.mainmenu.GuiMainMenu;
 import wtf.demise.gui.notification.NotificationType;
 import wtf.demise.utils.misc.FilteredArrayList;
 import wtf.demise.utils.misc.HttpResponse;
 import wtf.demise.utils.misc.HttpUtils;
 import wtf.demise.utils.render.RenderUtils;
+import wtf.demise.utils.render.RoundedUtils;
 import wtf.demise.utils.render.shader.impl.Blur;
 import wtf.demise.utils.render.shader.impl.MainMenu;
 import wtf.demise.utils.render.shader.impl.Shadow;
@@ -180,6 +182,14 @@ public class AltRepositoryGUI extends GuiScreen {
             case 4:
                 mc.displayGuiScreen(new GuiMainMenu());
                 break;
+            case 72:
+                Alt selected = getSelectedAlt();
+                if (selected != null) {
+                    selected.logIn();
+                } else {
+                    demise.getNotificationManager().post(NotificationType.INFO, "Select an alt first");
+                }
+                break;
             case 71:
                 try {
                     JFileChooser jFileChooser = new JFileChooser() {
@@ -248,7 +258,7 @@ public class AltRepositoryGUI extends GuiScreen {
         }
 
         int totalAlts = this.visibleAlts.size();
-        int maxColumns = 4;
+        int maxColumns = getGridColumns();
         int usedColumns = Math.min(maxColumns, totalAlts);
         int rows = (int) Math.ceil((double) totalAlts / (double) maxColumns);
 
@@ -256,7 +266,9 @@ public class AltRepositoryGUI extends GuiScreen {
         float totalGridHeight = rows * 36 + (rows - 1) * 3f;
 
         float startX = AltRepositoryGUI.width / 2f - totalGridWidth / 2f;
-        float startY = AltRepositoryGUI.height / 2f - totalGridHeight / 2f;
+        int footerReserve = getFooterHeight() + 8;
+        float availH = Math.max(40, AltRepositoryGUI.height - 42 - footerReserve);
+        float startY = 42 + Math.max(0f, (availH - totalGridHeight) / 2f);
 
         for (int i = 0; i < this.visibleAlts.size(); i++) {
             final Alt alt = this.visibleAlts.get(i);
@@ -296,7 +308,7 @@ public class AltRepositoryGUI extends GuiScreen {
         final GuiTextField oldSearchField = this.searchField;
         this.altBoxAnimationStep = 500 / 564.0F * Alt.FHD_ANIMATION_STEP;
         this.altBoxAlphaStep = 0xFF / (200 / Alt.FHD_ANIMATION_STEP);
-        this.searchField = new GuiTextField(0, mc.fontRendererObj, (width / 2) - 100, 5, 200, 20);
+        this.searchField = new GuiTextField(0, mc.fontRendererObj, Math.max(120, (width / 2) - 90), 8, Math.min(180, Math.max(110, width - 220)), 20);
 
         if (oldSearchField != null) {
             this.searchField.setText(oldSearchField.getText());
@@ -312,18 +324,45 @@ public class AltRepositoryGUI extends GuiScreen {
 
         updateVisibleAlts();
 
-        float width = 75;
-        float x = GuiScreen.width / 2 - (width / 2);
-        float y = height - 25;
+        this.buttonList.clear();
+        boolean twoRows = width < 640;
+        int gap = 4;
+        if (!twoRows) {
+            int btnW = Math.min(76, (width - 20 - gap * 7) / 8);
+            int totalW = btnW * 8 + gap * 7;
+            int startX = (width - totalW) / 2;
+            int y = height - 26;
+            this.buttonList.add(new GuiButton(0, startX, y, btnW, 20, "Add"));
+            this.buttonList.add(new GuiButton(72, startX + (btnW + gap), y, btnW, 20, "Login"));
+            this.buttonList.add(new GuiButton(1, startX + (btnW + gap) * 2, y, btnW, 20, "Remove"));
+            this.buttonList.add(new GuiButton(2, startX + (btnW + gap) * 3, y, btnW, 20, "Direct"));
+            this.buttonList.add(new GuiButton(69, startX + (btnW + gap) * 4, y, btnW, 20, "Copy IGN"));
+            this.buttonList.add(new GuiButton(71, startX + (btnW + gap) * 5, y, btnW, 20, "Skin"));
+            this.buttonList.add(new GuiButton(3, startX + (btnW + gap) * 6, y, btnW, 20, "Refresh"));
+            this.buttonList.add(new GuiButton(4, startX + (btnW + gap) * 7, y, btnW, 20, "Back"));
+        } else {
+            int btnW = Math.min(92, (width - 20 - gap * 3) / 4);
+            int totalW = btnW * 4 + gap * 3;
+            int startX = (width - totalW) / 2;
+            int y1 = height - 50;
+            int y2 = height - 26;
+            this.buttonList.add(new GuiButton(0, startX, y1, btnW, 20, "Add"));
+            this.buttonList.add(new GuiButton(72, startX + (btnW + gap), y1, btnW, 20, "Login"));
+            this.buttonList.add(new GuiButton(1, startX + (btnW + gap) * 2, y1, btnW, 20, "Remove"));
+            this.buttonList.add(new GuiButton(2, startX + (btnW + gap) * 3, y1, btnW, 20, "Direct"));
+            this.buttonList.add(new GuiButton(69, startX, y2, btnW, 20, "Copy IGN"));
+            this.buttonList.add(new GuiButton(71, startX + (btnW + gap), y2, btnW, 20, "Skin"));
+            this.buttonList.add(new GuiButton(3, startX + (btnW + gap) * 2, y2, btnW, 20, "Refresh"));
+            this.buttonList.add(new GuiButton(4, startX + (btnW + gap) * 3, y2, btnW, 20, "Back"));
+        }
+    }
 
-        this.buttonList.add(new GuiButton(0, x - (width * 2 + 10), y, width, 20, "Add"));
-        this.buttonList.add(new GuiButton(1, x - (width + 5), y, width, 20, "Remove"));
-        this.buttonList.add(new GuiButton(2, x, y, width, 20, "Direct Login"));
-        this.buttonList.add(new GuiButton(69, x + (width + 5), y, width, 20, "Copy IGN"));
-        this.buttonList.add(new GuiButton(71, x + (width * 2 + 10), y, width, 20, "Change Skin"));
+    private int getGridColumns() {
+        return Math.max(1, Math.min(4, (width - 32) / 156));
+    }
 
-        this.buttonList.add(new GuiButton(4, GuiScreen.width - width - 5, y, width, 20, "Back"));
-        this.buttonList.add(new GuiButton(3, GuiScreen.width - width * 2 - 10, y, width, 20, "Refresh"));
+    private int getFooterHeight() {
+        return width < 640 ? 54 : 30;
     }
 
     private static final float DOWN_MARGIN = 5;
@@ -352,10 +391,18 @@ public class AltRepositoryGUI extends GuiScreen {
                 setScrolledAndUpdate(altIndex);
             }
 
+            RoundedUtils.drawRound(0, 0, width, 36, 0, new Color(12, 12, 16, 175));
+            RoundedUtils.drawRound(0, height - getFooterHeight() - 4, width, getFooterHeight() + 4, 0, new Color(12, 12, 16, 175));
+
+            String sessionName = mc.session != null ? mc.session.getUsername() : "None";
+            Fonts.interSemiBold.get(16).drawString("Session: " + sessionName, 10, 13, 0xFFEAEAEA);
+            String countStr = altsCount + " alts";
+            Fonts.interMedium.get(15).drawString(countStr, width - Fonts.interMedium.get(15).getStringWidth(countStr) - 10, 13, 0xFFAAAAAA);
+
             this.searchField.drawTextBox();
 
             if (StringUtils.isBlank(searchField.getText()) && !searchField.isFocused()) {
-                mc.fontRendererObj.drawStringWithShadow("Search...", width / 2f - 94, 11, 0xFF888888);
+                mc.fontRendererObj.drawStringWithShadow("Search...", searchField.xPosition + 6, 14, 0xFF888888);
             }
 
             if (!this.alts.isEmpty()) {
@@ -390,7 +437,7 @@ public class AltRepositoryGUI extends GuiScreen {
 
     private void drawAlts(int mouseX, int mouseY) {
         int totalAlts = this.visibleAlts.size();
-        int maxColumns = 4;
+        int maxColumns = getGridColumns();
         int usedColumns = Math.min(maxColumns, totalAlts);
         int rows = (int) Math.ceil((double) totalAlts / (double) maxColumns);
 
@@ -398,7 +445,9 @@ public class AltRepositoryGUI extends GuiScreen {
         float totalGridHeight = rows * 36 + (rows - 1) * 3f;
 
         float startX = AltRepositoryGUI.width / 2f - totalGridWidth / 2f;
-        float startY = AltRepositoryGUI.height / 2f - totalGridHeight / 2f;
+        int footerReserve = getFooterHeight() + 8;
+        float availH = Math.max(40, AltRepositoryGUI.height - 42 - footerReserve);
+        float startY = 42 + Math.max(0f, (availH - totalGridHeight) / 2f);
 
         for (int i = 0; i < totalAlts; i++) {
             final Alt alt = this.visibleAlts.get(i);
@@ -456,9 +505,9 @@ public class AltRepositoryGUI extends GuiScreen {
     }
 
     private int getVisibleAltsCount() {
-        final int columns = 4;
-        final float rows = (height - 40) / (36 + 3f);
-        return MathHelper.floor_float(rows) * columns;
+        final int columns = getGridColumns();
+        final float rows = Math.max(1, (height - 42 - getFooterHeight() - 8) / (36 + 3f));
+        return Math.max(columns, MathHelper.floor_float(rows) * columns);
     }
 
     @Nullable

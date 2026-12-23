@@ -46,4 +46,8 @@ public final class GuiGroupAltLogin extends GuiRoundedGroupWithLines<Object> {
         this.status = status;
     }
 
+    public String getStatusText() {
+        return this.status;
+    }
+
 }
