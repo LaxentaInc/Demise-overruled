@@ -58,6 +58,7 @@ public class TellyRecorder extends Module {
     private float prevTickPitch = 0.0f;
     private float lastSentYaw = 0.0f;
     private float lastSentPitch = 0.0f;
+    private float prevSentDYaw = 0.0f;
     private boolean hasLastSentRot = false;
     private int c03CountInTick = 0;
     private int c03MoveCountInTick = 0;
@@ -67,9 +68,11 @@ public class TellyRecorder extends Module {
     private float prevFrameYaw = 0.0f;
     private float prevFramePitch = 0.0f;
     private float prevFrameDYaw = 0.0f;
+    private float prevFrameDPit = 0.0f;
     private int frameStepsInTick = 0;
     private float frameMaxDegPerSec = 0.0f;
     private int frameYawReversals = 0;
+    private int framePitReversals = 0;
     private int frameGcdMatches = 0;
 
     // ground / air cycle state
@@ -151,11 +154,14 @@ public class TellyRecorder extends Module {
     private void resetState() {
         tickCounter = 0;
         hasLastSentRot = false;
+        prevSentDYaw = 0.0f;
         frameStepsInTick = 0;
         frameMaxDegPerSec = 0.0f;
         frameYawReversals = 0;
+        framePitReversals = 0;
         frameGcdMatches = 0;
         prevFrameDYaw = 0.0f;
+        prevFrameDPit = 0.0f;
         cycleCounter = 0;
         activeCycle = null;
         chainCounter = 0;
@@ -404,7 +410,9 @@ public class TellyRecorder extends Module {
                     elapsed, cycleCounter, act, jumpYawErr, edgeDist, velXZ, landPause,
                     mc.thePlayer.isSprinting(), mc.thePlayer.rotationPitch, fwd, str);
         } else if (!onGround && activeCycle != null) {
-            activeCycle.updateAirTick(now, mc.thePlayer.rotationYaw, bridgeYaw, drift, frameMaxDegPerSec, Math.abs(dYawTick), aim, bot);
+            activeCycle.updateAirTick(now, mc.thePlayer.rotationYaw, bridgeYaw, drift,
+                    frameMaxDegPerSec, dYawTick, Math.abs(dPitTick),
+                    frameYawReversals, framePitReversals, aim, bot);
             if (mc.thePlayer.posY < bridgeY - 1.5) {
                 finalizeCycle(activeCycle, "FELL");
                 activeCycle = null;
@@ -449,6 +457,7 @@ public class TellyRecorder extends Module {
         frameStepsInTick = 0;
         frameMaxDegPerSec = 0.0f;
         frameYawReversals = 0;
+        framePitReversals = 0;
         frameGcdMatches = 0;
     }
 
@@ -532,12 +541,21 @@ public class TellyRecorder extends Module {
                     float yaw = c03.getYaw();
                     float pit = c03.getPitch();
                     if (hasLastSentRot) {
-                        float dYaw = Math.abs(MathHelper.wrapAngleTo180_float(yaw - lastSentYaw));
+                        float signedDYaw = MathHelper.wrapAngleTo180_float(yaw - lastSentYaw);
+                        float dYaw = Math.abs(signedDYaw);
                         float dPit = Math.abs(pit - lastSentPitch);
-                        if (dYaw >= 35.0f || dPit >= 25.0f) {
-                            writer.printf("#EVT %6d C03_SNAP act=%s dYaw=%.1f dPit=%.1f from=(%.1f,%.1f) to=(%.1f,%.1f) gnd=%b ping=%dms%n",
-                                    elapsed, act, dYaw, dPit, lastSentYaw, lastSentPitch, yaw, pit, c03.isOnGround(), pingMs);
+                        boolean dirFlip = Math.abs(signedDYaw) > 15.0f && Math.abs(prevSentDYaw) > 15.0f
+                                && (signedDYaw * prevSentDYaw < 0.0f);
+                        if (dYaw >= 28.0f || dPit >= 20.0f || dirFlip) {
+                            if (activeCycle != null) {
+                                activeCycle.recordSnap(dYaw, dPit, dirFlip);
+                            }
+                            writer.printf("#EVT %6d C03_SNAP act=%s cyc=%d air=%d dYaw=%.1f dPit=%.1f dirFlip=%b from=(%.1f,%.1f) to=(%.1f,%.1f) gnd=%b ping=%dms%n",
+                                    elapsed, act, activeCycle != null ? activeCycle.id : 0,
+                                    mc.thePlayer.offGroundTicks, dYaw, dPit, dirFlip,
+                                    lastSentYaw, lastSentPitch, yaw, pit, c03.isOnGround(), pingMs);
                         }
+                        prevSentDYaw = signedDYaw;
                     }
                     lastSentYaw = yaw;
                     lastSentPitch = pit;
@@ -606,7 +624,11 @@ public class TellyRecorder extends Module {
             if (Math.abs(dYaw) > 0.05f && Math.abs(prevFrameDYaw) > 0.05f && (dYaw * prevFrameDYaw < 0.0f)) {
                 frameYawReversals++;
             }
+            if (Math.abs(dPit) > 0.05f && Math.abs(prevFrameDPit) > 0.05f && (dPit * prevFrameDPit < 0.0f)) {
+                framePitReversals++;
+            }
             prevFrameDYaw = dYaw;
+            prevFrameDPit = dPit;
 
             float gcd = getGcdStep();
             if (gcd > 0.0f) {
@@ -641,10 +663,12 @@ public class TellyRecorder extends Module {
                 ? String.format("[%.2f..%.2f,%.2f..%.2f]", cyc.pUMin, cyc.pUMax, cyc.pVMin, cyc.pVMax)
                 : "none";
 
-        writer.printf("#CYCLE id=%d act=%s out=%s blk=%d chainBlk=%d chainJmp=%d landPauseMs=%d jumpYawErr=%.1f jumpEdge=%.2f jumpVel=%.3f turnDelayMs=%d peakDegS=%.0f peakTickYaw=%.1f returnMs=%d landYawErr=%.1f maxDrift=%.2f endDrift=%+.2f ctrOff=%.2f aimHit=%d%% hitUV=%s placeUV=%s dirs=[top:%d,front:%d,side:%d] s08=%d s23=%d places=[%s]%n",
+        writer.printf("#CYCLE id=%d act=%s out=%s blk=%d chainBlk=%d chainJmp=%d landPauseMs=%d jumpYawErr=%.1f jumpEdge=%.2f jumpVel=%.3f turnDelayMs=%d peakDegS=%.0f peakTickYaw=%.1f peakTickPit=%.1f snaps=%d yawRev=%d pitRev=%d dirFlips=%d returnMs=%d landYawErr=%.1f maxDrift=%.2f endDrift=%+.2f ctrOff=%.2f aimHit=%d%% hitUV=%s placeUV=%s dirs=[top:%d,front:%d,side:%d] s08=%d s23=%d places=[%s]%n",
                 cyc.id, actor, outcome, cyc.blocksPlaced, chainBlocks, chainJumps, cyc.landPauseMs,
                 cyc.jumpYawErr, cyc.jumpEdgeDist, cyc.jumpVelXZ,
-                cyc.turnDelayMs, cyc.peakFrameDegS, cyc.peakTickDYaw, cyc.returnStartMs,
+                cyc.turnDelayMs, cyc.peakFrameDegS, cyc.peakTickDYaw, cyc.peakTickDPit,
+                cyc.snapCount, cyc.yawReversals, cyc.pitReversals, cyc.midAirDirFlips,
+                cyc.returnStartMs,
                 cyc.landYawErr, cyc.maxAbsDrift, cyc.endDrift, avgCtr,
                 aimHitPct, uvBox, placeUVBox, cyc.topFaces, cyc.frontFaces, cyc.sideFaces,
                 cyc.setbacks, cyc.reverts, placeStr);
@@ -708,6 +732,14 @@ public class TellyRecorder extends Module {
         long returnStartMs = -1L;
         float peakFrameDegS = 0.0f;
         float peakTickDYaw = 0.0f;
+        float peakTickDPit = 0.0f;
+        int snapCount = 0;
+        int yawReversals = 0;
+        int pitReversals = 0;
+        int midAirDirFlips = 0;
+        float maxSnapYaw = 0.0f;
+        float maxSnapPit = 0.0f;
+        float prevAirDYaw = 0.0f;
         float landYawErr = -1.0f;
         double maxAbsDrift = 0.0;
         double endDrift = 0.0;
@@ -742,8 +774,22 @@ public class TellyRecorder extends Module {
             }
         }
 
+        void recordSnap(float dYaw, float dPit, boolean dirFlip) {
+            snapCount++;
+            if (dYaw > maxSnapYaw) {
+                maxSnapYaw = dYaw;
+            }
+            if (dPit > maxSnapPit) {
+                maxSnapPit = dPit;
+            }
+            if (dirFlip) {
+                midAirDirFlips++;
+            }
+        }
+
         void updateAirTick(long now, float curYaw, float bridgeYaw, double drift,
-                           float frmDegS, float tickDYaw, AimMetrics aim, boolean bot) {
+                           float frmDegS, float signedTickDYaw, float tickDPit,
+                           int frmYawRev, int frmPitRev, AimMetrics aim, boolean bot) {
             if (bot) {
                 botTicks++;
             } else {
@@ -761,8 +807,21 @@ public class TellyRecorder extends Module {
             if (frmDegS > peakFrameDegS) {
                 peakFrameDegS = frmDegS;
             }
+            float tickDYaw = Math.abs(signedTickDYaw);
             if (tickDYaw > peakTickDYaw) {
                 peakTickDYaw = tickDYaw;
+            }
+            if (tickDPit > peakTickDPit) {
+                peakTickDPit = tickDPit;
+            }
+            yawReversals += frmYawRev;
+            pitReversals += frmPitRev;
+            if (Math.abs(signedTickDYaw) > 15.0f && Math.abs(prevAirDYaw) > 15.0f
+                    && (signedTickDYaw * prevAirDYaw < 0.0f)) {
+                midAirDirFlips++;
+            }
+            if (Math.abs(signedTickDYaw) > 2.0f) {
+                prevAirDYaw = signedTickDYaw;
             }
             if (Math.abs(drift) > maxAbsDrift) {
                 maxAbsDrift = Math.abs(drift);
@@ -838,6 +897,12 @@ public class TellyRecorder extends Module {
         int falls = 0;
         int totalBlocks = 0;
         int setbacks = 0;
+        int totalSnaps = 0;
+        int totalYawRev = 0;
+        int totalPitRev = 0;
+        int totalDirFlips = 0;
+        float maxSnapYaw = 0.0f;
+        float maxSnapPit = 0.0f;
         double sumJumpYawErr = 0.0;
         double sumLandYawErr = 0.0;
         int landCount = 0;
@@ -864,6 +929,12 @@ public class TellyRecorder extends Module {
             falls = 0;
             totalBlocks = 0;
             setbacks = 0;
+            totalSnaps = 0;
+            totalYawRev = 0;
+            totalPitRev = 0;
+            totalDirFlips = 0;
+            maxSnapYaw = 0.0f;
+            maxSnapPit = 0.0f;
             sumJumpYawErr = 0.0;
             sumLandYawErr = 0.0;
             landCount = 0;
@@ -892,6 +963,12 @@ public class TellyRecorder extends Module {
             }
             totalBlocks += cyc.blocksPlaced;
             setbacks += cyc.setbacks;
+            totalSnaps += cyc.snapCount;
+            totalYawRev += cyc.yawReversals;
+            totalPitRev += cyc.pitReversals;
+            totalDirFlips += cyc.midAirDirFlips;
+            if (cyc.maxSnapYaw > maxSnapYaw) maxSnapYaw = cyc.maxSnapYaw;
+            if (cyc.maxSnapPit > maxSnapPit) maxSnapPit = cyc.maxSnapPit;
             sumJumpYawErr += cyc.jumpYawErr;
             sumPeakDegS += cyc.peakFrameDegS;
             if (cyc.landYawErr >= 0.0f) {
@@ -934,8 +1011,9 @@ public class TellyRecorder extends Module {
             String rotBox = ctrCount > 0
                     ? String.format("[yawOff:%+.1f..%+.1f,pit:%.1f..%.1f]", pYawOffMin, pYawOffMax, pPitMin, pPitMax)
                     : "none";
-            out.printf("#SUMMARY %-5s cycles=%d chained=%d falls=%d blocks=%d avgBlk/cyc=%.2f setbacks=%d avgLandPauseMs=%.0f avgJumpYawErr=%.1f avgTurnDelayMs=%.0f avgPeakDegS=%.0f avgLandYawErr=%.1f avgCtrOff=%.2f placeUV=%s placeRot=%s dirs=[top:%d,front:%d,side:%d]%n",
+            out.printf("#SUMMARY %-5s cycles=%d chained=%d falls=%d blocks=%d avgBlk/cyc=%.2f setbacks=%d snaps=%d yawRev=%d pitRev=%d dirFlips=%d maxSnap=(%.1f,%.1f) avgLandPauseMs=%.0f avgJumpYawErr=%.1f avgTurnDelayMs=%.0f avgPeakDegS=%.0f avgLandYawErr=%.1f avgCtrOff=%.2f placeUV=%s placeRot=%s dirs=[top:%d,front:%d,side:%d]%n",
                     name, cycles, chained, falls, totalBlocks, (double) totalBlocks / cycles, setbacks,
+                    totalSnaps, totalYawRev, totalPitRev, totalDirFlips, maxSnapYaw, maxSnapPit,
                     pauseCount > 0 ? sumLandPauseMs / pauseCount : -1.0,
                     sumJumpYawErr / cycles,
                     turnCount > 0 ? sumTurnDelayMs / turnCount : -1.0,
