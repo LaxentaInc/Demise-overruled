@@ -18,7 +18,7 @@ public class Start {
 
             Main.main(new String[]{
                     "--version", "demise",
-                    "--username", "hesophere",
+                    "--username", "delicate15",
                     "--accessToken", "0",
                     "--assetsDir", assetsDir,
                     "--assetIndex", "1.8",
