@@ -20,7 +20,7 @@ import java.util.UUID;
 public class BowAssist extends Module {
     private final SliderValue fov = new SliderValue("FOV", 45, 10, 180, 1, this);
     private final SliderValue maxRange = new SliderValue("Max range", 55, 10, 100, 1, this);
-    private final SliderValue aimSpeed = new SliderValue("Aim speed", 420, 40, 720, 10, this);
+    private final SliderValue aimSpeed = new SliderValue("Aim speed", 480, 40, 720, 10, this);
     private final BoolValue pingLead = new BoolValue("Ping lead", true, this);
     private final BoolValue requireLos = new BoolValue("Require LOS", true, this);
     private final BoolValue ignoreTeams = new BoolValue("Ignore teams", true, this);
@@ -31,9 +31,16 @@ public class BowAssist extends Module {
     private UUID lockedTargetId;
     private long lastFrameMs = 0L;
     private int lastVelTick = -1;
+    private int lastValidPingMs = 0;
     private double smoothVx = 0.0;
     private double smoothVy = 0.0;
     private double smoothVz = 0.0;
+    private int zeroRawTicks = 0;
+    private static final int VEL_WINDOW = 6;
+    private final double[] histX = new double[VEL_WINDOW];
+    private final double[] histZ = new double[VEL_WINDOW];
+    private int histCount = 0;
+    private int histHead = 0;
 
     @Override
     public void onDisable() {
@@ -47,6 +54,9 @@ public class BowAssist extends Module {
         smoothVx = 0.0;
         smoothVy = 0.0;
         smoothVz = 0.0;
+        zeroRawTicks = 0;
+        histCount = 0;
+        histHead = 0;
     }
 
     @EventTarget
@@ -77,33 +87,78 @@ public class BowAssist extends Module {
             smoothVx = 0.0;
             smoothVy = 0.0;
             smoothVz = 0.0;
+            zeroRawTicks = 0;
+            histCount = 0;
+            histHead = 0;
         } else {
             lockedTarget = target;
         }
 
-        // update smoothed per-tick target velocity, snapping fast on direction reversal to catch strafes
+        // update target velocity using a sliding position window so 1-2 tick packet gaps never collapse lead
         if (target.ticksExisted != lastVelTick) {
-            double rawVx = MathHelper.clamp_double(target.posX - target.lastTickPosX, -0.45, 0.45);
-            double rawVy = target.onGround ? 0.0 : MathHelper.clamp_double(target.posY - target.lastTickPosY, -0.45, 0.45);
-            double rawVz = MathHelper.clamp_double(target.posZ - target.lastTickPosZ, -0.45, 0.45);
-            if (lastVelTick == -1) {
-                smoothVx = rawVx;
-                smoothVy = rawVy;
-                smoothVz = rawVz;
-            } else {
-                boolean flipX = (rawVx * smoothVx < 0.0) && Math.abs(rawVx) > 0.05;
-                boolean flipZ = (rawVz * smoothVz < 0.0) && Math.abs(rawVz) > 0.05;
-                smoothVx = flipX ? (smoothVx * 0.15 + rawVx * 0.85) : (smoothVx * 0.30 + rawVx * 0.70);
-                smoothVz = flipZ ? (smoothVz * 0.15 + rawVz * 0.85) : (smoothVz * 0.30 + rawVz * 0.70);
-                smoothVy = smoothVy * 0.50 + rawVy * 0.50;
+            double rawVx = MathHelper.clamp_double(target.posX - target.lastTickPosX, -0.5, 0.5);
+            double rawVy = target.onGround ? 0.0 : MathHelper.clamp_double(target.posY - target.lastTickPosY, -0.5, 0.5);
+            double rawVz = MathHelper.clamp_double(target.posZ - target.lastTickPosZ, -0.5, 0.5);
+
+            boolean flipX = (rawVx * smoothVx < 0.0) && Math.abs(rawVx) > 0.04;
+            boolean flipZ = (rawVz * smoothVz < 0.0) && Math.abs(rawVz) > 0.04;
+            if (flipX || flipZ) {
+                // clear stale history immediately on genuine strafe reversal
+                histCount = 0;
+                histHead = 0;
+                zeroRawTicks = 0;
+                smoothVx = flipX ? rawVx : smoothVx;
+                smoothVz = flipZ ? rawVz : smoothVz;
             }
+
+            histX[histHead] = target.posX;
+            histZ[histHead] = target.posZ;
+            histHead = (histHead + 1) % VEL_WINDOW;
+            if (histCount < VEL_WINDOW) {
+                histCount++;
+            }
+
+            if (Math.hypot(rawVx, rawVz) < 0.008) {
+                zeroRawTicks++;
+            } else {
+                zeroRawTicks = 0;
+            }
+
+            if (histCount >= 2) {
+                int oldestIdx = (histHead - histCount + VEL_WINDOW) % VEL_WINDOW;
+                int span = histCount - 1;
+                double winVx = MathHelper.clamp_double((target.posX - histX[oldestIdx]) / span, -0.45, 0.45);
+                double winVz = MathHelper.clamp_double((target.posZ - histZ[oldestIdx]) / span, -0.45, 0.45);
+                // only decay to zero after 4+ consecutive stationary ticks (real stop vs packet gap)
+                if (zeroRawTicks >= 4) {
+                    smoothVx *= 0.45;
+                    smoothVz *= 0.45;
+                } else {
+                    smoothVx = smoothVx * 0.25 + winVx * 0.75;
+                    smoothVz = smoothVz * 0.25 + winVz * 0.75;
+                }
+            } else {
+                smoothVx = rawVx;
+                smoothVz = rawVz;
+            }
+
+            smoothVy = smoothVy * 0.50 + rawVy * 0.50;
             lastVelTick = target.ticksExisted;
         }
 
         double latencyTicks = 0.0;
-        if (pingLead.get() && mc.getNetHandler() != null && mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()) != null) {
-            int pingMs = MathHelper.clamp_int(mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()).getResponseTime(), 0, 500);
-            latencyTicks = pingMs / 50.0;
+        if (pingLead.get()) {
+            int pingMs = 0;
+            if (mc.getNetHandler() != null && mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()) != null) {
+                pingMs = MathHelper.clamp_int(mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()).getResponseTime(), 0, 500);
+            }
+            if (pingMs > 0) {
+                lastValidPingMs = pingMs;
+            } else if (!mc.isSingleplayer()) {
+                pingMs = lastValidPingMs > 0 ? lastValidPingMs : 150;
+            }
+            // add 1 tick server processing offset matching observed arrow spawn delay
+            latencyTicks = (pingMs > 0 || !mc.isSingleplayer()) ? (pingMs / 50.0 + 1.0) : 0.0;
         }
 
         // exact minecraft 1.8.9 bow launch speed from current draw ticks
@@ -120,7 +175,7 @@ public class BowAssist extends Module {
         double eyeZ = mc.thePlayer.lastTickPosZ + (mc.thePlayer.posZ - mc.thePlayer.lastTickPosZ) * partialTicks;
 
         double tx = target.lastTickPosX + (target.posX - target.lastTickPosX) * partialTicks;
-        double ty = target.lastTickPosY + (target.posY - target.lastTickPosY) * partialTicks + target.height * 0.62;
+        double ty = target.lastTickPosY + (target.posY - target.lastTickPosY) * partialTicks + target.height * 0.50;
         double tz = target.lastTickPosZ + (target.posZ - target.lastTickPosZ) * partialTicks;
 
         // iteratively couple lead time with simulated 0.99-drag / 0.05-gravity arrow flight time
@@ -130,8 +185,11 @@ public class BowAssist extends Module {
 
         for (int iter = 0; iter < 5; iter++) {
             double totalTicks = latencyTicks + flightTicks;
-            double leadX = tx + smoothVx * totalTicks;
-            double leadZ = tz + smoothVz * totalTicks;
+            // gently damp long-horizon horizontal projection so settling or turning targets are not over-led
+            double damp = totalTicks > 8.0 ? (1.0 - 0.18 * MathHelper.clamp_double((totalTicks - 8.0) / 14.0, 0.0, 1.0)) : 1.0;
+            double horizLeadTicks = totalTicks * damp;
+            double leadX = tx + smoothVx * horizLeadTicks;
+            double leadZ = tz + smoothVz * horizLeadTicks;
             // simulate gravity on vertical motion (never project linear knockback upward into the sky)
             double leadY = predictVerticalY(ty, target.onGround, smoothVy, target.hurtTime, totalTicks);
 
@@ -153,7 +211,7 @@ public class BowAssist extends Module {
         float angDist = (float) Math.hypot(yawDiff, pitchDiff);
 
         // gentle ease-out near the target so physical tracking feels smooth and human
-        float ease = angDist < 4.0f ? Math.max(0.35f, angDist / 4.0f) : 1.0f;
+        float ease = angDist < 3.5f ? Math.max(0.60f, angDist / 3.5f) : 1.0f;
         float maxStep = (float) aimSpeed.get() * ease * dtSec;
 
         float stepYaw = MathHelper.clamp_float(yawDiff, -maxStep, maxStep);
