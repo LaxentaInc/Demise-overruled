@@ -25,7 +25,6 @@ import wtf.demise.features.values.impl.SliderValue;
 import wtf.demise.utils.math.TimerUtils;
 import wtf.demise.utils.misc.SpoofSlotUtils;
 import wtf.demise.utils.player.PlayerUtils;
-import wtf.demise.utils.player.rotation.RotationUtils;
 
 import java.util.Arrays;
 
@@ -117,7 +116,7 @@ public class AutoRod extends Module {
         float range = (float) PlayerUtils.getDistanceToEntityBox(currentTarget);
         double retractCap = usingRod ? maxRange.get() + 1.5D : maxRange.get();
 
-        if (range >= minRange.get() && range <= retractCap && RotationUtils.getRotationDifference(currentTarget) <= fov.get()) {
+        if (range >= minRange.get() && range <= retractCap && getFovAngleTo(currentTarget) <= fov.get()) {
             rotating = rotate.get() && (KillAura.currentTarget == null || overrideAuraRots.get());
 
             double[] aimSolution = solvePredictedRodAim(currentTarget);
@@ -131,8 +130,8 @@ public class AutoRod extends Module {
             }
 
             if (!usingRod) {
-                // gate throw on solved aim alignment so the bobber never fires before physical rotation arrives
-                boolean aligned = !rotate.get() || (hasSolvedAim && isAimAligned(solvedYaw, solvedPitch));
+                // gate throw on solved aim alignment only when AutoRod controls rotations
+                boolean aligned = !rotating || (hasSolvedAim && isAimAligned(solvedYaw, solvedPitch));
                 if (aligned && delayTimer.hasTimeElapsed(maxDelay.get()) && currentTarget.hurtTime <= 3) {
                     if (findRod() == -1) {
                         return;
@@ -280,9 +279,10 @@ public class AutoRod extends Module {
             double horizDamp = totalTicks > 8.0D
                     ? 1.0D - 0.18D * MathHelper.clamp_double((totalTicks - 8.0D) / 14.0D, 0.0D, 1.0D)
                     : 1.0D;
+            double leadScale = computeHorizLeadTicks(smoothVx, smoothVz, totalTicks * horizDamp, target.onGround, target.hurtTime);
 
-            double predX = target.posX + smoothVx * totalTicks * horizDamp;
-            double predZ = target.posZ + smoothVz * totalTicks * horizDamp;
+            double predX = target.posX + smoothVx * leadScale;
+            double predZ = target.posZ + smoothVz * leadScale;
             double predBaseY = predictVerticalY(target, totalTicks);
             // EntityFishHook expands target aabb by 0.3f, so chest center maximizes upper and lower hit margin
             double predAimY = predBaseY + target.height * 0.50D;
@@ -441,6 +441,37 @@ public class AutoRod extends Module {
         float yawDiff = MathHelper.wrapAngleTo180_float(targetYaw - mc.thePlayer.rotationYaw);
         float pitchDiff = targetPitch - mc.thePlayer.rotationPitch;
         return Math.hypot(yawDiff, pitchDiff) <= aimTolerance.get();
+    }
+
+    private double computeHorizLeadTicks(double vx, double vz, double leadTicks, boolean onGround, int hurtTime) {
+        double spd = Math.hypot(vx, vz);
+        if (hurtTime <= 0 && spd <= 0.34D) {
+            return leadTicks;
+        }
+        // knockback velocity decays every tick via air drag or ground friction instead of staying constant
+        double decay = onGround ? 0.62D : 0.84D;
+        int whole = (int) Math.floor(leadTicks);
+        double frac = leadTicks - whole;
+        double sum = 0.0D;
+        double factor = 1.0D;
+        for (int i = 0; i < whole; i++) {
+            sum += factor;
+            factor *= decay;
+        }
+        return sum + factor * frac;
+    }
+
+    private float getFovAngleTo(EntityLivingBase target) {
+        double dx = target.posX - mc.thePlayer.posX;
+        double dy = (target.posY + target.height * 0.50D) - (mc.thePlayer.posY + mc.thePlayer.getEyeHeight());
+        double dz = target.posZ - mc.thePlayer.posZ;
+        double horiz = Math.hypot(dx, dz);
+        float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0D);
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.max(0.01D, horiz)));
+        return (float) Math.hypot(
+                MathHelper.wrapAngleTo180_float(yaw - mc.thePlayer.rotationYaw),
+                pitch - mc.thePlayer.rotationPitch
+        );
     }
 
     private double getPlayerPingMs() {

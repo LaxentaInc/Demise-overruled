@@ -94,10 +94,12 @@ public class BowAssist extends Module {
             lockedTarget = target;
         }
 
-        // update target velocity using a sliding position window so 1-2 tick packet gaps never collapse lead
+        // update target velocity using a sliding position window so 1-2 tick packet
+        // gaps never collapse lead
         if (target.ticksExisted != lastVelTick) {
             double rawVx = MathHelper.clamp_double(target.posX - target.lastTickPosX, -0.5, 0.5);
-            double rawVy = target.onGround ? 0.0 : MathHelper.clamp_double(target.posY - target.lastTickPosY, -0.5, 0.5);
+            double rawVy = target.onGround ? 0.0
+                    : MathHelper.clamp_double(target.posY - target.lastTickPosY, -0.5, 0.5);
             double rawVz = MathHelper.clamp_double(target.posZ - target.lastTickPosZ, -0.5, 0.5);
 
             boolean flipX = (rawVx * smoothVx < 0.0) && Math.abs(rawVx) > 0.04;
@@ -129,7 +131,8 @@ public class BowAssist extends Module {
                 int span = histCount - 1;
                 double winVx = MathHelper.clamp_double((target.posX - histX[oldestIdx]) / span, -0.45, 0.45);
                 double winVz = MathHelper.clamp_double((target.posZ - histZ[oldestIdx]) / span, -0.45, 0.45);
-                // only decay to zero after 4+ consecutive stationary ticks (real stop vs packet gap)
+                // only decay to zero after 4+ consecutive stationary ticks (real stop vs packet
+                // gap)
                 if (zeroRawTicks >= 4) {
                     smoothVx *= 0.45;
                     smoothVz *= 0.45;
@@ -150,7 +153,8 @@ public class BowAssist extends Module {
         if (pingLead.get()) {
             int pingMs = 0;
             if (mc.getNetHandler() != null && mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()) != null) {
-                pingMs = MathHelper.clamp_int(mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()).getResponseTime(), 0, 500);
+                pingMs = MathHelper.clamp_int(
+                        mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()).getResponseTime(), 0, 500);
             }
             if (pingMs > 0) {
                 lastValidPingMs = pingMs;
@@ -171,26 +175,32 @@ public class BowAssist extends Module {
 
         float partialTicks = e.partialTicks();
         double eyeX = mc.thePlayer.lastTickPosX + (mc.thePlayer.posX - mc.thePlayer.lastTickPosX) * partialTicks;
-        double eyeY = mc.thePlayer.lastTickPosY + (mc.thePlayer.posY - mc.thePlayer.lastTickPosY) * partialTicks + mc.thePlayer.getEyeHeight();
+        double eyeY = mc.thePlayer.lastTickPosY + (mc.thePlayer.posY - mc.thePlayer.lastTickPosY) * partialTicks
+                + mc.thePlayer.getEyeHeight();
         double eyeZ = mc.thePlayer.lastTickPosZ + (mc.thePlayer.posZ - mc.thePlayer.lastTickPosZ) * partialTicks;
 
         double tx = target.lastTickPosX + (target.posX - target.lastTickPosX) * partialTicks;
         double ty = target.lastTickPosY + (target.posY - target.lastTickPosY) * partialTicks + target.height * 0.50;
         double tz = target.lastTickPosZ + (target.posZ - target.lastTickPosZ) * partialTicks;
 
-        // iteratively couple lead time with simulated 0.99-drag / 0.05-gravity arrow flight time
+        // iteratively couple lead time with simulated 0.99-drag / 0.05-gravity arrow
+        // flight time
         double flightTicks = Math.hypot(tx - eyeX, tz - eyeZ) / Math.max(0.25, speed);
         float targetYaw = mc.thePlayer.rotationYaw;
         float targetPitch = mc.thePlayer.rotationPitch;
 
         for (int iter = 0; iter < 5; iter++) {
             double totalTicks = latencyTicks + flightTicks;
-            // gently damp long-horizon horizontal projection so settling or turning targets are not over-led
-            double damp = totalTicks > 8.0 ? (1.0 - 0.18 * MathHelper.clamp_double((totalTicks - 8.0) / 14.0, 0.0, 1.0)) : 1.0;
-            double horizLeadTicks = totalTicks * damp;
+            // gently damp long-horizon horizontal projection so settling or turning targets
+            // are not over-led
+            double damp = totalTicks > 8.0 ? (1.0 - 0.18 * MathHelper.clamp_double((totalTicks - 8.0) / 14.0, 0.0, 1.0))
+                    : 1.0;
+            double horizLeadTicks = computeHorizLeadTicks(smoothVx, smoothVz, totalTicks * damp, target.onGround,
+                    target.hurtTime);
             double leadX = tx + smoothVx * horizLeadTicks;
             double leadZ = tz + smoothVz * horizLeadTicks;
-            // simulate gravity on vertical motion (never project linear knockback upward into the sky)
+            // simulate gravity on vertical motion (never project linear knockback upward
+            // into the sky)
             double leadY = predictVerticalY(ty, target.onGround, smoothVy, target.hurtTime, totalTicks);
 
             double dx = leadX - eyeX;
@@ -229,7 +239,8 @@ public class BowAssist extends Module {
         mc.thePlayer.rotationPitch = MathHelper.clamp_float(mc.thePlayer.rotationPitch + stepPitch, -90.0f, 90.0f);
     }
 
-    // selects the closest enemy to the crosshair within fov and range with mild target stickiness
+    // selects the closest enemy to the crosshair within fov and range with mild
+    // target stickiness
     private EntityPlayer findTarget() {
         EntityPlayer best = null;
         double bestScore = Double.MAX_VALUE;
@@ -270,8 +281,7 @@ public class BowAssist extends Module {
             float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.max(0.01, horiz)));
             float ang = (float) Math.hypot(
                     MathHelper.wrapAngleTo180_float(yaw - mc.thePlayer.rotationYaw),
-                    pitch - mc.thePlayer.rotationPitch
-            );
+                    pitch - mc.thePlayer.rotationPitch);
             if (ang > fovLimit) {
                 continue;
             }
@@ -286,7 +296,27 @@ public class BowAssist extends Module {
         return best;
     }
 
-    // simulates minecraft 1.8.9 vertical gravity (vy = (vy - 0.08) * 0.98) so knockback hits never aim into the sky
+    // decays horizontal projection during knockback (punch ii etc.) so targets
+    // decelerating in air are not over-led
+    private double computeHorizLeadTicks(double vx, double vz, double leadTicks, boolean onGround, int hurtTime) {
+        double spd = Math.hypot(vx, vz);
+        if (hurtTime <= 0 && spd <= 0.34) {
+            return leadTicks;
+        }
+        double decay = onGround ? 0.62 : 0.84;
+        int whole = (int) Math.floor(leadTicks);
+        double frac = leadTicks - whole;
+        double sum = 0.0;
+        double factor = 1.0;
+        for (int i = 0; i < whole; i++) {
+            sum += factor;
+            factor *= decay;
+        }
+        return sum + factor * frac;
+    }
+
+    // simulates minecraft 1.8.9 vertical gravity (vy = (vy - 0.08) * 0.98) so 
+    // nockback hits never aim into the sky
     private double predictVerticalY(double startY, boolean onGround, double vy, int hurtTime, double ticks) {
         if (onGround || hurtTime > 0) {
             return startY;
@@ -305,6 +335,7 @@ public class BowAssist extends Module {
         return MathHelper.clamp_double(simY, startY - 0.5, startY + 1.0);
     }
 
+    // 
     // binary-searches pitch on the monotonic direct-fire arc [-45, 80] using exact 1.8.9 arrow physics
     private double[] solveArrowPitchAndFlightTicks(double horizDist, double deltaY, double speed) {
         if (horizDist < 0.05) {
@@ -324,9 +355,10 @@ public class BowAssist extends Module {
 
             double px = 0.0;
             double py = 0.0;
+    // 
             double hitY = -9999.0;
             double hitTick = 60.0;
-
+   
             for (int tick = 1; tick <= 60; tick++) {
                 double prevX = px;
                 double prevY = py;
@@ -362,3 +394,4 @@ public class BowAssist extends Module {
         return new double[]{bestPitch, bestFlight};
     }
 }
+   
