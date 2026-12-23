@@ -107,7 +107,7 @@ public class EventManager {
                 try {
                     method.invoke(obj, event);
                 } catch (Exception e) {
-                    //e.printStackTrace();
+                    wtf.demise.Demise.LOGGER.error("Event listener error in {}.{} for {}", obj.getClass().getSimpleName(), method.getName(), eventClass.getSimpleName(), e);
                 }
                 if (profileListeners) {
                     FrameProfiler.recordListener(obj.getClass().getSimpleName() + "." + method.getName(), System.nanoTime() - t0);

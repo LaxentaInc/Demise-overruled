@@ -5,6 +5,7 @@ import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.C03PacketPlayer;
+import net.minecraft.network.play.client.C07PacketPlayerDigging;
 import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement;
 import net.minecraft.network.play.server.S08PacketPlayerPosLook;
 import net.minecraft.network.play.server.S23PacketBlockChange;
@@ -25,6 +26,8 @@ import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.modules.impl.player.TellyBridge;
 import wtf.demise.gui.font.Fonts;
 import wtf.demise.utils.misc.ChatUtils;
+import wtf.demise.utils.packet.BlinkComponent;
+import wtf.demise.utils.packet.LagUtils;
 
 import java.awt.*;
 import java.io.File;
@@ -54,6 +57,8 @@ public class TellyRecorder extends Module {
     private float lastSentYaw = 0.0f;
     private float lastSentPitch = 0.0f;
     private boolean hasLastSentRot = false;
+    private int c03CountInTick = 0;
+    private int c03MoveCountInTick = 0;
 
     // sub-tick frame camera metrics accumulated between UpdateEvent ticks
     private long lastFrameMs = 0L;
@@ -343,6 +348,17 @@ public class TellyRecorder extends Module {
             if (now - lastLandMs > 800L) {
                 chainBlocks = 0;
                 chainJumps = 0;
+                // auto-detect bridge cardinal axis from takeoff movement (or yaw if stationary) so hitUV works in any direction
+                double jumpVelXZ = Math.hypot(mc.thePlayer.motionX, mc.thePlayer.motionZ);
+                if (jumpVelXZ > 0.08) {
+                    float moveYaw = (float) Math.toDegrees(Math.atan2(-mc.thePlayer.motionX, mc.thePlayer.motionZ));
+                    bridgeYaw = Math.round(moveYaw / 90.0f) * 90.0f;
+                } else {
+                    bridgeYaw = Math.round(mc.thePlayer.rotationYaw / 90.0f) * 90.0f;
+                }
+                anchorX = Math.floor(mc.thePlayer.posX) + 0.5;
+                anchorZ = Math.floor(mc.thePlayer.posZ) + 0.5;
+                bridgeY = (int) Math.floor(mc.thePlayer.posY - 1.0);
             }
             float jumpYawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - bridgeYaw));
             activeCycle = new CycleTracker(cycleCounter, now, elapsed, mc.thePlayer.rotationYaw,
@@ -385,6 +401,16 @@ public class TellyRecorder extends Module {
         }
 
         wasOnGround = onGround;
+        if (c03CountInTick == 0 && !mc.thePlayer.isRiding()) {
+            writer.printf("#EVT %6d NO_C03_IN_TICK tick=%d viewEnt=%b blink=%b blinkQ=%d lagQ=%d%n",
+                    elapsed, tickCounter, mc.getRenderViewEntity() == mc.thePlayer,
+                    BlinkComponent.blinking, BlinkComponent.packets.size(), LagUtils.packets.size());
+        } else if (velXZ > 0.05 && c03MoveCountInTick == 0 && !mc.thePlayer.isRiding()) {
+            writer.printf("#EVT %6d C03_NO_POS tick=%d velXZ=%.3f c03=%d blink=%b lagQ=%d%n",
+                    elapsed, tickCounter, velXZ, c03CountInTick, BlinkComponent.blinking, LagUtils.packets.size());
+        }
+        c03CountInTick = 0;
+        c03MoveCountInTick = 0;
         frameStepsInTick = 0;
         frameMaxDegPerSec = 0.0f;
         frameYawReversals = 0;
@@ -427,8 +453,24 @@ public class TellyRecorder extends Module {
                             c08.getPlacedBlockDirection(), ox, oy, oz, centerDist,
                             mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch, pingMs);
                 }
+            } else if (pkt instanceof C07PacketPlayerDigging) {
+                C07PacketPlayerDigging c07 = (C07PacketPlayerDigging) pkt;
+                if (e.isCancelled()) {
+                    writer.printf("#EVT %6d C07_CANCELLED status=%s pos=(%d,%d,%d) blink=%b lagQ=%d%n",
+                            elapsed, c07.getStatus(), c07.getPosition().getX(), c07.getPosition().getY(), c07.getPosition().getZ(),
+                            BlinkComponent.blinking, LagUtils.packets.size());
+                }
             } else if (pkt instanceof C03PacketPlayer) {
                 C03PacketPlayer c03 = (C03PacketPlayer) pkt;
+                c03CountInTick++;
+                if (c03.isMoving()) {
+                    c03MoveCountInTick++;
+                }
+                if (e.isCancelled()) {
+                    writer.printf("#EVT %6d C03_CANCELLED moving=%b rot=%b blink=%b blinkQ=%d lagQ=%d%n",
+                            elapsed, c03.isMoving(), c03.getRotating(),
+                            BlinkComponent.blinking, BlinkComponent.packets.size(), LagUtils.packets.size());
+                }
                 if (c03.getRotating()) {
                     float yaw = c03.getYaw();
                     float pit = c03.getPitch();
