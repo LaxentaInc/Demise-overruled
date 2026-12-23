@@ -145,8 +145,7 @@ public class TellyRecorder extends Module {
         if (!isBotActive()) {
             return "HUMAN";
         }
-        TellyBridge tb = getModule(TellyBridge.class);
-        return tb != null ? tb.getActiveProfileName() : "BOT";
+        return "BOT";
     }
 
     // bot mode is active whenever TellyBridge controls inputs or both mouse buttons are held
