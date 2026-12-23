@@ -10,8 +10,10 @@ import net.minecraft.item.ItemSword;
 import org.lwjglx.input.Mouse;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.misc.GameEvent;
+import wtf.demise.events.impl.misc.TickEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
+import wtf.demise.features.modules.impl.player.TellyBridge;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.SliderValue;
 import wtf.demise.utils.math.TimerUtils;
@@ -34,7 +36,6 @@ public class AutoClicker extends Module {
 
     private long nextLeftDelay = 33;
     private long nextRightDelay = 33;
-    private int lastRightClickTick = -1;
 
     @Override
     public void onEnable() {
@@ -57,6 +58,10 @@ public class AutoClicker extends Module {
     public void onGame(GameEvent e) {
         // guard against click simulation while inside inventory menus, chat, or when window lost focus
         if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null || !mc.inGameHasFocus) {
+            return;
+        }
+        TellyBridge tb = getModule(TellyBridge.class);
+        if (tb != null && tb.isActive()) {
             return;
         }
 
@@ -103,37 +108,45 @@ public class AutoClicker extends Module {
             }
         }
 
-        if (right.get()) {
-            // poll physical right mouse button directly via lwjgl
-            boolean isPhysicalRightDown = Mouse.isButtonDown(1);
-            ItemStack held = mc.thePlayer.getHeldItem();
-            boolean holdUseItem = held != null && (held.getItem() instanceof ItemSword
-                    || held.getItem() instanceof ItemBow
-                    || held.getItem() instanceof ItemFood
-                    || held.getItem() instanceof ItemPotion
-                    || held.getItem() instanceof ItemBucketMilk);
+        // right-click placement is handled in onTick so it enters runTick at the exact vanilla input phase
+    }
 
-            if (isPhysicalRightDown && !holdUseItem) {
-                if (!mc.thePlayer.isUsingItem()) {
-                    // ungrab vanilla use-item keybind so runTick never fires a duplicate rightClickMouse on the same tick
-                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
+    @EventTarget
+    public void onTick(TickEvent e) {
+        if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null || !mc.inGameHasFocus) {
+            return;
+        }
+        TellyBridge tb = getModule(TellyBridge.class);
+        if (tb != null && tb.isActive()) {
+            return;
+        }
+        if (!right.get()) {
+            return;
+        }
 
-                    if (rightTimer.hasTimeElapsed(nextRightDelay) && mc.thePlayer.ticksExisted != lastRightClickTick) {
-                        // refresh raytrace and cap to one placement per tick so servers never revert same-tick duplicate C08s
-                        if (mc.entityRenderer != null) {
-                            mc.entityRenderer.getMouseOver(1.0f);
-                        }
-                        mc.rightClickDelayTimer = 0;
-                        mc.rightClickMouse();
-                        lastRightClickTick = mc.thePlayer.ticksExisted;
+        int useKey = mc.gameSettings.keyBindUseItem.getKeyCode();
+        boolean isPhysicalRightDown = Mouse.isButtonDown(1);
+        ItemStack held = mc.thePlayer.getHeldItem();
+        boolean holdUseItem = held != null && (held.getItem() instanceof ItemSword
+                || held.getItem() instanceof ItemBow
+                || held.getItem() instanceof ItemFood
+                || held.getItem() instanceof ItemPotion
+                || held.getItem() instanceof ItemBucketMilk);
 
-                        rightTimer.reset();
-                        nextRightDelay = calculateDelay(rightDelay.get(), rightRandom.get());
-                    }
+        if (isPhysicalRightDown && !holdUseItem) {
+            if (!mc.thePlayer.isUsingItem()) {
+                // clear held state so vanilla runTick line 1595 does not double-fire alongside pressTime
+                KeyBinding.setKeyBindState(useKey, false);
+
+                if (rightTimer.hasTimeElapsed(nextRightDelay)) {
+                    // queue a single pressTime click just like an external os clicker so runTick executes rightClickMouse naturally
+                    KeyBinding.onTick(useKey);
+                    rightTimer.reset();
+                    nextRightDelay = calculateDelay(rightDelay.get(), rightRandom.get());
                 }
-            } else if (!isPhysicalRightDown) {
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
             }
+        } else if (!isPhysicalRightDown) {
+            KeyBinding.setKeyBindState(useKey, false);
         }
     }
 

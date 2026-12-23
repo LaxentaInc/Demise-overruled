@@ -12,6 +12,7 @@ import net.minecraft.util.Vec3;
 import org.lwjglx.input.Keyboard;
 import org.lwjglx.input.Mouse;
 import wtf.demise.events.annotations.EventTarget;
+import wtf.demise.events.impl.misc.TickEvent;
 import wtf.demise.events.impl.player.MoveInputEvent;
 import wtf.demise.events.impl.player.UpdateEvent;
 import wtf.demise.events.impl.render.Render3DEvent;
@@ -36,7 +37,7 @@ public class TellyBridge extends Module {
     private int bridgeY = 0;
     private long jumpStartMs = 0L;
     private long lastFrameMs = 0L;
-    private long lastPlaceMs = 0L;
+    private int lastPlaceTick = -1;
     private long lastMouseActiveMs = 0L;
 
     public boolean isActive() {
@@ -162,15 +163,24 @@ public class TellyBridge extends Module {
 
         mc.thePlayer.rotationYaw += stepYaw;
         mc.thePlayer.rotationPitch = MathHelper.clamp_float(mc.thePlayer.rotationPitch + stepPitch, -90.0f, 90.0f);
+    }
 
-        // check physical placement at frame rate right after camera step so fast sweeps never miss the 4th block face
-        if (!mc.thePlayer.onGround) {
-            if (airMs >= 100L && airMs < 620L) {
-                BlockData targetBlock = findChainBlock();
-                if (targetBlock != null) {
-                    tryPhysicalPlace(targetBlock);
-                }
-            }
+    // queue block placement in TickEvent so it runs through vanilla runTick input handling just like a real mouse click
+    @EventTarget
+    public void onTick(TickEvent e) {
+        if (!active || mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null) {
+            return;
+        }
+        if (mc.thePlayer.onGround || mc.thePlayer.ticksExisted == lastPlaceTick) {
+            return;
+        }
+        long airMs = System.currentTimeMillis() - jumpStartMs;
+        if (airMs < 100L || airMs >= 620L) {
+            return;
+        }
+        BlockData targetBlock = findChainBlock();
+        if (targetBlock != null) {
+            tryPhysicalPlace(targetBlock);
         }
     }
 
@@ -249,10 +259,6 @@ public class TellyBridge extends Module {
             targetYaw = initialYaw + 160.0f;
             targetPitch = 76.0f;
         }
-
-        if (airMs >= 100L && targetBlock != null) {
-            tryPhysicalPlace(targetBlock);
-        }
     }
 
     @EventTarget
@@ -315,19 +321,21 @@ public class TellyBridge extends Module {
         if (mc.thePlayer.getHeldItem() == null || !(mc.thePlayer.getHeldItem().getItem() instanceof ItemBlock)) {
             return;
         }
-        long now = System.currentTimeMillis();
-        if (now - lastPlaceMs < 20L) {
+        if (mc.thePlayer.ticksExisted == lastPlaceTick) {
             return;
         }
 
-        mc.entityRenderer.getMouseOver(1.0f);
+        if (mc.entityRenderer != null) {
+            mc.entityRenderer.getMouseOver(1.0f);
+        }
         MovingObjectPosition mop = mc.objectMouseOver;
         if (mop == null || mop.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) {
             return;
         }
         if (mop.getBlockPos().equals(targetBlock.pos) && mop.sideHit == targetBlock.facing) {
-            mc.rightClickMouse();
-            lastPlaceMs = now;
+            // queue a real pressTime click into vanilla runTick instead of calling rightClickMouse outside the tick input phase
+            KeyBinding.onTick(mc.gameSettings.keyBindUseItem.getKeyCode());
+            lastPlaceTick = mc.thePlayer.ticksExisted;
         }
     }
 
