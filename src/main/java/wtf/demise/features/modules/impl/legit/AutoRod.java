@@ -279,7 +279,7 @@ public class AutoRod extends Module {
             double horizDamp = totalTicks > 8.0D
                     ? 1.0D - 0.18D * MathHelper.clamp_double((totalTicks - 8.0D) / 14.0D, 0.0D, 1.0D)
                     : 1.0D;
-            double leadScale = computeHorizLeadTicks(smoothVx, smoothVz, totalTicks * horizDamp, target.onGround, target.hurtTime);
+            double leadScale = computeHorizLeadTicks(totalTicks * horizDamp, target.onGround, target.hurtTime);
 
             double predX = target.posX + smoothVx * leadScale;
             double predZ = target.posZ + smoothVz * leadScale;
@@ -443,9 +443,8 @@ public class AutoRod extends Module {
         return Math.hypot(yawDiff, pitchDiff) <= aimTolerance.get();
     }
 
-    private double computeHorizLeadTicks(double vx, double vz, double leadTicks, boolean onGround, int hurtTime) {
-        double spd = Math.hypot(vx, vz);
-        if (hurtTime <= 0 && spd <= 0.34D) {
+    private double computeHorizLeadTicks(double leadTicks, boolean onGround, int hurtTime) {
+        if (hurtTime <= 0) {
             return leadTicks;
         }
         // knockback velocity decays every tick via air drag or ground friction instead of staying constant

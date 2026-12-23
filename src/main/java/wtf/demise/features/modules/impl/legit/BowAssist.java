@@ -29,7 +29,9 @@ public class BowAssist extends Module {
 
     private EntityPlayer lockedTarget;
     private UUID lockedTargetId;
-    private long lastFrameMs = 0L;
+    private long lastFrameNanos = 0L;
+    private float gcdYawRemainder = 0.0f;
+    private float gcdPitchRemainder = 0.0f;
     private int lastVelTick = -1;
     private int lastValidPingMs = 0;
     private double smoothVx = 0.0;
@@ -51,6 +53,8 @@ public class BowAssist extends Module {
         lockedTarget = null;
         lockedTargetId = null;
         lastVelTick = -1;
+        gcdYawRemainder = 0.0f;
+        gcdPitchRemainder = 0.0f;
         smoothVx = 0.0;
         smoothVy = 0.0;
         smoothVz = 0.0;
@@ -61,18 +65,18 @@ public class BowAssist extends Module {
 
     @EventTarget
     public void onRender3D(Render3DEvent e) {
-        long now = System.currentTimeMillis();
+        long now = System.nanoTime();
         if (mc.theWorld == null || mc.thePlayer == null || mc.currentScreen != null
                 || !mc.thePlayer.isUsingItem()
                 || mc.thePlayer.getItemInUse() == null
                 || !(mc.thePlayer.getItemInUse().getItem() instanceof ItemBow)) {
-            lastFrameMs = now;
+            lastFrameNanos = now;
             resetState();
             return;
         }
 
-        float dtSec = Math.min(0.05f, Math.max(0.001f, (now - lastFrameMs) / 1000.0f));
-        lastFrameMs = now;
+        float dtSec = lastFrameNanos == 0L ? 0.016f : (float) Math.min(0.05, Math.max(0.0005, (now - lastFrameNanos) / 1_000_000_000.0));
+        lastFrameNanos = now;
 
         EntityPlayer target = findTarget();
         if (target == null) {
@@ -173,6 +177,10 @@ public class BowAssist extends Module {
         power = MathHelper.clamp_float(power, 0.15f, 1.0f);
         double speed = power * 3.0;
 
+        // while bow is still charging at long range, use near-full draw speed so aim does not whip -45 deg into the sky
+        double directDist = Math.hypot(target.posX - mc.thePlayer.posX, target.posZ - mc.thePlayer.posZ);
+        double solveSpeed = (chargeTicks < 18 && directDist > speed * 10.0) ? Math.max(speed, 2.65) : speed;
+
         float partialTicks = e.partialTicks();
         double eyeX = mc.thePlayer.lastTickPosX + (mc.thePlayer.posX - mc.thePlayer.lastTickPosX) * partialTicks;
         double eyeY = mc.thePlayer.lastTickPosY + (mc.thePlayer.posY - mc.thePlayer.lastTickPosY) * partialTicks
@@ -183,24 +191,20 @@ public class BowAssist extends Module {
         double ty = target.lastTickPosY + (target.posY - target.lastTickPosY) * partialTicks + target.height * 0.50;
         double tz = target.lastTickPosZ + (target.posZ - target.lastTickPosZ) * partialTicks;
 
-        // iteratively couple lead time with simulated 0.99-drag / 0.05-gravity arrow
-        // flight time
-        double flightTicks = Math.hypot(tx - eyeX, tz - eyeZ) / Math.max(0.25, speed);
+        // iteratively couple lead time with simulated 0.99-drag / 0.05-gravity arrow flight time
+        double flightTicks = Math.min(18.0, Math.hypot(tx - eyeX, tz - eyeZ) / Math.max(0.25, solveSpeed));
         float targetYaw = mc.thePlayer.rotationYaw;
         float targetPitch = mc.thePlayer.rotationPitch;
 
         for (int iter = 0; iter < 5; iter++) {
-            double totalTicks = latencyTicks + flightTicks;
-            // gently damp long-horizon horizontal projection so settling or turning targets
-            // are not over-led
+            double totalTicks = latencyTicks + Math.min(18.0, flightTicks);
+            // gently damp long-horizon horizontal projection so settling or turning targets are not over-led
             double damp = totalTicks > 8.0 ? (1.0 - 0.18 * MathHelper.clamp_double((totalTicks - 8.0) / 14.0, 0.0, 1.0))
                     : 1.0;
-            double horizLeadTicks = computeHorizLeadTicks(smoothVx, smoothVz, totalTicks * damp, target.onGround,
-                    target.hurtTime);
+            double horizLeadTicks = computeHorizLeadTicks(totalTicks * damp, target.onGround, target.hurtTime);
             double leadX = tx + smoothVx * horizLeadTicks;
             double leadZ = tz + smoothVz * horizLeadTicks;
-            // simulate gravity on vertical motion (never project linear knockback upward
-            // into the sky)
+            // simulate gravity on vertical motion (never project linear knockback upward into the sky)
             double leadY = predictVerticalY(ty, target.onGround, smoothVy, target.hurtTime, totalTicks);
 
             double dx = leadX - eyeX;
@@ -209,7 +213,7 @@ public class BowAssist extends Module {
             double horiz = Math.hypot(dx, dz);
 
             targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-            double[] solved = solveArrowPitchAndFlightTicks(horiz, dy, speed);
+            double[] solved = solveArrowPitchAndFlightTicks(horiz, dy, solveSpeed);
             targetPitch = (float) solved[0];
             flightTicks = solved[1];
         }
@@ -227,12 +231,18 @@ public class BowAssist extends Module {
         float stepYaw = MathHelper.clamp_float(yawDiff, -maxStep, maxStep);
         float stepPitch = MathHelper.clamp_float(pitchDiff, -maxStep, maxStep);
 
-        // quantize rotation delta to minecraft mouse sensitivity gcd
+        // carry sub-gcd remainder across high-fps frames so small per-frame steps never round to zero
         float sens = mc.gameSettings.mouseSensitivity * 0.6f + 0.2f;
         float gcd = sens * sens * sens * 8.0f * 0.15f;
         if (gcd > 0.0f) {
-            stepYaw = Math.round(stepYaw / gcd) * gcd;
-            stepPitch = Math.round(stepPitch / gcd) * gcd;
+            float desiredYaw = stepYaw + gcdYawRemainder;
+            float desiredPitch = stepPitch + gcdPitchRemainder;
+            float qYaw = Math.round(desiredYaw / gcd) * gcd;
+            float qPitch = Math.round(desiredPitch / gcd) * gcd;
+            gcdYawRemainder = desiredYaw - qYaw;
+            gcdPitchRemainder = desiredPitch - qPitch;
+            stepYaw = qYaw;
+            stepPitch = qPitch;
         }
 
         mc.thePlayer.rotationYaw += stepYaw;
@@ -297,10 +307,9 @@ public class BowAssist extends Module {
     }
 
     // decays horizontal projection during knockback (punch ii etc.) so targets
-    // decelerating in air are not over-led
-    private double computeHorizLeadTicks(double vx, double vz, double leadTicks, boolean onGround, int hurtTime) {
-        double spd = Math.hypot(vx, vz);
-        if (hurtTime <= 0 && spd <= 0.34) {
+    // decays horizontal projection only during real knockback (hurtTime > 0) so sprint-jumping is never under-led
+    private double computeHorizLeadTicks(double leadTicks, boolean onGround, int hurtTime) {
+        if (hurtTime <= 0) {
             return leadTicks;
         }
         double decay = onGround ? 0.62 : 0.84;
