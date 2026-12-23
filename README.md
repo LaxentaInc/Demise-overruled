@@ -1,9 +1,12 @@
-# Demise OverRuled.
+# Demise OverRuled. 
+
 - A Modern Minecraft utility client based around bypassing annoying anticheats. 
 - The code is opensource under AGPL-3, and releases are Automated (if any present).
+
 ![alt text](image.png)
-I am not going to host cheat clients on my main github. 
-Get Latest build on: https://github.com/Colorwall/demise-releases/releases
+---
+- Simply get the Automated build on the organisation <3
+## Get Latest build on Org: https://github.com/Colorwall/demise-releases/releases
 ### How to install?
 [demise.json](https://github.com/LaxentaInc/Demise-overruled/releases/download/v2.1.1/demise.json) 
 Let me paste screenshots, so its IMMIDIATELY CLEAR HOW TO USE THE JAR + JSON FILE AND WHERE TO PUT THEM:
@@ -12,13 +15,12 @@ Let me paste screenshots, so its IMMIDIATELY CLEAR HOW TO USE THE JAR + JSON FIL
 ## DO " `CTRL + R` "  and PASTE " `%appdata%/.minecraft/versions` "
 <img width="436" height="229" alt="image" src="https://github.com/user-attachments/assets/e77e30ca-1e4a-4623-8b97-bb7f5858eba4" />
 
-## THEN CREATE A FOLDER NAMED DEMISE
+## THEN CREATE A FOLDER NAMED `DEMISE`
 <img width="555" height="470" alt="image" src="https://github.com/user-attachments/assets/eb3ae3d6-2468-4374-9421-3bb790d344b8" />
 
-
+## Put the `demise.jar` and `demise.json` as shown above. Then Launch it in your launcher.
 <img width="1446" height="896" alt="image" src="https://github.com/user-attachments/assets/d74c60ad-5222-4ece-a407-e021b43d3763" />
 
-- AND THATS IT, PUT `demise.json` + `demise.jar` INSIDE THAT FOLDER AS SHOWN IN THE ABOVE SCREENSHOT.
 
 - Done. Enjoy! Make sure to report ANY bugs, in issues please. Or anything you want.
 
@@ -59,15 +61,16 @@ Instead of building the full JAR and copying it to `.minecraft`, you can launch 
 ```
 *When you make code changes, Gradle will only recompile the modified file incrementally and boot the client immediately!*
 
-### The client is in early development, feel free to report any bugs in the issues or on the discord server or on https://colorwall.xyz/feedback
+### The client is in early development, feel free to report any bugs in the issues or on discord. or directly to laxenta.me (dc/ig).
 
+* Demise overruled used a basic template so we don't start from scratch and waste our time and i happened to pick the most trash template code known to man, no credits to the guy who made the template, it was so trash, not only it had nothing but what it had was full of bugs and crashed my pc like one time, which isn't much but it should be 0.
 
-
-We created 
-
+We created: (Ref for me)
+```ps
 .settings/org.eclipse.jdt.core.prefs:
+```
 
-```properties
+```rs
 eclipse.preferences.version=1
 org.eclipse.jdt.core.compiler.codegen.targetPlatform=17
 org.eclipse.jdt.core.compiler.compliance=17
