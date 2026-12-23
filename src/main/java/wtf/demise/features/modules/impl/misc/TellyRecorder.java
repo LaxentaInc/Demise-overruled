@@ -228,7 +228,7 @@ public class TellyRecorder extends Module {
 
     @EventTarget
     public void onRender2D(Render2DEvent e) {
-        if (!isRecording || mc.thePlayer == null) {
+        if (!isRecording || mc.thePlayer == null || mc.theWorld == null || mc.gameSettings == null) {
             return;
         }
 
@@ -245,8 +245,9 @@ public class TellyRecorder extends Module {
         float gcd = Math.max(0.0001f, getGcdStep());
         float countsS = ((float) Math.hypot(dYaw, dPit) / gcd) / dtSec;
 
-        if (activeCycle != null) {
-            activeCycle.recordFrame(now, dYaw, dPit, degS, countsS, mc.thePlayer.rotationYaw);
+        CycleData localCycle = activeCycle;
+        if (localCycle != null) {
+            localCycle.recordFrame(now, dYaw, dPit, degS, countsS, mc.thePlayer.rotationYaw);
         }
 
         ScaledResolution sr = new ScaledResolution(mc);
@@ -254,7 +255,9 @@ public class TellyRecorder extends Module {
         int color = isBotActive() ? new Color(255, 170, 60).getRGB() : Color.GREEN.getRGB();
         String hud = String.format("TELLY REC [%s] Chain: %d | Best: %d | S08: %d | Ghost: %d",
                 act, chainBlocks, bestChainBlocks, totalSetbacks, totalGhostBlocks);
-        Fonts.interMedium.get(15).drawStringWithShadow(hud, sr.getScaledWidth() / 2.0f - 140, sr.getScaledHeight() - 62, color);
+        if (Fonts.interMedium != null && Fonts.interMedium.get(15) != null) {
+            Fonts.interMedium.get(15).drawStringWithShadow(hud, sr.getScaledWidth() / 2.0f - 140, sr.getScaledHeight() - 62, color);
+        }
     }
 
     @EventTarget
