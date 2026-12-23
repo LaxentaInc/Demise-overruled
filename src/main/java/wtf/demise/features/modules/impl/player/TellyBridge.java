@@ -28,7 +28,7 @@ import wtf.demise.utils.misc.ChatUtils;
 @ModuleInfo(name = "TellyBridge", description = "100% physical screen/input Telly bridging activated by holding LMB + RMB.")
 public class TellyBridge extends Module {
     private final BoolValue requireBothMouse = new BoolValue("Hold LMB+RMB", true, this);
-    private final BoolValue autoProbe = new BoolValue("Auto probe", true, this);
+    private final BoolValue autoProbe = new BoolValue("Auto probe", false, this);
     private final SliderValue turnSpeed = new SliderValue("Turn speed", 1650, 400, 2200, 25, this);
     private final SliderValue edgeThreshold = new SliderValue("Jump edge", 0.20f, 0.08f, 0.35f, 0.01f, this);
     private final SliderValue aimRelax = new SliderValue("Aim relax", 0.45f, 0.0f, 0.85f, 0.05f, this);
@@ -43,7 +43,10 @@ public class TellyBridge extends Module {
             new ProbeProfile("P4_SOFT_ALL", true, true, 750.0f, 380.0f, 1.95f, 60.0f, 95L, 150L)
     };
 
-    private int probeIndex = 0;
+    // default to p1_nowrap: preserves exact whentellyworked bridging with discrete wasd and no 360 wrap snaps
+    private static final int DEFAULT_PROFILE_INDEX = 1;
+
+    private int probeIndex = DEFAULT_PROFILE_INDEX;
     private int probeS08 = 0;
     private long probeStartMs = 0L;
     private long probeGraceUntilMs = 0L;
@@ -84,14 +87,14 @@ public class TellyBridge extends Module {
 
     public String getActiveProfileName() {
         if (!autoProbe.get()) {
-            return PROFILES[0].name;
+            return PROFILES[DEFAULT_PROFILE_INDEX].name;
         }
         return PROFILES[probeIndex].name;
     }
 
     private ProbeProfile activeProfile() {
         if (!autoProbe.get()) {
-            return PROFILES[0];
+            return PROFILES[DEFAULT_PROFILE_INDEX];
         }
         return PROFILES[probeIndex];
     }
@@ -99,7 +102,7 @@ public class TellyBridge extends Module {
     @Override
     public void onEnable() {
         active = false;
-        probeIndex = 0;
+        probeIndex = autoProbe.get() ? 0 : DEFAULT_PROFILE_INDEX;
         probeS08 = 0;
         probeLocked = false;
         bestProbeIndex = 0;
