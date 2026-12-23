@@ -37,7 +37,7 @@ public class TellyBridge extends Module {
     // isolated test profiles cycling one anticheat variable at a time while keeping fast telly jump geometry
     private static final ProbeProfile[] PROFILES = new ProbeProfile[]{
             new ProbeProfile("P0_DISCRETE", true, false, 1750.0f, 850.0f, 2.45f, 999.0f, 65L, 125L),
-            new ProbeProfile("P1_NOWRAP", true, true, 2100.0f, 1100.0f, 2.45f, 110.0f, 35L, 95L),
+            new ProbeProfile("P1_NOWRAP", true, true, 2350.0f, 1250.0f, 2.75f, 135.0f, 30L, 85L),
             new ProbeProfile("P2_SOFT_OUT", true, true, 1150.0f, 520.0f, 2.45f, 85.0f, 65L, 125L),
             new ProbeProfile("P3_SLOW_OUT", true, true, 750.0f, 380.0f, 2.45f, 60.0f, 95L, 150L),
             new ProbeProfile("P4_SOFT_ALL", true, true, 750.0f, 380.0f, 1.95f, 60.0f, 95L, 150L)
@@ -79,6 +79,8 @@ public class TellyBridge extends Module {
     private float cycleLandPitch = 22.0f;
     private double faceTriU = 0.5;
     private double faceTriV = 0.6;
+    private double targetFaceU = 0.5;
+    private double targetFaceV = 0.6;
     private BlockPos lastAimPos = null;
     private boolean cycleStepUp = false;
     private int airBlocksPlaced = 0;
@@ -216,6 +218,11 @@ public class TellyBridge extends Module {
             rollJumpVariance();
             wasOnGround = false;
         }
+
+        // smoothly interpolate the face aim point at frame rate so per-block spread never causes step jitter
+        double lerpAlpha = 1.0 - Math.exp(-dtSec * 14.0);
+        faceTriU += (targetFaceU - faceTriU) * lerpAlpha;
+        faceTriV += (targetFaceV - faceTriV) * lerpAlpha;
 
         // update targetYaw/targetPitch at frame rate so fast air motion never aims at a 50ms-stale pitch
         long airMs = mc.thePlayer.onGround ? 0L : (now - jumpStartMs);
@@ -561,6 +568,11 @@ public class TellyBridge extends Module {
         BlockData aimBlock = findChainBlock();
         if (aimBlock != null) {
             lastAimPos = aimBlock.pos;
+            // auto-center target back toward block middle if late in jump with fewer than 2 blocks placed so drift cannot cause falls
+            if (airMs > 260L && airBlocksPlaced < 2) {
+                targetFaceU += (0.5 - targetFaceU) * 0.35;
+                targetFaceV += (0.58 - targetFaceV) * 0.35;
+            }
             Vec3 hitVec = getTriangleFacePoint(aimBlock.pos, aimBlock.facing);
             float[] rots = getRotationsTo(hitVec);
             // keep outbound yaw on the turnSign side up to 205deg so left-strafe drift can aim past 180 without hitting the right corner
@@ -610,27 +622,33 @@ public class TellyBridge extends Module {
         if (relax <= 0.01f) {
             faceTriU = 0.5;
             faceTriV = 0.55;
+            targetFaceU = 0.5;
+            targetFaceV = 0.55;
             return;
         }
         double v = 0.36 + rng.nextDouble() * 0.48;
         double normHeight = (v - 0.36) / 0.48;
         double halfWidth = relax * (0.12 + 0.26 * normHeight);
         double u = 0.5 + (rng.nextDouble() * 2.0 - 1.0) * halfWidth;
-        faceTriU = MathHelper.clamp_double(u, 0.20, 0.80);
-        faceTriV = MathHelper.clamp_double(v, 0.30, 0.86);
+        targetFaceU = MathHelper.clamp_double(u, 0.20, 0.80);
+        targetFaceV = MathHelper.clamp_double(v, 0.30, 0.86);
+        faceTriU = targetFaceU;
+        faceTriV = targetFaceV;
     }
 
-    // nudges the current face target smoothly after each placed block to add realistic vertical and horizontal spread without edge misses
+    // picks a new smooth destination inside the safe face zone after each block; onRender3D interpolates toward it continuously
     private void driftTrianglePoint() {
         ThreadLocalRandom rng = ThreadLocalRandom.current();
         float relax = aimRelax.get();
         if (relax <= 0.01f) {
             return;
         }
-        double du = (rng.nextDouble() * 2.0 - 1.0) * 0.14 * relax;
-        double dv = (rng.nextDouble() * 2.0 - 1.0) * 0.16 * relax;
-        faceTriU = MathHelper.clamp_double(faceTriU + du, 0.20, 0.80);
-        faceTriV = MathHelper.clamp_double(faceTriV + dv, 0.30, 0.86);
+        double v = 0.36 + rng.nextDouble() * 0.48;
+        double normHeight = (v - 0.36) / 0.48;
+        double halfWidth = relax * (0.12 + 0.26 * normHeight);
+        double u = 0.5 + (rng.nextDouble() * 2.0 - 1.0) * halfWidth;
+        targetFaceU = MathHelper.clamp_double(u, 0.20, 0.80);
+        targetFaceV = MathHelper.clamp_double(v, 0.30, 0.86);
     }
 
     private Vec3 getTriangleFacePoint(BlockPos pos, EnumFacing face) {
