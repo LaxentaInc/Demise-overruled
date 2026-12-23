@@ -10,7 +10,7 @@ import java.awt.*;
 
 public final class GuiGroupAltLogin extends GuiRoundedGroupWithLines<Object> {
 
-    private String status = EnumChatFormatting.GRAY + "Idling...";
+    private String status = "";
 
     public GuiGroupAltLogin(final GuiAddAlt gui, final String text) {
         super(text, 0, 15, 200, 30, 15, () -> null, Fonts.interMedium.get(20), Fonts.interSemiBold.get(22));

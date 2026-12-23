@@ -325,35 +325,35 @@ public class AltRepositoryGUI extends GuiScreen {
         updateVisibleAlts();
 
         this.buttonList.clear();
-        boolean twoRows = width < 640;
+        boolean twoRows = width < 580;
         int gap = 4;
         if (!twoRows) {
-            int btnW = Math.min(76, (width - 20 - gap * 7) / 8);
-            int totalW = btnW * 8 + gap * 7;
+            int btnW = Math.min(82, (width - 20 - gap * 6) / 7);
+            int totalW = btnW * 7 + gap * 6;
             int startX = (width - totalW) / 2;
             int y = height - 26;
             this.buttonList.add(new GuiButton(0, startX, y, btnW, 20, "Add"));
             this.buttonList.add(new GuiButton(72, startX + (btnW + gap), y, btnW, 20, "Login"));
             this.buttonList.add(new GuiButton(1, startX + (btnW + gap) * 2, y, btnW, 20, "Remove"));
-            this.buttonList.add(new GuiButton(2, startX + (btnW + gap) * 3, y, btnW, 20, "Direct"));
-            this.buttonList.add(new GuiButton(69, startX + (btnW + gap) * 4, y, btnW, 20, "Copy IGN"));
-            this.buttonList.add(new GuiButton(71, startX + (btnW + gap) * 5, y, btnW, 20, "Skin"));
-            this.buttonList.add(new GuiButton(3, startX + (btnW + gap) * 6, y, btnW, 20, "Refresh"));
-            this.buttonList.add(new GuiButton(4, startX + (btnW + gap) * 7, y, btnW, 20, "Back"));
+            this.buttonList.add(new GuiButton(69, startX + (btnW + gap) * 3, y, btnW, 20, "Copy IGN"));
+            this.buttonList.add(new GuiButton(71, startX + (btnW + gap) * 4, y, btnW, 20, "Skin"));
+            this.buttonList.add(new GuiButton(3, startX + (btnW + gap) * 5, y, btnW, 20, "Refresh"));
+            this.buttonList.add(new GuiButton(4, startX + (btnW + gap) * 6, y, btnW, 20, "Back"));
         } else {
             int btnW = Math.min(92, (width - 20 - gap * 3) / 4);
-            int totalW = btnW * 4 + gap * 3;
-            int startX = (width - totalW) / 2;
+            int row1W = btnW * 4 + gap * 3;
+            int row2W = btnW * 3 + gap * 2;
+            int startX1 = (width - row1W) / 2;
+            int startX2 = (width - row2W) / 2;
             int y1 = height - 50;
             int y2 = height - 26;
-            this.buttonList.add(new GuiButton(0, startX, y1, btnW, 20, "Add"));
-            this.buttonList.add(new GuiButton(72, startX + (btnW + gap), y1, btnW, 20, "Login"));
-            this.buttonList.add(new GuiButton(1, startX + (btnW + gap) * 2, y1, btnW, 20, "Remove"));
-            this.buttonList.add(new GuiButton(2, startX + (btnW + gap) * 3, y1, btnW, 20, "Direct"));
-            this.buttonList.add(new GuiButton(69, startX, y2, btnW, 20, "Copy IGN"));
-            this.buttonList.add(new GuiButton(71, startX + (btnW + gap), y2, btnW, 20, "Skin"));
-            this.buttonList.add(new GuiButton(3, startX + (btnW + gap) * 2, y2, btnW, 20, "Refresh"));
-            this.buttonList.add(new GuiButton(4, startX + (btnW + gap) * 3, y2, btnW, 20, "Back"));
+            this.buttonList.add(new GuiButton(0, startX1, y1, btnW, 20, "Add"));
+            this.buttonList.add(new GuiButton(72, startX1 + (btnW + gap), y1, btnW, 20, "Login"));
+            this.buttonList.add(new GuiButton(1, startX1 + (btnW + gap) * 2, y1, btnW, 20, "Remove"));
+            this.buttonList.add(new GuiButton(69, startX1 + (btnW + gap) * 3, y1, btnW, 20, "Copy IGN"));
+            this.buttonList.add(new GuiButton(71, startX2, y2, btnW, 20, "Skin"));
+            this.buttonList.add(new GuiButton(3, startX2 + (btnW + gap), y2, btnW, 20, "Refresh"));
+            this.buttonList.add(new GuiButton(4, startX2 + (btnW + gap) * 2, y2, btnW, 20, "Back"));
         }
     }
 
@@ -362,7 +362,7 @@ public class AltRepositoryGUI extends GuiScreen {
     }
 
     private int getFooterHeight() {
-        return width < 640 ? 54 : 30;
+        return width < 580 ? 54 : 30;
     }
 
     private static final float DOWN_MARGIN = 5;

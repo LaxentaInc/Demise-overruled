@@ -107,12 +107,14 @@ public final class GuiAddAlt extends GuiScreen {
                     -1);
         }
 
-        // draw status line directly from groupAltInfo without duplicating the title
+        // only draw status when there is an active message (error, clipboard paste, or auth update)
         String status = groupAltInfo.getStatusText();
-        Fonts.interMedium.get(15).drawString(status,
-                cardX + (cardW - Fonts.interMedium.get(15).getStringWidth(status)) / 2.0F,
-                cardY + 28,
-                0xFFBBBBBB);
+        if (!StringUtils.isBlank(status)) {
+            Fonts.interMedium.get(15).drawString(status,
+                    cardX + (cardW - Fonts.interMedium.get(15).getStringWidth(status)) / 2.0F,
+                    cardY + 28,
+                    0xFFBBBBBB);
+        }
 
         usernameField.drawTextBox();
         passwordField.drawTextBox();
