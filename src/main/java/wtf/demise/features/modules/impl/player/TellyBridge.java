@@ -39,6 +39,10 @@ public class TellyBridge extends Module {
     private long lastPlaceMs = 0L;
     private long lastMouseActiveMs = 0L;
 
+    public boolean isActive() {
+        return isEnabled() && active;
+    }
+
     @Override
     public void onEnable() {
         active = false;
