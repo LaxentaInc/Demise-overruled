@@ -379,8 +379,8 @@ public class TellyBridge extends Module {
 
         boolean moveForwardKey = yawErr < 75.0f;
         boolean holdLeftStrafe = !onGround;
-        // keep sprint active as soon as aligned so momentum carries cleanly through fast chained jumps
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), yawErr < 25.0f && !pauseAtEdge);
+        // sprint whenever aligned to prevent edge walk-offs when still turning back from the previous jump
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), yawErr < 22.0f && !pauseAtEdge && (pauseDone || yawErr < 15.0f));
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), pauseAtEdge || Keyboard.isKeyDown(mc.gameSettings.keyBindSneak.getKeyCode()));
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), moveForwardKey);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), !moveForwardKey);
@@ -485,8 +485,8 @@ public class TellyBridge extends Module {
         EnumFacing backFacing = moveFacing.getOpposite();
         BlockPos playerFootPlane = new BlockPos(mc.thePlayer.posX, bridgeY, mc.thePlayer.posZ);
 
-        // finish 3+ horizontal landing blocks first, then climb cleanly on top face while high enough to clear our feet
-        if (cycleStepUp && airBlocksPlaced >= 3 && mc.thePlayer.posY >= bridgeY + 1.08) {
+        // finish 2+ horizontal landing blocks first, then climb cleanly on top face while above bridgeY
+        if (cycleStepUp && airBlocksPlaced >= 2 && mc.thePlayer.posY >= bridgeY + 1.02) {
             for (int i = -1; i <= 0; i++) {
                 BlockPos topTarget = playerFootPlane.offset(backFacing, i);
                 BlockPos aboveTop = topTarget.up();
@@ -525,9 +525,9 @@ public class TellyBridge extends Module {
             return;
         }
         BlockPos hitPos = mop.getBlockPos();
-        // allow safe top faces only after 3+ horizontal blocks are down and feet have cleared bridgeY so we never wall-block
+        // allow safe top faces only after 2+ horizontal blocks are down and feet have cleared bridgeY so we never wall-block
         boolean matchesTarget = hitPos.equals(targetBlock.pos) && mop.sideHit == targetBlock.facing;
-        boolean safeUp = mop.sideHit != EnumFacing.UP || hitPos.getY() < bridgeY || (cycleStepUp && airBlocksPlaced >= 3 && mc.thePlayer.posY >= bridgeY + 1.08);
+        boolean safeUp = mop.sideHit != EnumFacing.UP || hitPos.getY() < bridgeY || (cycleStepUp && airBlocksPlaced >= 2 && mc.thePlayer.posY >= bridgeY + 1.02);
         boolean safeExtraFace = hitPos.getY() <= bridgeY && mop.sideHit != EnumFacing.DOWN && safeUp && hitPos.distanceSq(targetBlock.pos) <= 2.5;
         if (matchesTarget || safeExtraFace) {
             // queue a real pressTime click into vanilla runTick instead of calling rightClickMouse outside the tick input phase
@@ -539,9 +539,9 @@ public class TellyBridge extends Module {
 
     // updates targetYaw/targetPitch using per-cycle random delays and a steady triangular face comfort zone
     private void updateTargetAngles(long airMs, boolean landingSolid) {
-        // hold air window slightly longer on step-up cycles until 3 horizontal blocks are placed
-        long returnThreshold = (cycleStepUp && airBlocksPlaced < 3) ? 510L : 460L;
-        if (mc.thePlayer.onGround || (airMs >= returnThreshold && landingSolid) || airMs >= 620L) {
+        // hold air window slightly longer so jumps consistently hit 4 blocks and step-up cycles catch the top face
+        long returnThreshold = cycleStepUp ? 520L : 480L;
+        if (mc.thePlayer.onGround || (airMs >= returnThreshold && landingSolid) || airMs >= 640L) {
             returningForward = true;
             targetYaw = initialYaw + cycleLandYawOffset;
             targetPitch = cycleLandPitch;
@@ -550,16 +550,9 @@ public class TellyBridge extends Module {
 
         returningForward = false;
         if (airMs < cycleTurnDelayMs) {
-            // human takeoff dwell before snapping back toward the bridge
+            // human takeoff dwell before turning directly toward the block face
             targetYaw = mc.thePlayer.rotationYaw;
             targetPitch = mc.thePlayer.rotationPitch;
-            return;
-        }
-
-        // short pre-turn smoothly swings behind before locking onto the exact triangle face point
-        if (airMs < cycleTurnDelayMs + 55L) {
-            targetYaw = initialYaw + turnSign * (132.0f + cycleBackDeltaBias * 0.45f);
-            targetPitch = 66.0f;
             return;
         }
 
@@ -603,12 +596,12 @@ public class TellyBridge extends Module {
         // per-profile takeoff dwell so auto-probe can compare baseline vs slightly calmer timing
         cycleTurnDelayMs = rng.nextLong(prof.dwellMinMs, prof.dwellMaxMs);
         cycleBackDeltaBias = 6.0f + rng.nextFloat() * 18.0f;
-        cycleStepUp = rng.nextFloat() < 0.25f;
+        cycleStepUp = rng.nextFloat() < 0.45f;
         airBlocksPlaced = 0;
         pickTrianglePoint();
     }
 
-    // samples (u, v) once per jump inside a full safe upside-down triangle on the block face
+    // samples (u, v) once per jump inside a tightened safe upside-down triangle so aim never drifts off the block edge
     private void pickTrianglePoint() {
         ThreadLocalRandom rng = ThreadLocalRandom.current();
         float relax = aimRelax.get();
@@ -617,12 +610,12 @@ public class TellyBridge extends Module {
             faceTriV = 0.55;
             return;
         }
-        double v = 0.34 + rng.nextDouble() * 0.52;
-        double normHeight = (v - 0.34) / 0.52;
-        double halfWidth = relax * (0.14 + 0.34 * normHeight);
+        double v = 0.36 + rng.nextDouble() * 0.48;
+        double normHeight = (v - 0.36) / 0.48;
+        double halfWidth = relax * (0.12 + 0.26 * normHeight);
         double u = 0.5 + (rng.nextDouble() * 2.0 - 1.0) * halfWidth;
-        faceTriU = MathHelper.clamp_double(u, 0.14, 0.86);
-        faceTriV = MathHelper.clamp_double(v, 0.28, 0.88);
+        faceTriU = MathHelper.clamp_double(u, 0.22, 0.78);
+        faceTriV = MathHelper.clamp_double(v, 0.34, 0.84);
     }
 
     private Vec3 getTriangleFacePoint(BlockPos pos, EnumFacing face) {
