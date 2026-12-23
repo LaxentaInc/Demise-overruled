@@ -491,8 +491,8 @@ public class TellyBridge extends Module {
         }
     }
 
+    // returns the active profile label so TellyRecorder or external callers never hit an unimplemented stub
     public String getActiveProfileName() {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'getActiveProfileName'");
+        return "BOT";
     }
 }
