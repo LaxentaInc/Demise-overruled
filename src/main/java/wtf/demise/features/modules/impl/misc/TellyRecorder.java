@@ -35,7 +35,9 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @ModuleInfo(name = "TellyRecorder", description = "Telly bridging telemetry recorder with BOT vs HUMAN detection, chain tracking, turn/aim relaxation, and setback diagnostics.")
 public class TellyRecorder extends Module {
@@ -75,13 +77,18 @@ public class TellyRecorder extends Module {
     private int cycleCounter = 0;
     private CycleTracker activeCycle = null;
 
-    // chain tracking across consecutive jumps
+    // spatial chain tracking from first placed block forward
+    private int chainCounter = 0;
     private int chainBlocks = 0;
     private int chainJumps = 0;
     private int bestChainBlocks = 0;
     private int bestChainJumps = 0;
     private int totalSetbacks = 0;
     private long lastLandMs = 0L;
+    private BlockPos chainStartPos = null;
+    private BlockPos chainLastPos = null;
+    private String chainActor = null;
+    private final Set<BlockPos> chainPlacedSet = new HashSet<>();
 
     private final ActorStats botStats = new ActorStats("BOT");
     private final ActorStats humanStats = new ActorStats("HUMAN");
@@ -129,6 +136,7 @@ public class TellyRecorder extends Module {
             finalizeCycle(activeCycle, "STOPPED");
             activeCycle = null;
         }
+        closeChain("STOPPED", System.currentTimeMillis() - startMs);
         if (writer != null) {
             writeSessionSummary();
             writer.flush();
@@ -150,12 +158,17 @@ public class TellyRecorder extends Module {
         prevFrameDYaw = 0.0f;
         cycleCounter = 0;
         activeCycle = null;
+        chainCounter = 0;
         chainBlocks = 0;
         chainJumps = 0;
         bestChainBlocks = 0;
         bestChainJumps = 0;
         totalSetbacks = 0;
         lastLandMs = 0L;
+        chainStartPos = null;
+        chainLastPos = null;
+        chainActor = null;
+        chainPlacedSet.clear();
         botStats.reset();
         humanStats.reset();
     }
@@ -272,8 +285,33 @@ public class TellyRecorder extends Module {
         String hitState = "MISS";
         MovingObjectPosition mop = mc.objectMouseOver;
         if (mop != null && mop.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) {
-            if (mop.getBlockPos().equals(targetSolid) && mop.sideHit == moveFacing) {
+            BlockPos hitPos = mop.getBlockPos();
+            if (hitPos.equals(targetSolid) && mop.sideHit == moveFacing) {
                 hitState = "HIT";
+            } else if (hitPos.getY() <= bridgeY + 1 && mop.sideHit != EnumFacing.DOWN && hitPos.distanceSq(targetSolid) <= 4.0) {
+                // valid adjacent/top face aim (e.g. dir=1 top or dir=4/5 side) — compute exact (u, v) on the hit face
+                hitState = "HIT";
+                double hx = mop.hitVec.xCoord - hitPos.getX();
+                double hy = mop.hitVec.yCoord - hitPos.getY();
+                double hz = mop.hitVec.zCoord - hitPos.getZ();
+                switch (mop.sideHit) {
+                    case UP:
+                        u = hx;
+                        v = hz;
+                        break;
+                    case NORTH:
+                    case SOUTH:
+                        u = hx;
+                        v = hy;
+                        break;
+                    case WEST:
+                    case EAST:
+                        u = hz;
+                        v = hy;
+                        break;
+                    default:
+                        break;
+                }
             } else {
                 hitState = "WRNG";
             }
@@ -339,16 +377,14 @@ public class TellyRecorder extends Module {
                 pressSpc ? 'J' : '-', mc.thePlayer.isSprinting() ? 'R' : '-', mc.thePlayer.isSneaking() ? 'C' : '-',
                 lmb ? 'L' : '-', rmb ? 'R' : '-', fwd, str);
 
-        // detect jump takeoff (ground -> air with upward motion or jump key)
+        // detect jump takeoff (ground -> air)
         if (wasOnGround && !onGround) {
             if (activeCycle != null) {
                 finalizeCycle(activeCycle, "INTERRUPTED");
             }
             cycleCounter++;
-            if (now - lastLandMs > 800L) {
-                chainBlocks = 0;
-                chainJumps = 0;
-                // auto-detect bridge cardinal axis from takeoff movement (or yaw if stationary) so hitUV works in any direction
+            if (chainBlocks == 0) {
+                // auto-detect bridge cardinal axis from takeoff movement when starting a fresh chain
                 double jumpVelXZ = Math.hypot(mc.thePlayer.motionX, mc.thePlayer.motionZ);
                 if (jumpVelXZ > 0.08) {
                     float moveYaw = (float) Math.toDegrees(Math.atan2(-mc.thePlayer.motionX, mc.thePlayer.motionZ));
@@ -360,19 +396,19 @@ public class TellyRecorder extends Module {
                 anchorZ = Math.floor(mc.thePlayer.posZ) + 0.5;
                 bridgeY = (int) Math.floor(mc.thePlayer.posY - 1.0);
             }
+            long landPause = lastLandMs > 0L ? Math.min(2000L, now - lastLandMs) : -1L;
             float jumpYawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - bridgeYaw));
             activeCycle = new CycleTracker(cycleCounter, now, elapsed, mc.thePlayer.rotationYaw,
-                    jumpYawErr, edgeDist, velXZ, drift, bot);
-            writer.printf("#EVT %6d JUMP_TAKEOFF cyc=%d act=%s yawErr=%.1f edge=%.2f velXZ=%.3f spr=%b pit=%.1f fwd=%.2f str=%.2f%n",
-                    elapsed, cycleCounter, act, jumpYawErr, edgeDist, velXZ,
+                    jumpYawErr, edgeDist, velXZ, drift, landPause, bot);
+            writer.printf("#EVT %6d JUMP_TAKEOFF cyc=%d act=%s yawErr=%.1f edge=%.2f velXZ=%.3f landPauseMs=%d spr=%b pit=%.1f fwd=%.2f str=%.2f%n",
+                    elapsed, cycleCounter, act, jumpYawErr, edgeDist, velXZ, landPause,
                     mc.thePlayer.isSprinting(), mc.thePlayer.rotationPitch, fwd, str);
         } else if (!onGround && activeCycle != null) {
             activeCycle.updateAirTick(now, mc.thePlayer.rotationYaw, bridgeYaw, drift, frameMaxDegPerSec, Math.abs(dYawTick), aim, bot);
             if (mc.thePlayer.posY < bridgeY - 1.5) {
                 finalizeCycle(activeCycle, "FELL");
                 activeCycle = null;
-                chainBlocks = 0;
-                chainJumps = 0;
+                closeChain("FELL", elapsed);
             }
         } else if (!wasOnGround && onGround) {
             lastLandMs = now;
@@ -389,8 +425,7 @@ public class TellyRecorder extends Module {
                         bestChainJumps = chainJumps;
                     }
                 } else {
-                    chainBlocks = 0;
-                    chainJumps = 0;
+                    closeChain("NO_PLACE", elapsed);
                 }
                 writer.printf("#EVT %6d LANDING cyc=%d act=%s blocks=%d landYawErr=%.1f drift=%+.2f gndY=%.2f%n",
                         elapsed, activeCycle.id, activeCycle.getActorSummary(),
@@ -436,22 +471,44 @@ public class TellyRecorder extends Module {
                     float ox = c08.getPlacedBlockOffsetX();
                     float oy = c08.getPlacedBlockOffsetY();
                     float oz = c08.getPlacedBlockOffsetZ();
+                    int dir = c08.getPlacedBlockDirection();
                     double centerDist = Math.abs(ox - 0.5) + Math.abs(oy - 0.5) + Math.abs(oz - 0.5);
                     long airMs = activeCycle != null ? (now - activeCycle.startMs) : 0L;
 
-                    if (activeCycle != null) {
-                        activeCycle.recordPlace(airMs, centerDist);
+                    EnumFacing face = EnumFacing.getFront(dir);
+                    BlockPos placedPos = c08.getPosition().offset(face);
+                    double faceU = (dir == 0 || dir == 1) ? ox : (dir == 2 || dir == 3 ? ox : oz);
+                    double faceV = (dir == 0 || dir == 1) ? oz : oy;
+                    float placeYawOff = MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - (bridgeYaw + 180.0f));
+
+                    // spatial continuity check: only continue the chain if this block connects to the current chain
+                    boolean connected = chainLastPos != null && (chainPlacedSet.contains(c08.getPosition())
+                            || placedPos.distanceSq(chainLastPos) <= 9.0);
+                    if (chainBlocks > 0 && (!connected || (chainActor != null && !chainActor.equals(act)))) {
+                        closeChain("SPLIT", elapsed);
                     }
+                    if (chainBlocks == 0) {
+                        chainCounter++;
+                        chainStartPos = placedPos;
+                        chainActor = act;
+                    }
+                    chainLastPos = placedPos;
+                    chainPlacedSet.add(placedPos);
                     chainBlocks++;
                     if (chainBlocks > bestChainBlocks) {
                         bestChainBlocks = chainBlocks;
                     }
 
-                    writer.printf("#EVT %6d C08_PLACE act=%s cyc=%d airMs=%d pos=(%d,%d,%d) dir=%d hit=(%.2f,%.2f,%.2f) ctrOff=%.2f yaw=%.1f pit=%.1f ping=%dms%n",
-                            elapsed, act, activeCycle != null ? activeCycle.id : 0, airMs,
+                    if (activeCycle != null) {
+                        activeCycle.recordPlace(airMs, centerDist, dir, faceU, faceV, placeYawOff, mc.thePlayer.rotationPitch);
+                    }
+
+                    writer.printf("#EVT %6d C08_PLACE act=%s cyc=%d chain=%d airMs=%d pos=(%d,%d,%d) placed=(%d,%d,%d) dir=%d uv=(%.2f,%.2f) hit=(%.2f,%.2f,%.2f) ctrOff=%.2f yaw=%.1f yawOff=%+.1f pit=%.1f ping=%dms%n",
+                            elapsed, act, activeCycle != null ? activeCycle.id : 0, chainCounter, airMs,
                             c08.getPosition().getX(), c08.getPosition().getY(), c08.getPosition().getZ(),
-                            c08.getPlacedBlockDirection(), ox, oy, oz, centerDist,
-                            mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch, pingMs);
+                            placedPos.getX(), placedPos.getY(), placedPos.getZ(),
+                            dir, faceU, faceV, ox, oy, oz, centerDist,
+                            mc.thePlayer.rotationYaw, placeYawOff, mc.thePlayer.rotationPitch, pingMs);
                 }
             } else if (pkt instanceof C07PacketPlayerDigging) {
                 C07PacketPlayerDigging c07 = (C07PacketPlayerDigging) pkt;
@@ -504,8 +561,7 @@ public class TellyRecorder extends Module {
                         s08.getX(), s08.getY(), s08.getZ(),
                         mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ,
                         dist, s08.getYaw(), pingMs);
-                chainBlocks = 0;
-                chainJumps = 0;
+                closeChain("S08_SETBACK", elapsed);
             } else if (pkt instanceof S23PacketBlockChange) {
                 S23PacketBlockChange s23 = (S23PacketBlockChange) pkt;
                 if (s23.getBlockPosition() != null && mc.thePlayer.getDistanceSq(s23.getBlockPosition()) <= 64.0) {
@@ -581,18 +637,40 @@ public class TellyRecorder extends Module {
                 ? String.format("[%.2f..%.2f,%.2f..%.2f]", cyc.uMin, cyc.uMax, cyc.vMin, cyc.vMax)
                 : "none";
 
-        writer.printf("#CYCLE id=%d act=%s out=%s blk=%d chainBlk=%d chainJmp=%d jumpYawErr=%.1f jumpEdge=%.2f jumpVel=%.3f turnDelayMs=%d peakDegS=%.0f peakTickYaw=%.1f returnMs=%d landYawErr=%.1f maxDrift=%.2f endDrift=%+.2f ctrOff=%.2f aimHit=%d%% hitUV=%s s08=%d s23=%d places=[%s]%n",
-                cyc.id, actor, outcome, cyc.blocksPlaced, chainBlocks, chainJumps,
+        String placeUVBox = cyc.blocksPlaced > 0
+                ? String.format("[%.2f..%.2f,%.2f..%.2f]", cyc.pUMin, cyc.pUMax, cyc.pVMin, cyc.pVMax)
+                : "none";
+
+        writer.printf("#CYCLE id=%d act=%s out=%s blk=%d chainBlk=%d chainJmp=%d landPauseMs=%d jumpYawErr=%.1f jumpEdge=%.2f jumpVel=%.3f turnDelayMs=%d peakDegS=%.0f peakTickYaw=%.1f returnMs=%d landYawErr=%.1f maxDrift=%.2f endDrift=%+.2f ctrOff=%.2f aimHit=%d%% hitUV=%s placeUV=%s dirs=[top:%d,front:%d,side:%d] s08=%d s23=%d places=[%s]%n",
+                cyc.id, actor, outcome, cyc.blocksPlaced, chainBlocks, chainJumps, cyc.landPauseMs,
                 cyc.jumpYawErr, cyc.jumpEdgeDist, cyc.jumpVelXZ,
                 cyc.turnDelayMs, cyc.peakFrameDegS, cyc.peakTickDYaw, cyc.returnStartMs,
                 cyc.landYawErr, cyc.maxAbsDrift, cyc.endDrift, avgCtr,
-                aimHitPct, uvBox, cyc.setbacks, cyc.reverts, placeStr);
+                aimHitPct, uvBox, placeUVBox, cyc.topFaces, cyc.frontFaces, cyc.sideFaces,
+                cyc.setbacks, cyc.reverts, placeStr);
 
         if ("BOT".equals(actor)) {
             botStats.record(cyc, outcome);
         } else if ("HUMAN".equals(actor)) {
             humanStats.record(cyc, outcome);
         }
+    }
+
+    private void closeChain(String reason, long elapsed) {
+        if (chainBlocks > 0 && writer != null && chainStartPos != null && chainLastPos != null) {
+            double span = Math.sqrt(chainStartPos.distanceSq(chainLastPos));
+            writer.printf("#CHAIN id=%d act=%s out=%s blocks=%d jumps=%d span=%.1f origin=(%d,%d,%d) end=(%d,%d,%d)%n",
+                    chainCounter, chainActor != null ? chainActor : "UNK", reason,
+                    chainBlocks, chainJumps, span,
+                    chainStartPos.getX(), chainStartPos.getY(), chainStartPos.getZ(),
+                    chainLastPos.getX(), chainLastPos.getY(), chainLastPos.getZ());
+        }
+        chainBlocks = 0;
+        chainJumps = 0;
+        chainStartPos = null;
+        chainLastPos = null;
+        chainActor = null;
+        chainPlacedSet.clear();
     }
 
     private void writeSessionSummary() {
@@ -619,9 +697,13 @@ public class TellyRecorder extends Module {
         final float jumpYawErr;
         final double jumpEdgeDist;
         final double jumpVelXZ;
+        final long landPauseMs;
         int botTicks = 0;
         int humanTicks = 0;
         int blocksPlaced = 0;
+        int topFaces = 0;
+        int frontFaces = 0;
+        int sideFaces = 0;
         long turnDelayMs = -1L;
         long returnStartMs = -1L;
         float peakFrameDegS = 0.0f;
@@ -634,18 +716,23 @@ public class TellyRecorder extends Module {
         int aimHitTicks = 0;
         double uMin = 1.0, uMax = 0.0;
         double vMin = 1.0, vMax = 0.0;
+        double pUMin = 1.0, pUMax = 0.0;
+        double pVMin = 1.0, pVMax = 0.0;
+        float pYawOffMin = 180.0f, pYawOffMax = -180.0f;
+        float pPitMin = 90.0f, pPitMax = -90.0f;
         int setbacks = 0;
         int reverts = 0;
         final List<String> placeTimesMs = new ArrayList<>();
 
         CycleTracker(int id, long startMs, long elapsedMs, float jumpYaw, float jumpYawErr,
-                     double jumpEdgeDist, double jumpVelXZ, double startDrift, boolean bot) {
+                     double jumpEdgeDist, double jumpVelXZ, double startDrift, long landPauseMs, boolean bot) {
             this.id = id;
             this.startMs = startMs;
             this.jumpYaw = jumpYaw;
             this.jumpYawErr = jumpYawErr;
             this.jumpEdgeDist = jumpEdgeDist;
             this.jumpVelXZ = jumpVelXZ;
+            this.landPauseMs = landPauseMs;
             this.maxAbsDrift = Math.abs(startDrift);
             this.endDrift = startDrift;
             if (bot) {
@@ -693,10 +780,25 @@ public class TellyRecorder extends Module {
             endDrift = drift;
         }
 
-        void recordPlace(long airMs, double centerOff) {
+        void recordPlace(long airMs, double centerOff, int dir, double u, double v, float yawOff, float pitch) {
             blocksPlaced++;
             sumCenterOff += centerOff;
             placeTimesMs.add(String.valueOf(airMs));
+            if (dir == 1 || dir == 0) {
+                topFaces++;
+            } else if (dir == 2 || dir == 3) {
+                frontFaces++;
+            } else {
+                sideFaces++;
+            }
+            if (u < pUMin) pUMin = u;
+            if (u > pUMax) pUMax = u;
+            if (v < pVMin) pVMin = v;
+            if (v > pVMax) pVMax = v;
+            if (yawOff < pYawOffMin) pYawOffMin = yawOff;
+            if (yawOff > pYawOffMax) pYawOffMax = yawOff;
+            if (pitch < pPitMin) pPitMin = pitch;
+            if (pitch > pPitMax) pPitMax = pitch;
         }
 
         String getActorSummary() {
@@ -744,6 +846,13 @@ public class TellyRecorder extends Module {
         int turnCount = 0;
         double sumCtrOff = 0.0;
         int ctrCount = 0;
+        double sumLandPauseMs = 0.0;
+        int pauseCount = 0;
+        int topFaces = 0, frontFaces = 0, sideFaces = 0;
+        double pUMin = 1.0, pUMax = 0.0;
+        double pVMin = 1.0, pVMax = 0.0;
+        float pYawOffMin = 180.0f, pYawOffMax = -180.0f;
+        float pPitMin = 90.0f, pPitMax = -90.0f;
 
         ActorStats(String name) {
             this.name = name;
@@ -763,6 +872,15 @@ public class TellyRecorder extends Module {
             turnCount = 0;
             sumCtrOff = 0.0;
             ctrCount = 0;
+            sumLandPauseMs = 0.0;
+            pauseCount = 0;
+            topFaces = 0;
+            frontFaces = 0;
+            sideFaces = 0;
+            pUMin = 1.0; pUMax = 0.0;
+            pVMin = 1.0; pVMax = 0.0;
+            pYawOffMin = 180.0f; pYawOffMax = -180.0f;
+            pPitMin = 90.0f; pPitMax = -90.0f;
         }
 
         void record(CycleTracker cyc, String outcome) {
@@ -784,9 +902,24 @@ public class TellyRecorder extends Module {
                 sumTurnDelayMs += cyc.turnDelayMs;
                 turnCount++;
             }
+            if (cyc.landPauseMs >= 0L) {
+                sumLandPauseMs += cyc.landPauseMs;
+                pauseCount++;
+            }
             if (cyc.blocksPlaced > 0) {
                 sumCtrOff += cyc.sumCenterOff;
                 ctrCount += cyc.blocksPlaced;
+                topFaces += cyc.topFaces;
+                frontFaces += cyc.frontFaces;
+                sideFaces += cyc.sideFaces;
+                if (cyc.pUMin < pUMin) pUMin = cyc.pUMin;
+                if (cyc.pUMax > pUMax) pUMax = cyc.pUMax;
+                if (cyc.pVMin < pVMin) pVMin = cyc.pVMin;
+                if (cyc.pVMax > pVMax) pVMax = cyc.pVMax;
+                if (cyc.pYawOffMin < pYawOffMin) pYawOffMin = cyc.pYawOffMin;
+                if (cyc.pYawOffMax > pYawOffMax) pYawOffMax = cyc.pYawOffMax;
+                if (cyc.pPitMin < pPitMin) pPitMin = cyc.pPitMin;
+                if (cyc.pPitMax > pPitMax) pPitMax = cyc.pPitMax;
             }
         }
 
@@ -795,13 +928,21 @@ public class TellyRecorder extends Module {
                 out.printf("#SUMMARY %-5s cycles=0%n", name);
                 return;
             }
-            out.printf("#SUMMARY %-5s cycles=%d chained=%d falls=%d blocks=%d avgBlk/cyc=%.2f setbacks=%d avgJumpYawErr=%.1f avgTurnDelayMs=%.0f avgPeakDegS=%.0f avgLandYawErr=%.1f avgCtrOff=%.2f%n",
+            String triUV = ctrCount > 0
+                    ? String.format("[u:%.2f..%.2f,v:%.2f..%.2f]", pUMin, pUMax, pVMin, pVMax)
+                    : "none";
+            String rotBox = ctrCount > 0
+                    ? String.format("[yawOff:%+.1f..%+.1f,pit:%.1f..%.1f]", pYawOffMin, pYawOffMax, pPitMin, pPitMax)
+                    : "none";
+            out.printf("#SUMMARY %-5s cycles=%d chained=%d falls=%d blocks=%d avgBlk/cyc=%.2f setbacks=%d avgLandPauseMs=%.0f avgJumpYawErr=%.1f avgTurnDelayMs=%.0f avgPeakDegS=%.0f avgLandYawErr=%.1f avgCtrOff=%.2f placeUV=%s placeRot=%s dirs=[top:%d,front:%d,side:%d]%n",
                     name, cycles, chained, falls, totalBlocks, (double) totalBlocks / cycles, setbacks,
+                    pauseCount > 0 ? sumLandPauseMs / pauseCount : -1.0,
                     sumJumpYawErr / cycles,
                     turnCount > 0 ? sumTurnDelayMs / turnCount : -1.0,
                     sumPeakDegS / cycles,
                     landCount > 0 ? sumLandYawErr / landCount : -1.0,
-                    ctrCount > 0 ? sumCtrOff / ctrCount : -1.0);
+                    ctrCount > 0 ? sumCtrOff / ctrCount : -1.0,
+                    triUV, rotBox, topFaces, frontFaces, sideFaces);
         }
     }
 }
