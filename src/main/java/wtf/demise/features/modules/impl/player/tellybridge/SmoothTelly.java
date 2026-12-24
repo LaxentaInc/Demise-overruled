@@ -172,14 +172,14 @@ public class SmoothTelly implements TellySubmodule {
 
             if (tightEdgeAir) {
                 jumpNow = true;
-            } else if (edgeAir && pauseDone && yawErr < 42.0f) {
+            } else if (edgeAir && pauseDone && yawErr < 25.0f) {
                 jumpNow = true;
             }
         }
 
-        // keep sprint enabled whenever facing forward (<75deg) so momentum builds during ground return alignment
+        // only sprint once aligned below 30 deg so pre-alignment turns cannot trigger diagonal sprint impulses
         boolean moveForwardKey = yawErr < 75.0f;
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), moveForwardKey);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), yawErr < 30.0f);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), Keyboard.isKeyDown(mc.gameSettings.keyBindSneak.getKeyCode()));
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), moveForwardKey);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), !moveForwardKey);
@@ -214,7 +214,8 @@ public class SmoothTelly implements TellySubmodule {
             latCorrecting = false;
         }
 
-        double relYawRad = Math.toRadians(MathHelper.wrapAngleTo180_float(initialYaw - mc.thePlayer.rotationYaw));
+        float relYawDeg = MathHelper.wrapAngleTo180_float(initialYaw - mc.thePlayer.rotationYaw);
+        double relYawRad = Math.toRadians(relYawDeg);
         float cosRel = (float) Math.cos(relYawRad);
         float sinRel = (float) Math.sin(relYawRad);
         float projForward = cosRel + leftInit * sinRel;
@@ -223,6 +224,11 @@ public class SmoothTelly implements TellySubmodule {
         if (peak > 0.001f) {
             projForward /= peak;
             projStrafe /= peak;
+        }
+        // lock ground movement near lane alignment to straight forward so w+a/w+d cannot launch sideways on takeoff
+        if (mc.thePlayer.onGround && Math.abs(relYawDeg) < 38.0f) {
+            projForward = 1.0f;
+            projStrafe = 0.0f;
         }
 
         float[] discrete = TellyUtils.snapToDiscreteWasd(projForward, projStrafe);
@@ -412,12 +418,13 @@ public class SmoothTelly implements TellySubmodule {
 
         float yawMag = 176.5f + rng.nextFloat() * 2.5f;
         backStartThisJump = yawErr > 115.0f;
+        // always freeze residual return arc targets on takeoff so delay frames cannot nudge opposite and trigger a 360 wrap
+        arcTargetYaw = mc.thePlayer.rotationYaw;
+        arcTargetPitch = mc.thePlayer.rotationPitch;
+        arcStartYaw = mc.thePlayer.rotationYaw;
+        arcStartPitch = mc.thePlayer.rotationPitch;
         if (yawErr > 12.0f) {
             cycleOutYawOffset = relSigned >= 0.0f ? yawMag : -yawMag;
-            arcTargetYaw = mc.thePlayer.rotationYaw;
-            arcTargetPitch = mc.thePlayer.rotationPitch;
-            arcStartYaw = mc.thePlayer.rotationYaw;
-            arcStartPitch = mc.thePlayer.rotationPitch;
         } else {
             cycleOutYawOffset = rng.nextBoolean() ? yawMag : -yawMag;
         }
