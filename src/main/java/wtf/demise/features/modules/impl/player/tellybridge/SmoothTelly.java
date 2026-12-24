@@ -27,6 +27,7 @@ public class SmoothTelly implements TellySubmodule {
     private long jumpStartMs = 0L;
     private long landStartMs = 0L;
     private int lastPlaceTick = -1;
+    private float lastTickYaw = 0.0f;
 
     private boolean returning = true;
     private boolean outStartedThisJump = false;
@@ -63,6 +64,7 @@ public class SmoothTelly implements TellySubmodule {
         jumpStartMs = now;
         landStartMs = now;
         lastPlaceTick = -1;
+        lastTickYaw = mc.thePlayer.rotationYaw;
         // snap initial yaw to the nearest cardinal rail so off-angle starts never walk diagonally off the 1-block lane
         initialYaw = Math.round(mc.thePlayer.rotationYaw / 90.0f) * 90.0f;
         laneCenterX = Math.floor(mc.thePlayer.posX) + 0.5;
@@ -97,7 +99,8 @@ public class SmoothTelly implements TellySubmodule {
 
         long elapsed = Math.max(0L, now - arcStartMs);
         float rawT = MathHelper.clamp_float((float) elapsed / (float) Math.max(100L, arcDurationMs), 0.0f, 1.0f);
-        float easedT = rawT * rawT * (3.0f - 2.0f * rawT);
+        // use c1 trapezoid easing (peak rate 1.333x vs 1.5x smoothstep) to lower single-tick rotation spikes cleanly
+        float easedT = trapezoidEase(rawT);
 
         float desiredYaw = arcStartYaw + (arcTargetYaw - arcStartYaw) * easedT;
         float desiredPitch;
@@ -109,7 +112,7 @@ public class SmoothTelly implements TellySubmodule {
         } else {
             // continue a subtle horizontal sweep during placement hold so yaw never freezes flat across placements
             long holdElapsed = Math.max(0L, elapsed - arcDurationMs);
-            float holdT = MathHelper.clamp_float((float) holdElapsed / 300.0f, 0.0f, 1.0f);
+            float holdT = MathHelper.clamp_float((float) holdElapsed / 290.0f, 0.0f, 1.0f);
             desiredYaw = arcTargetYaw + cycleHoldYawDrift * holdT;
             // track visible anchor side face window smoothly and fall back to base bridge floor if dropping below step-up top
             updateFollowPitch(now - jumpStartMs, dtSec);
@@ -119,14 +122,37 @@ public class SmoothTelly implements TellySubmodule {
         TellyUtils.applyGcdMouseStep(desiredYaw - mc.thePlayer.rotationYaw, desiredPitch - mc.thePlayer.rotationPitch);
     }
 
+    // c1 continuous quadratic-linear-quadratic blend capping peak angular velocity at 4/3 average rate
+    private static float trapezoidEase(float t) {
+        if (t <= 0.0f) {
+            return 0.0f;
+        }
+        if (t >= 1.0f) {
+            return 1.0f;
+        }
+        if (t < 0.25f) {
+            return (8.0f / 3.0f) * t * t;
+        }
+        if (t <= 0.75f) {
+            return (1.0f / 6.0f) + (4.0f / 3.0f) * (t - 0.25f);
+        }
+        float u = 1.0f - t;
+        return 1.0f - (8.0f / 3.0f) * u * u;
+    }
+
     @Override
     public void onTick(TellyConfig config) {
         if (mc.thePlayer.onGround || returning || mc.thePlayer.ticksExisted == lastPlaceTick) {
             return;
         }
         long airMs = System.currentTimeMillis() - jumpStartMs;
-        long minPlaceMs = backStartThisJump ? 40L : 100L;
+        long minPlaceMs = backStartThisJump ? 40L : 165L;
         if (airMs < minPlaceMs || airMs >= 560L) {
+            return;
+        }
+        // skip clicking during large mid-snap deltas so block placement matches the server-reported look tick
+        float tickYawGap = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - lastTickYaw));
+        if (tickYawGap > 28.0f) {
             return;
         }
         ChainTarget target = resolveChainTarget();
@@ -162,14 +188,17 @@ public class SmoothTelly implements TellySubmodule {
             double cosYaw = Math.cos(Math.toRadians(initialYaw));
             double aheadX = mc.thePlayer.posX - sinYaw * config.edgeThreshold;
             double aheadZ = mc.thePlayer.posZ + cosYaw * config.edgeThreshold;
+            double turnGuardX = mc.thePlayer.posX - sinYaw * 0.42;
+            double turnGuardZ = mc.thePlayer.posZ + cosYaw * 0.42;
             double tightX = mc.thePlayer.posX - sinYaw * 0.06;
             double tightZ = mc.thePlayer.posZ + cosYaw * 0.06;
             boolean edgeAir = mc.theWorld.getBlockState(new BlockPos(aheadX, bridgeY, aheadZ)).getBlock() instanceof BlockAir;
+            boolean turnEdgeAir = yawErr >= 22.0f && mc.theWorld.getBlockState(new BlockPos(turnGuardX, bridgeY, turnGuardZ)).getBlock() instanceof BlockAir;
             boolean tightEdgeAir = mc.theWorld.getBlockState(new BlockPos(tightX, bridgeY, tightZ)).getBlock() instanceof BlockAir;
             boolean pauseDone = (now - landStartMs) >= cycleLandPauseMs;
 
             // gently center player laterally before approaching the jump edge, then lock straight on takeoff
-            if (!edgeAir && !tightEdgeAir && yawErr < 28.0f) {
+            if (!edgeAir && !turnEdgeAir && !tightEdgeAir && yawErr < 28.0f) {
                 if (groundCorrecting) {
                     if (Math.abs(rightOffset) < 0.06) {
                         groundCorrecting = false;
@@ -188,12 +217,12 @@ public class SmoothTelly implements TellySubmodule {
                     // hold edge momentarily if still turning forward so we never leap crooked off a corner
                     pauseAtEdge = true;
                 }
-            } else if (edgeAir) {
+            } else if (edgeAir || turnEdgeAir) {
                 boolean centeredOrClose = Math.abs(rightOffset) <= 0.28;
-                if (pauseDone && yawErr < 18.0f && centeredOrClose) {
+                if (edgeAir && pauseDone && yawErr < 18.0f && centeredOrClose) {
                     jumpNow = true;
                 } else {
-                    // sneak whenever waiting out pause, yaw alignment, or lateral centering so the player never steps off the lip
+                    // sneak whenever waiting out pause, yaw alignment, or lateral centering so high-speed landings never step off
                     pauseAtEdge = true;
                 }
             }
@@ -211,6 +240,8 @@ public class SmoothTelly implements TellySubmodule {
 
         long airMs = onGround ? 0L : (now - jumpStartMs);
         updateRotationPhase(now, airMs, config);
+        // record yaw at update time so next tick's placement guard sees the true single-tick delta
+        lastTickYaw = mc.thePlayer.rotationYaw;
     }
 
     @Override
@@ -262,6 +293,8 @@ public class SmoothTelly implements TellySubmodule {
         float[] discrete = TellyUtils.snapToDiscreteWasd(projForward, projStrafe);
         e.setForward(discrete[0]);
         e.setStrafe(discrete[1]);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), discrete[0] > 0.0f);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), discrete[0] < 0.0f);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindLeft.getKeyCode(), discrete[1] > 0.0f);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindRight.getKeyCode(), discrete[1] < 0.0f);
     }
@@ -314,7 +347,7 @@ public class SmoothTelly implements TellySubmodule {
     // keeps follow pitch inside the predicted visible side-face window so high-speed descents never shoot underneath
     private void updateFollowPitch(long airMsNow, float dtSec) {
         ChainTarget target = resolveChainTarget();
-        float frac = MathHelper.clamp_float((float) (airMsNow - 170L) / 250.0f, 0.0f, 1.0f);
+        float frac = MathHelper.clamp_float((float) (airMsNow - 190L) / 240.0f, 0.0f, 1.0f);
         float sched = cycleOutStartPitch + 12.0f * frac;
         float anchorP = sched;
         double behindDist = 0.0;
@@ -361,6 +394,9 @@ public class SmoothTelly implements TellySubmodule {
                 anchorP = 79.5f;
             } else {
                 anchorP = Math.max(sched, airMsNow >= 250L ? 74.0f : sched);
+                if (airMsNow >= 250L && followPitch > anchorP + 1.5f) {
+                    allowUp = true;
+                }
             }
         }
 
@@ -369,7 +405,7 @@ public class SmoothTelly implements TellySubmodule {
             float maxRate = (target.anchor != null && (predBehind > 0.03 || behindDist > 0.03)) ? 290.0f : 185.0f;
             followPitch = Math.min(targetP, followPitch + maxRate * dtSec);
         } else if (allowUp) {
-            float upRate = (behindDist > 0.03 && followPitch > targetP + 3.0f) ? 420.0f : 260.0f;
+            float upRate = (behindDist > 0.03 && followPitch > targetP + 3.0f) ? 420.0f : 220.0f;
             followPitch = Math.max(targetP, followPitch - upRate * dtSec);
         }
     }
@@ -489,11 +525,11 @@ public class SmoothTelly implements TellySubmodule {
             // match hold drift direction to outward turn sign so camera sweeps monotonically without mid-air reversals
             float driftMag = Math.abs(cycleHoldYawDrift);
             cycleHoldYawDrift = deltaOut >= 0.0f ? driftMag : -driftMag;
-            float effectiveSpeed = Math.max(1250.0f, Math.min(1650.0f, config.turnSpeed));
-            long scaledOut = Math.round((1.5f * Math.abs(deltaOut) / effectiveSpeed) * 1000.0f);
+            float effectiveSpeed = Math.max(1050.0f, Math.min(1235.0f, config.turnSpeed));
+            long scaledOut = Math.round((1.334f * Math.abs(deltaOut) / effectiveSpeed) * 1000.0f);
             arcDurationMs = backStartThisJump
-                    ? Math.max(95L, Math.min(145L, scaledOut))
-                    : Math.max(115L, Math.min(cycleOutDurMs, Math.max(scaledOut, 115L)));
+                    ? Math.max(110L, Math.min(165L, scaledOut))
+                    : Math.max(140L, Math.min(cycleOutDurMs, Math.max(scaledOut, 140L)));
 
             arcTargetPitch = backStartThisJump
                     ? MathHelper.clamp_float(Math.max(arcStartPitch, 71.5f), 68.0f, 75.5f)
@@ -521,8 +557,8 @@ public class SmoothTelly implements TellySubmodule {
         if (maxPause <= 0) {
             cycleLandPauseMs = 0L;
         } else {
-            // skew ground pause across a wider natural band so takeoff cadence avoids fixed intervals
-            int cappedMax = Math.min(maxPause, 90);
+            // skew ground pause across 0..115ms so takeoff intervals distribute across multiple ticks
+            int cappedMax = Math.min(maxPause, 115);
             float u = (rng.nextFloat() + rng.nextFloat()) * 0.5f;
             cycleLandPauseMs = Math.round(u * cappedMax);
         }
@@ -532,17 +568,17 @@ public class SmoothTelly implements TellySubmodule {
 
     private void rollJumpVariance(TellyConfig config) {
         ThreadLocalRandom rng = ThreadLocalRandom.current();
-        float effectiveSpeed = Math.max(1200.0f, Math.min(1580.0f, config.turnSpeed));
-        long baseOutMs = Math.round((1.5f * 175.0f / effectiveSpeed) * 1000.0f);
-        long jitteredOut = Math.round(baseOutMs * (0.90f + rng.nextFloat() * 0.18f));
+        float effectiveSpeed = Math.max(1050.0f, Math.min(1225.0f, config.turnSpeed));
+        long baseOutMs = Math.round((1.334f * 174.5f / effectiveSpeed) * 1000.0f);
+        long jitteredOut = Math.round(baseOutMs * (0.96f + rng.nextFloat() * 0.14f));
         float relSigned = MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - initialYaw);
         float yawErr = Math.abs(relSigned);
-        cycleTurnDelayMs = yawErr > 20.0f ? 0L : rng.nextLong(6L, 28L);
-        cycleOutDurMs = Math.max(158L, Math.min(205L, jitteredOut));
-        // lengthen return arc duration into a human-plausible velocity band while completing inside ground alignment
-        float returnSpeed = Math.max(1150.0f, Math.min(1450.0f, effectiveSpeed * 0.90f));
-        long baseBackMs = Math.round((1.5f * 175.0f / returnSpeed) * 1000.0f);
-        cycleBackDurMs = Math.max(165L, Math.min(220L, Math.round(baseBackMs * (0.90f + rng.nextFloat() * 0.18f))));
+        cycleTurnDelayMs = yawErr > 20.0f ? 0L : rng.nextLong(6L, 18L);
+        cycleOutDurMs = Math.max(188L, Math.min(218L, jitteredOut));
+        // keep return angular velocity near 1050..1160 deg/s to stay below strict single-tick snap checks
+        float returnSpeed = Math.max(1020.0f, Math.min(1160.0f, effectiveSpeed * 0.94f));
+        long baseBackMs = Math.round((1.334f * 174.5f / returnSpeed) * 1000.0f);
+        cycleBackDurMs = Math.max(200L, Math.min(250L, Math.round(baseBackMs * (0.94f + rng.nextFloat() * 0.16f))));
 
         float yawMag = 173.5f + rng.nextFloat() * 3.0f;
         cycleHoldYawDrift = 4.4f + rng.nextFloat() * 2.0f;
