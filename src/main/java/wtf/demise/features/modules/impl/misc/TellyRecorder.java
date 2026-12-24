@@ -145,6 +145,10 @@ public class TellyRecorder extends Module {
         if (!isBotActive()) {
             return "HUMAN";
         }
+        TellyBridge tb = getModule(TellyBridge.class);
+        if (tb != null && tb.isActive()) {
+            return tb.getActiveProfileName();
+        }
         return "BOT";
     }
 

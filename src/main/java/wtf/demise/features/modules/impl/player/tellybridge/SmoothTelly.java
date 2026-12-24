@@ -104,20 +104,8 @@ public class SmoothTelly implements TellySubmodule {
             desiredPitch = arcStartPitch + (arcTargetPitch - arcStartPitch) * easedT;
             followPitch = desiredPitch;
         } else {
-            // sweep steadily downward and apply speed-aware clutch if predicted trajectory still lacks a landing block past 440ms
-            long airMsNow = now - jumpStartMs;
-            float frac = MathHelper.clamp_float((float) (airMsNow - 190L) / 270.0f, 0.0f, 1.0f);
-            float sched = cycleOutStartPitch + 11.5f * frac;
-            float anchorPitch = computeAnchorPitch();
-            float targetP = Math.max(sched, anchorPitch);
-            if (!hasSafeLandingBlock() && airMsNow >= 440L) {
-                double hSpd = Math.hypot(mc.thePlayer.motionX, mc.thePlayer.motionZ);
-                targetP = Math.max(targetP, hSpd >= 0.20 ? 79.0f : 77.5f);
-            }
-            if (targetP > followPitch) {
-                float maxRate = 95.0f * dtSec;
-                followPitch = Math.min(targetP, followPitch + maxRate);
-            }
+            // track visible anchor side face window smoothly and fall back to base bridge floor if dropping below step-up top
+            updateFollowPitch(now - jumpStartMs, dtSec);
             desiredPitch = followPitch;
         }
 
@@ -134,9 +122,9 @@ public class SmoothTelly implements TellySubmodule {
         if (airMs < minPlaceMs || airMs >= 560L) {
             return;
         }
-        BlockData targetBlock = TellyUtils.findChainBlock(initialYaw, bridgeY, 1, 0, 4);
-        if (targetBlock != null) {
-            tryPlace(targetBlock);
+        ChainTarget target = resolveChainTarget();
+        if (target.anchor != null) {
+            tryPlace(target.anchor, target.floorOnly);
         }
     }
 
@@ -238,25 +226,75 @@ public class SmoothTelly implements TellySubmodule {
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindRight.getKeyCode(), discrete[1] < 0.0f);
     }
 
-    private float computeAnchorPitch() {
-        BlockData anchor = TellyUtils.findChainBlock(initialYaw, bridgeY, 1, 0, 4);
-        if (anchor == null) {
-            return backStartThisJump ? 73.0f : 68.0f;
+    // resolves active chain target, dropping to base bridge floor layer if player descends past step-up height
+    private ChainTarget resolveChainTarget() {
+        BlockData tgt1 = TellyUtils.findChainBlock(initialYaw, bridgeY, 1, 1, 4);
+        BlockData tgt0 = TellyUtils.findChainBlock(initialYaw, bridgeY, 0, 0, 4);
+        boolean floorOnly = false;
+        if (mc.thePlayer.motionY < -0.05 && mc.thePlayer.posY < bridgeY + 1.85 && tgt0 != null) {
+            if (tgt1 == null || mc.thePlayer.posY < bridgeY + 1.35) {
+                floorOnly = true;
+            } else {
+                double initRad = Math.toRadians(initialYaw);
+                double fwdX = -Math.sin(initRad);
+                double fwdZ = Math.cos(initRad);
+                double leadDelta = (tgt0.pos.getX() - tgt1.pos.getX()) * fwdX + (tgt0.pos.getZ() - tgt1.pos.getZ()) * fwdZ;
+                if (leadDelta >= -0.05) {
+                    floorOnly = true;
+                }
+            }
         }
-        double initRad = Math.toRadians(initialYaw);
-        double fwdX = -Math.sin(initRad);
-        double fwdZ = Math.cos(initRad);
-        EnumFacing face = anchor.facing;
-        double targetX = anchor.pos.getX() + 0.5 + face.getFrontOffsetX() * 0.5;
-        double targetY = anchor.pos.getY() + 0.45;
-        double targetZ = anchor.pos.getZ() + 0.5 + face.getFrontOffsetZ() * 0.5;
-        double behindDist = (mc.thePlayer.posX - targetX) * fwdX + (mc.thePlayer.posZ - targetZ) * fwdZ;
-        double clampedHoriz = Math.max(0.22, behindDist);
-        double eyeY = mc.thePlayer.posY + mc.thePlayer.getEyeHeight();
-        double dropY = eyeY - targetY;
-        float pitch = (float) Math.toDegrees(Math.atan2(dropY, clampedHoriz));
-        float minP = backStartThisJump ? 64.0f : cycleOutStartPitch;
-        return MathHelper.clamp_float(pitch, minP, 76.5f);
+        BlockData chosen = (floorOnly || tgt1 == null) ? tgt0 : tgt1;
+        return new ChainTarget(chosen, floorOnly);
+    }
+
+    // keeps follow pitch inside the visible side-face pitch window so raycasts clear top faces without locking below
+    private void updateFollowPitch(long airMsNow, float dtSec) {
+        ChainTarget target = resolveChainTarget();
+        float frac = MathHelper.clamp_float((float) (airMsNow - 170L) / 250.0f, 0.0f, 1.0f);
+        float sched = cycleOutStartPitch + 12.0f * frac;
+        float anchorP = sched;
+        double behindDist = 0.0;
+        boolean allowUp = false;
+
+        if (target.anchor != null) {
+            double initRad = Math.toRadians(initialYaw);
+            double fwdX = -Math.sin(initRad);
+            double fwdZ = Math.cos(initRad);
+            EnumFacing face = target.anchor.facing;
+            double edgeX = target.anchor.pos.getX() + 0.5 + face.getFrontOffsetX() * 0.5;
+            double edgeZ = target.anchor.pos.getZ() + 0.5 + face.getFrontOffsetZ() * 0.5;
+            behindDist = (mc.thePlayer.posX - edgeX) * fwdX + (mc.thePlayer.posZ - edgeZ) * fwdZ;
+            double eyeY = mc.thePlayer.posY + mc.thePlayer.getEyeHeight();
+
+            if (behindDist > 0.04) {
+                double rawAim = Math.toDegrees(Math.atan2(eyeY - (target.anchor.pos.getY() + 0.50), behindDist));
+                double pitTop = Math.toDegrees(Math.atan2(Math.max(0.0, eyeY - (target.anchor.pos.getY() + 0.94)), behindDist));
+                double pitBot = Math.toDegrees(Math.atan2(Math.max(0.0, eyeY - (target.anchor.pos.getY() + 0.08)), behindDist));
+                float safeLo = Math.min(87.5f, (float) pitTop + 1.2f);
+                float safeHi = Math.max(safeLo, Math.min(88.0f, (float) pitBot - 0.8f));
+                anchorP = MathHelper.clamp_float((float) rawAim, safeLo, safeHi);
+                if (behindDist > 0.05 && mc.thePlayer.posY < target.anchor.pos.getY() + 1.65) {
+                    allowUp = true;
+                }
+            } else if (target.anchor.pos.getY() > bridgeY && airMsNow >= 260L) {
+                // pre-tilt before crossing step-up edge so 1 tick clears the upper top face cleanly
+                anchorP = 79.0f;
+            } else {
+                anchorP = Math.max(sched, airMsNow >= 260L ? 74.0f : sched);
+            }
+        }
+
+        float targetP = MathHelper.clamp_float(anchorP, 57.5f, 88.0f);
+        if (targetP > followPitch) {
+            float maxRate = (airMsNow >= 260L && behindDist > 0.04) ? 210.0f : 155.0f;
+            followPitch = Math.min(targetP, followPitch + maxRate * dtSec);
+        } else if (allowUp) {
+            followPitch = Math.max(targetP, followPitch - 180.0f * dtSec);
+        }
+    }
+
+    private record ChainTarget(BlockData anchor, boolean floorOnly) {
     }
 
     // integrates gravity and air drag forward up to 14 ticks to verify front, center, and back foot support
@@ -299,7 +337,7 @@ public class SmoothTelly implements TellySubmodule {
         return false;
     }
 
-    private void tryPlace(BlockData targetBlock) {
+    private void tryPlace(BlockData targetBlock, boolean floorOnly) {
         if (mc.thePlayer.getHeldItem() == null || !(mc.thePlayer.getHeldItem().getItem() instanceof ItemBlock)) {
             return;
         }
@@ -314,6 +352,9 @@ public class SmoothTelly implements TellySubmodule {
             return;
         }
         BlockPos hitPos = mop.getBlockPos();
+        if (floorOnly && hitPos.getY() > bridgeY) {
+            return;
+        }
 
         double initRad = Math.toRadians(initialYaw);
         double rightX = -Math.cos(initRad);
@@ -413,7 +454,7 @@ public class SmoothTelly implements TellySubmodule {
         float relSigned = MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - initialYaw);
         float yawErr = Math.abs(relSigned);
         cycleTurnDelayMs = yawErr > 20.0f ? 0L : rng.nextLong(5L, 15L);
-        cycleOutDurMs = Math.max(145L, Math.min(200L, jitteredOut));
+        cycleOutDurMs = Math.max(135L, Math.min(175L, jitteredOut));
         cycleBackDurMs = Math.max(115L, Math.min(150L, Math.round(cycleOutDurMs * (0.68f + rng.nextFloat() * 0.10f))));
 
         float yawMag = 176.5f + rng.nextFloat() * 2.5f;
@@ -429,7 +470,7 @@ public class SmoothTelly implements TellySubmodule {
             cycleOutYawOffset = rng.nextBoolean() ? yawMag : -yawMag;
         }
         float relaxSpread = 2.0f * (0.35f + config.aimRelax);
-        cycleOutStartPitch = MathHelper.clamp_float(60.5f + (rng.nextFloat() - 0.5f) * 2.0f * relaxSpread, 57.5f, 64.0f);
+        cycleOutStartPitch = MathHelper.clamp_float(62.0f + (rng.nextFloat() - 0.5f) * 2.0f * relaxSpread, 60.0f, 65.5f);
         outStartedThisJump = false;
     }
 }
