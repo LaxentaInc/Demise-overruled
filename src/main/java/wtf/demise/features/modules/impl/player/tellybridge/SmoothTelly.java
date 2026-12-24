@@ -23,6 +23,7 @@ public class SmoothTelly implements TellySubmodule {
     private double laneCenterZ = 0.0;
     private boolean latCorrecting = false;
     private boolean groundCorrecting = false;
+    private boolean pauseBraking = false;
     private int bridgeY = 0;
     private long jumpStartMs = 0L;
     private long landStartMs = 0L;
@@ -71,6 +72,7 @@ public class SmoothTelly implements TellySubmodule {
         laneCenterZ = Math.floor(mc.thePlayer.posZ) + 0.5;
         latCorrecting = false;
         groundCorrecting = false;
+        pauseBraking = false;
         bridgeY = (int) Math.floor(mc.thePlayer.posY - 1.0);
         rollLandingVariance(config);
         rollJumpVariance(config);
@@ -188,8 +190,8 @@ public class SmoothTelly implements TellySubmodule {
             double cosYaw = Math.cos(Math.toRadians(initialYaw));
             double aheadX = mc.thePlayer.posX - sinYaw * config.edgeThreshold;
             double aheadZ = mc.thePlayer.posZ + cosYaw * config.edgeThreshold;
-            double turnGuardX = mc.thePlayer.posX - sinYaw * 0.42;
-            double turnGuardZ = mc.thePlayer.posZ + cosYaw * 0.42;
+            double turnGuardX = mc.thePlayer.posX - sinYaw * 0.56;
+            double turnGuardZ = mc.thePlayer.posZ + cosYaw * 0.56;
             double tightX = mc.thePlayer.posX - sinYaw * 0.06;
             double tightZ = mc.thePlayer.posZ + cosYaw * 0.06;
             boolean edgeAir = mc.theWorld.getBlockState(new BlockPos(aheadX, bridgeY, aheadZ)).getBlock() instanceof BlockAir;
@@ -229,6 +231,7 @@ public class SmoothTelly implements TellySubmodule {
         } else {
             groundCorrecting = false;
         }
+        pauseBraking = onGround && pauseAtEdge;
 
         // only sprint once aligned below 25 deg and not sneaking at the edge
         boolean moveForwardKey = yawErr < 75.0f;
@@ -284,8 +287,19 @@ public class SmoothTelly implements TellySubmodule {
             projForward /= peak;
             projStrafe /= peak;
         }
+        // release directional keys while braking at a pause edge so residual backward-camera s input cannot push past the lip
+        if (mc.thePlayer.onGround && pauseBraking) {
+            double initRad = Math.toRadians(initialYaw);
+            double fwdX = -Math.sin(initRad);
+            double fwdZ = Math.cos(initRad);
+            double alongFwd = mc.thePlayer.motionX * fwdX + mc.thePlayer.motionZ * fwdZ;
+            if (Math.abs(relYawDeg) >= 35.0f || alongFwd > 0.03) {
+                projForward = 0.0f;
+                projStrafe = 0.0f;
+            }
+        }
         // lock ground movement near lane alignment when already centered so w+a/w+d cannot launch sideways on takeoff
-        if (mc.thePlayer.onGround && Math.abs(relYawDeg) < 38.0f && !groundCorrecting) {
+        if (mc.thePlayer.onGround && !pauseBraking && Math.abs(relYawDeg) < 38.0f && !groundCorrecting) {
             projForward = 1.0f;
             projStrafe = 0.0f;
         }
@@ -359,32 +373,37 @@ public class SmoothTelly implements TellySubmodule {
             double initRad = Math.toRadians(initialYaw);
             double fwdX = -Math.sin(initRad);
             double fwdZ = Math.cos(initRad);
+            double backOffDeg = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - (initialYaw + 180.0f)));
+            double cosBack = Math.max(0.35, Math.cos(Math.toRadians(backOffDeg)));
             EnumFacing face = target.anchor.facing;
             double edgeX = target.anchor.pos.getX() + 0.5 + face.getFrontOffsetX() * 0.5;
             double edgeZ = target.anchor.pos.getZ() + 0.5 + face.getFrontOffsetZ() * 0.5;
             behindDist = (mc.thePlayer.posX - edgeX) * fwdX + (mc.thePlayer.posZ - edgeZ) * fwdZ;
-            double predX = mc.thePlayer.posX + mc.thePlayer.motionX * 1.15;
-            double predZ = mc.thePlayer.posZ + mc.thePlayer.motionZ * 1.15;
+            double predX = mc.thePlayer.posX + mc.thePlayer.motionX * 1.35;
+            double predZ = mc.thePlayer.posZ + mc.thePlayer.motionZ * 1.35;
             predBehind = (predX - edgeX) * fwdX + (predZ - edgeZ) * fwdZ;
             double eyeY = mc.thePlayer.posY + mc.thePlayer.getEyeHeight();
             double predEyeY = eyeY + mc.thePlayer.motionY;
 
-            if (behindDist > 0.03) {
-                double rawAim = Math.toDegrees(Math.atan2(eyeY - (target.anchor.pos.getY() + 0.62), behindDist));
-                double pitTop = Math.toDegrees(Math.atan2(Math.max(0.0, eyeY - (target.anchor.pos.getY() + 0.94)), behindDist));
-                double pitBot = Math.toDegrees(Math.atan2(Math.max(0.0, eyeY - (target.anchor.pos.getY() + 0.10)), behindDist));
-                float safeLo = Math.min(87.5f, (float) pitTop + 1.2f);
-                safeHi = Math.max(safeLo, Math.min(88.0f, (float) pitBot - 1.5f));
+            // project horizontal distance along current camera azimuth and stay strictly inside [0.12..0.90] y of the side face
+            if (behindDist > 0.025) {
+                double effDist = behindDist / cosBack;
+                double rawAim = Math.toDegrees(Math.atan2(eyeY - (target.anchor.pos.getY() + 0.58), effDist));
+                double pitTop = Math.toDegrees(Math.atan2(Math.max(0.0, eyeY - (target.anchor.pos.getY() + 0.90)), effDist));
+                double pitBot = Math.toDegrees(Math.atan2(Math.max(0.0, eyeY - (target.anchor.pos.getY() + 0.12)), effDist));
+                float safeLo = Math.min(89.0f, (float) pitTop);
+                safeHi = Math.max(safeLo, Math.min(89.2f, (float) pitBot));
                 anchorP = MathHelper.clamp_float((float) rawAim, safeLo, safeHi);
                 if (followPitch > safeHi || mc.thePlayer.posY < target.anchor.pos.getY() + 1.65) {
                     allowUp = true;
                 }
-            } else if (predBehind > 0.03) {
-                double rawAim = Math.toDegrees(Math.atan2(predEyeY - (target.anchor.pos.getY() + 0.62), predBehind));
-                double pitTop = Math.toDegrees(Math.atan2(Math.max(0.0, predEyeY - (target.anchor.pos.getY() + 0.94)), predBehind));
-                double pitBot = Math.toDegrees(Math.atan2(Math.max(0.0, predEyeY - (target.anchor.pos.getY() + 0.10)), predBehind));
-                float safeLo = Math.min(87.5f, (float) pitTop + 1.2f);
-                safeHi = Math.max(safeLo, Math.min(88.0f, (float) pitBot - 1.5f));
+            } else if (predBehind > 0.025) {
+                double effPredDist = predBehind / cosBack;
+                double rawAim = Math.toDegrees(Math.atan2(predEyeY - (target.anchor.pos.getY() + 0.58), effPredDist));
+                double pitTop = Math.toDegrees(Math.atan2(Math.max(0.0, predEyeY - (target.anchor.pos.getY() + 0.90)), effPredDist));
+                double pitBot = Math.toDegrees(Math.atan2(Math.max(0.0, predEyeY - (target.anchor.pos.getY() + 0.12)), effPredDist));
+                float safeLo = Math.min(89.0f, (float) pitTop);
+                safeHi = Math.max(safeLo, Math.min(89.2f, (float) pitBot));
                 anchorP = MathHelper.clamp_float((float) rawAim, safeLo, safeHi);
                 if (followPitch > safeHi || mc.thePlayer.posY < target.anchor.pos.getY() + 1.65) {
                     allowUp = true;
@@ -400,12 +419,12 @@ public class SmoothTelly implements TellySubmodule {
             }
         }
 
-        float targetP = MathHelper.clamp_float(anchorP, 50.0f, 88.0f);
+        float targetP = MathHelper.clamp_float(anchorP, 55.5f, 89.2f);
         if (targetP > followPitch) {
-            float maxRate = (target.anchor != null && (predBehind > 0.03 || behindDist > 0.03)) ? 290.0f : 185.0f;
+            float maxRate = (target.anchor != null && (predBehind > 0.025 || behindDist > 0.025)) ? 320.0f : 185.0f;
             followPitch = Math.min(targetP, followPitch + maxRate * dtSec);
         } else if (allowUp) {
-            float upRate = (behindDist > 0.03 && followPitch > targetP + 3.0f) ? 420.0f : 220.0f;
+            float upRate = (behindDist > 0.025 && followPitch > targetP + 3.0f) ? 420.0f : 220.0f;
             followPitch = Math.max(targetP, followPitch - upRate * dtSec);
         }
     }
@@ -432,9 +451,9 @@ public class SmoothTelly implements TellySubmodule {
             for (int ly = bridgeY + 1; ly >= bridgeY; ly--) {
                 double top = ly + 1.0;
                 if (sy >= top - 0.15 && nextY <= top) {
-                    boolean frontSolid = !(mc.theWorld.getBlockState(new BlockPos(nextX + fwdX * 0.28, ly, nextZ + fwdZ * 0.28)).getBlock() instanceof BlockAir);
+                    boolean frontSolid = !(mc.theWorld.getBlockState(new BlockPos(nextX + fwdX * 0.34, ly, nextZ + fwdZ * 0.34)).getBlock() instanceof BlockAir);
                     boolean centerSolid = !(mc.theWorld.getBlockState(new BlockPos(nextX, ly, nextZ)).getBlock() instanceof BlockAir);
-                    boolean backSolid = !(mc.theWorld.getBlockState(new BlockPos(nextX - fwdX * 0.10, ly, nextZ - fwdZ * 0.10)).getBlock() instanceof BlockAir);
+                    boolean backSolid = !(mc.theWorld.getBlockState(new BlockPos(nextX - fwdX * 0.15, ly, nextZ - fwdZ * 0.15)).getBlock() instanceof BlockAir);
                     if (frontSolid && centerSolid && backSolid) {
                         return true;
                     }
