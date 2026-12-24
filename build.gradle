@@ -144,7 +144,7 @@ tasks.register('runClient', JavaExec) {
     // pass minecraft 1.8.9 launch arguments targeting native assets directory and custom username
     args = [
         "--version", "demise",
-        "--username", "delicate15",
+        "--username", "targetBlock",
         "--accessToken", "0",
         "--assetsDir", "${System.getProperty('user.home')}/AppData/Roaming/.minecraft/assets",
         "--assetIndex", "1.8",

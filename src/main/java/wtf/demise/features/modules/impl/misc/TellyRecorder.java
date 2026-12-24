@@ -157,6 +157,19 @@ public class TellyRecorder extends Module {
         return Mouse.isButtonDown(0) && Mouse.isButtonDown(1);
     }
 
+    // builds a compact string of active movement keys matching what the client sends this tick
+    private String formatKeys() {
+        StringBuilder sb = new StringBuilder();
+        if (mc.gameSettings.keyBindForward.isKeyDown()) sb.append('W');
+        if (mc.gameSettings.keyBindBack.isKeyDown()) sb.append('S');
+        if (mc.gameSettings.keyBindLeft.isKeyDown()) sb.append('A');
+        if (mc.gameSettings.keyBindRight.isKeyDown()) sb.append('D');
+        if (mc.gameSettings.keyBindJump.isKeyDown()) sb.append('J');
+        if (mc.gameSettings.keyBindSprint.isKeyDown()) sb.append('+');
+        if (mc.gameSettings.keyBindSneak.isKeyDown()) sb.append('_');
+        return sb.length() == 0 ? "-" : sb.toString();
+    }
+
     private float getGcdStep() {
         float sens = mc.gameSettings.mouseSensitivity * 0.6f + 0.2f;
         return sens * sens * sens * 8.0f * 0.15f;
@@ -187,6 +200,14 @@ public class TellyRecorder extends Module {
                 long pauseMs = now - lastLandMs;
                 float jumpYawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - bridgeYaw));
                 activeCycle = new CycleData(++cycleCounter, bot ? "BOT" : "HUMAN", getActiveProfile(), now, pauseMs, jumpYawErr, mc.thePlayer.rotationYaw);
+                if (writer != null) {
+                    double hSpd = Math.hypot(mc.thePlayer.motionX, mc.thePlayer.motionZ);
+                    writer.printf("#JUMP cyc=%d act=%s pause=%dms yaw=%.1f pit=%.1f relYaw=%.1f keys=%s spd=%.3f v=(%.3f,%.3f,%.3f)%n",
+                            activeCycle.id, activeCycle.actor, pauseMs,
+                            mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch,
+                            MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - bridgeYaw),
+                            formatKeys(), hSpd, mc.thePlayer.motionX, mc.thePlayer.motionY, mc.thePlayer.motionZ);
+                }
             }
         }
 
@@ -203,6 +224,14 @@ public class TellyRecorder extends Module {
                 activeCycle.landed = true;
                 activeCycle.landMs = now;
                 activeCycle.landYawErr = Math.abs(MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - bridgeYaw));
+                if (writer != null) {
+                    double hSpd = Math.hypot(mc.thePlayer.motionX, mc.thePlayer.motionZ);
+                    writer.printf("#LAND cyc=%d act=%s air=%dms yaw=%.1f pit=%.1f relYaw=%.1f keys=%s spd=%.3f v=(%.3f,%.3f,%.3f)%n",
+                            activeCycle.id, activeCycle.actor, (now - activeCycle.takeoffMs),
+                            mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch,
+                            MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - bridgeYaw),
+                            formatKeys(), hSpd, mc.thePlayer.motionX, mc.thePlayer.motionY, mc.thePlayer.motionZ);
+                }
             } else if (!onGround && mc.thePlayer.posY < bridgeY - 2.0) {
                 finishCycle(activeCycle, "FELL");
                 activeCycle = null;
@@ -302,6 +331,16 @@ public class TellyRecorder extends Module {
                     }
                 }
                 activeCycle.recordPlace(u, v, mc.thePlayer.rotationPitch);
+                if (writer != null) {
+                    long airMs = System.currentTimeMillis() - activeCycle.takeoffMs;
+                    double hSpd = Math.hypot(mc.thePlayer.motionX, mc.thePlayer.motionZ);
+                    writer.printf("#PLACE cyc=%d act=%s air=%dms yaw=%.1f pit=%.1f relYaw=%.1f keys=%s spd=%.3f v=(%.3f,%.3f,%.3f) face=%s uv=(%.2f,%.2f) gnd=%s%n",
+                            activeCycle.id, activeCycle.actor, airMs,
+                            mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch,
+                            MathHelper.wrapAngleTo180_float(mc.thePlayer.rotationYaw - bridgeYaw),
+                            formatKeys(), hSpd, mc.thePlayer.motionX, mc.thePlayer.motionY, mc.thePlayer.motionZ,
+                            dir.getName(), u, v, mc.thePlayer.onGround);
+                }
             }
         } else if (packet instanceof S08PacketPlayerPosLook && e.getState() == PacketEvent.State.INCOMING) {
             S08PacketPlayerPosLook s08 = (S08PacketPlayerPosLook) packet;
