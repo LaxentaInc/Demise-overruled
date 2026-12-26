@@ -8,11 +8,18 @@
 - Simply get the Automated build on the organisation <3
 
 # read the instructions pls. And u can NOT run the .jar file directly
-## DOWNLOAD THE JAR(To run in game) on Org: https://github.com/Colorwall/demise-releases/releases
-### How to install?
-[demise.jar](https://github.com/Colorwall/demise-releases/releases/download/v2.1.3/demise-1.8.9-all.jar)
-[demise.json](https://github.com/Colorwall/demise-releases/releases/download/v2.1.3/demise.json) 
-Let me paste screenshots, so its IMMIDIATELY CLEAR HOW TO USE THE JAR + JSON FILE AND WHERE TO PUT THEM:
+### How to install? 
+
+### DOWNLOAD demise.jar + demise.json (To run in game): https://github.com/Colorwall/demise-releases/releases
+
+- Download [demise.jar](https://github.com/Colorwall/demise-releases/releases/download/v2.1.3/demise-1.8.9-all.jar)
+
+- Also download [demise.json](https://github.com/Colorwall/demise-releases/releases/download/v2.1.3/demise.json) 
+
+- Then come back here to see what to do:
+
+Once you have BOTH files downloaded -
+Let me paste screenshots, so its IMMIDIATELY CLEAR HOW TO SET IT UP:
 
 
 ## DO " `CTRL + R` "  and PASTE " `%appdata%/.minecraft/versions` "
