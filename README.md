@@ -6,7 +6,9 @@
 ![alt text](image.png)
 ---
 - Simply get the Automated build on the organisation <3
-## Get Latest build on Org: https://github.com/Colorwall/demise-releases/releases
+
+# read the instructions pls. And u can NOT run the .jar file directly
+## DOWNLOAD THE JAR(To run in game) on Org: https://github.com/Colorwall/demise-releases/releases
 ### How to install?
 [demise.json](https://github.com/LaxentaInc/Demise-overruled/releases/download/v2.1.1/demise.json) 
 Let me paste screenshots, so its IMMIDIATELY CLEAR HOW TO USE THE JAR + JSON FILE AND WHERE TO PUT THEM:
