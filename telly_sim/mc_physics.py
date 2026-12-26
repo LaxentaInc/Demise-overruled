@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 
-# exact minecraft 1.8.9 tick constants matching EntityLivingBase and EntityPlayerSP
+# exact minecraft 1.8.9 tick constants matching entitylivingbase and entityplayersp
 GRAVITY = 0.08
 AIR_DRAG = 0.98
 GROUND_SLIP = 0.6 * 0.91  # 0.546 on standard solid blocks
@@ -39,7 +39,7 @@ def gcd_step_deg(mouse_sens: float = 1.0) -> float:
 
 
 def quantize_gcd(dyaw: float, dpitch: float, mouse_sens: float = 1.0) -> Tuple[float, float, int, int]:
-    # reproduces Entity.setAngles + mouse sensitivity truncation in 1.8.9
+    # reproduces entity.setangles + mouse sensitivity truncation in 1.8.9
     step = gcd_step_deg(mouse_sens)
     cy = int(round(dyaw / step))
     cp = int(round(dpitch / step))
@@ -176,7 +176,7 @@ class SimEntity:
 
 
 def move_entity_with_safewalk(ent: SimEntity, world: McWorld, mx: float, my: float, mz: float) -> None:
-    # mimics Entity.moveEntity including sneaking edge SafeWalk (-1.0D offset check)
+    # mimics entity.moveentity including sneaking edge safewalk (-1.0d offset check)
     if ent.on_ground and ent.sneaking:
         step = 0.05
         while mx != 0.0 and not world.colliding_aabbs(
@@ -247,7 +247,7 @@ def step_player_tick(
     sprint: bool,
     sneak: bool,
 ) -> None:
-    # matches 1.8.9 MovementInput + EntityPlayerSP.onLivingUpdate + moveEntityWithHeading
+    # matches 1.8.9 movementinput + entityplayersp.onlivingupdate + moveentitywithheading
     ent.sneaking = sneak
     ent.sprinting = sprint and not sneak
 
@@ -261,7 +261,7 @@ def step_player_tick(
     if abs(ent.vz) < 0.005:
         ent.vz = 0.0
 
-    # snapshot initial on_ground so jump ticks still apply ground slipperiness (0.546) like 1.8.9 moveEntityWithHeading
+    # snapshot initial on_ground so jump ticks still apply ground slipperiness (0.546) like 1.8.9 moveentitywithheading
     ground_at_start = ent.on_ground
 
     if jump and ground_at_start:
@@ -319,7 +319,7 @@ def simulate_subtick_rotation(
     jitter_amp: float = 0.08,
     wrap_target: bool = True,
 ) -> Tuple[float, float, float, float, float]:
-    # splits one 50ms tick into render frames matching onRender3D GCD mouse stepping
+    # splits one 50ms tick into render frames matching onrender3d gcd mouse stepping
     dt = 0.05 / subticks
     start_yaw = cur_yaw
     start_pitch = cur_pitch

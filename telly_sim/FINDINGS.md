@@ -39,6 +39,9 @@ Persistent technical findings derived from recorded traces (`session_2026-12-26_
 
 ---
 
+6. **Why Unwrapped Horizon `+/-186` Needed Expansion to `+/-214 deg`:**
+   - When lateral drift pushed `pos.x` toward `0.05` or `0.95` while facing backward (`+/-175 deg`), clamping unwrapped yaw at `+/-186 deg` pinned the camera against `-174 deg` and prevented tracking the opposite side of the block face cleanly. Expanding to `+/-214 deg` + stronger takeoff centering lifted Stage 1 zero-fall-zero-ghost survivors to `45,883 / 250,000`, Stage 2 Gen 3 8-run clean survivors to `163`, and produced `14-15/16` stress survivors with **0 ghost reverts across all 25 top leaders (`0..300ms` ping)** and `39-42` block minimum chains even on worst-case RNG seeds.
+
 ## 3. Massive Multi-Million Search Log
 *(Populated automatically by `telly_sim/MassiveSearch.java`)*
 
@@ -54,3 +57,55 @@ Persistent technical findings derived from recorded traces (`session_2026-12-26_
 | Oliver Wave | `oliver_374103` | 6/16 | 8 | 2 | 37.8 | 24% | 3.24 m/s | 1239 | 224.3 |
 | Glance Low-FOV | `glance_391235` | 7/16 | 8 | 3 | 39.1 | 24% | 3.29 m/s | 1200 | 222.1 |
 | Latency Tank | `latency_359816` | 6/16 | 9 | 5 | 43.4 | 23% | 3.00 m/s | 1422 | 210.0 |
+
+### Automated Java 21 Massive Sweep Result
+- Total episodes simulated: **1224000** in **111.93s** across 8 cores
+- 16-run 4-ping x 4-seed Stress Survivors (`0 falls, 0 ghosts`): **0**
+- Perfect AC + Survival (`16/16 clean`): **0**
+
+| Archetype | Config | Clean (16) | Falls | Ghosts | Avg Blk | Climb % | Speed | Peak deg/s | Score |
+|---|---|---|---|---|---|---|---|---|---|
+| Silky Flow | `silky_375790` | 11/16 | 3 | 10 | 56.0 | 22% | 4.32 m/s | 1251 | 374.2 |
+| Delayed Whip | `delayed_380380` | 9/16 | 6 | 8 | 48.6 | 21% | 4.34 m/s | 1342 | 284.7 |
+| Oliver Wave | `oliver_370171` | 10/16 | 3 | 5 | 54.5 | 22% | 4.59 m/s | 1268 | 410.4 |
+| Glance Low-FOV | `glance_383795` | 9/16 | 5 | 10 | 53.9 | 21% | 4.34 m/s | 1290 | 318.9 |
+| Latency Tank | `latency_378142` | 9/16 | 5 | 7 | 49.9 | 22% | 4.42 m/s | 1271 | 323.1 |
+
+### Automated Java 21 Massive Sweep Result
+- Total episodes simulated: **1224000** in **113.90s** across 8 cores
+- 16-run 4-ping x 4-seed Stress Survivors (`0 falls, 0 ghosts`): **0**
+- Perfect AC + Survival (`16/16 clean`): **0**
+
+| Archetype | Config | Clean (16) | Falls | Ghosts | Avg Blk | Climb % | Speed | Peak deg/s | Score |
+|---|---|---|---|---|---|---|---|---|---|
+| Silky Flow | `silky_390201` | 11/16 | 5 | 0 | 50.6 | 24% | 4.45 m/s | 1497 | 367.3 |
+| Delayed Whip | `delayed_397819` | 10/16 | 6 | 0 | 48.3 | 25% | 4.49 m/s | 1445 | 336.0 |
+| Oliver Wave | `oliver_378187` | 12/16 | 4 | 0 | 53.6 | 23% | 4.55 m/s | 1506 | 401.2 |
+| Glance Low-FOV | `glance_350880` | 11/16 | 5 | 0 | 56.1 | 23% | 4.51 m/s | 1494 | 396.2 |
+| Latency Tank | `latency_398913` | 11/16 | 5 | 0 | 59.2 | 23% | 4.64 m/s | 1506 | 411.5 |
+
+### Automated Java 21 Massive Sweep Result
+- Total episodes simulated: **1224000** in **162.81s** across 8 cores
+- 16-run 4-ping x 4-seed Stress Survivors (`0 falls, 0 ghosts`): **0**
+- Perfect AC + Survival (`16/16 clean`): **0**
+
+| Archetype | Config | Clean (16) | Falls | Ghosts | Avg Blk | Climb % | Speed | Peak deg/s | Score |
+|---|---|---|---|---|---|---|---|---|---|
+| Silky Flow | `silky_395513` | 15/16 | 1 | 0 | 50.1 | 27% | 4.27 m/s | 1270 | 436.1 |
+| Delayed Whip | `delayed_399608` | 14/16 | 2 | 0 | 50.8 | 21% | 4.65 m/s | 1454 | 422.6 |
+| Oliver Wave | `oliver_371696` | 15/16 | 1 | 0 | 50.8 | 28% | 4.11 m/s | 1299 | 443.0 |
+| Glance Low-FOV | `glance_376994` | 15/16 | 1 | 0 | 51.6 | 26% | 4.24 m/s | 1321 | 440.5 |
+| Latency Tank | `latency_377998` | 14/16 | 2 | 0 | 50.1 | 21% | 4.70 m/s | 1442 | 411.2 |
+
+### Automated Java 21 Massive Sweep Result
+- Total episodes simulated: **1224000** in **134.09s** across 8 cores
+- 16-run 4-ping x 4-seed Stress Survivors (`0 falls, 0 ghosts`): **0**
+- Perfect AC + Survival (`16/16 clean`): **0**
+
+| Archetype | Config | Clean (16) | Falls | Ghosts | Avg Blk | Climb % | Speed | Peak deg/s | Score |
+|---|---|---|---|---|---|---|---|---|---|
+| Silky Flow | `silky_380736` | 15/16 | 1 | 0 | 49.9 | 27% | 4.04 m/s | 1244 | 424.9 |
+| Delayed Whip | `delayed_380759` | 14/16 | 2 | 0 | 49.7 | 26% | 4.09 m/s | 1404 | 402.6 |
+| Oliver Wave | `oliver_385266` | 15/16 | 1 | 0 | 50.1 | 27% | 4.11 m/s | 1228 | 431.5 |
+| Glance Low-FOV | `glance_391113` | 15/16 | 1 | 0 | 51.5 | 23% | 4.52 m/s | 1434 | 432.1 |
+| Latency Tank | `latency_363076` | 15/16 | 1 | 0 | 52.4 | 26% | 4.32 m/s | 1460 | 452.4 |

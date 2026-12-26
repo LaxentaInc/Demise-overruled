@@ -106,7 +106,7 @@ def audit_simulation_run(
         penalties.append({"code": "EDGE_MISSES", "pts": pts, "msg": f"{reach_misses} placement frames exceeded safe reach."})
         score += pts
 
-    # compute easy visual grades for Oliver
+    # compute easy visual grades for oliver
     flow_score = 100.0
     if max_frame_deg_s > 2000:
         flow_score -= 35

@@ -54,7 +54,7 @@ def find_chain_target(
     allow_up: bool,
     step_down: bool = False,
 ) -> Optional[Tuple[Tuple[int, int, int], str, bool]]:
-    # finds the furthest reachable front block face ahead along +Z, optionally stepping UP or down
+    # finds the furthest reachable front block face ahead along +z, optionally stepping up or down
     front_z = None
     best_y = bridge_y
     search_z0 = math.floor(ent_z) - 2
@@ -206,7 +206,7 @@ def run_policy_episode(
     ping_ticks = round(ping_ms / 50.0)
 
     for tick in range(max_ticks):
-        # 1) resolve delayed server confirmations (S23 ghost revert + S08 setback risk at high ping)
+        # 1) resolve delayed server confirmations (s23 ghost revert + s08 setback risk at high ping)
         ghost_pos = None
         still_pending = []
         for pb in pending_server_blocks:
@@ -243,7 +243,7 @@ def run_policy_episode(
             ground_ticks = 0
             air_ticks += 1
 
-        # 2) exact free-fall landing predictor against actual highest placed block under z_land (bridge_y OR bridge_y-1 fallback)
+        # 2) exact free-fall landing predictor against actual highest placed block under z_land (bridge_y or bridge_y-1 fallback)
         sy_p, svy_p, sz_p, svz_p = ent.y, ent.vy, ent.z, max(0.02, ent.vz)
         rem_ticks = 0
         z_land = ent.z
@@ -283,16 +283,17 @@ def run_policy_episode(
         # 3) decide target yaw/pitch & rotation speed using continuous cum_yaw (zero +-180 bugs)
         lane_err = ent.x - 0.5
         phase = "RUN"
+        slip_fall = (not ent.on_ground) and ent.vy < 0.05 and air_ticks <= 2
         if ent.on_ground or landing_soon:
-            center_corr = clamp(-lane_err * 34.0, -16.0, 16.0)
-            target_cum_yaw = clamp(lstate["land_yaw"] * 0.5 + center_corr, -20.0, 20.0)
+            center_corr = clamp(-lane_err * 55.0, -24.0, 24.0)
+            target_cum_yaw = clamp(lstate["land_yaw"] * 0.35 + center_corr, -26.0, 26.0)
             if cfg.wrap360_mode and not ent.on_ground:
                 target_cum_yaw = cum_yaw + cycle_dir * 95.0
             target_yaw = ent.yaw + (target_cum_yaw - cum_yaw)
             target_pitch = lstate["land_pitch"]
             rot_rate = cfg.back_speed_deg_s
             phase = "PRELAND" if not ent.on_ground else "LAND"
-        elif air_ticks < jstate["out_delay"]:
+        elif air_ticks < jstate["out_delay"] and not slip_fall:
             target_yaw = ent.yaw
             target_pitch = ent.pitch
             rot_rate = cfg.turn_speed_deg_s * 0.35
@@ -313,7 +314,7 @@ def run_policy_episode(
             )
             tgt = find_chain_target(world, ent.x, ent.z, aim_base_y, allow_up, step_down=is_step_down)
             u_raw = clamp(jstate["u"] - clamp(lane_err * 0.15, -0.08, 0.08), cfg.uv_margin, 1.0 - cfg.uv_margin)
-            # aim slightly lower than top edge (0.36..0.56) on south faces so ray never clips UP corner
+            # aim slightly lower than top edge (0.36..0.56) on south faces so ray never clips up corner
             v_aim = jstate["v"] if allow_up else clamp(jstate["v"], 0.36, 0.56)
             out_side = (1.0 if cum_yaw >= 0.0 else -1.0) if abs(cum_yaw) > 55.0 else (1.0 if cycle_dir > 0 else -1.0)
             back_anchor_cum = out_side * clamp(177.0 - cfg.back_yaw_bias * 0.10, 168.0, 180.0) + clamp(jstate["yaw_off"] * 0.28, -6.0, 6.0)
@@ -324,19 +325,19 @@ def run_policy_episode(
                     dz_past = ent.z - (bpos[2] + 1.0)
                     if dz_past < 0.08:
                         target_cum_yaw = back_anchor_cum
-                        target_pitch = clamp(cfg.pitch_base + jstate["pit_off"] * 0.4, 62.0, 76.0)
+                        target_pitch = clamp(81.5 if dz_past > -0.45 else (cfg.pitch_base + jstate["pit_off"] * 0.4), 64.0, 83.5)
                     else:
                         close_blend = clamp(1.0 - dz_past / 0.55, 0.0, 0.90)
                         u_aim = u_raw * (1.0 - close_blend) + clamp(ent.x - bpos[0], 0.28, 0.72) * close_blend
                         v_eff = v_aim if dz_past > 0.45 else clamp(v_aim, 0.45, 0.62)
                         aim_y, aim_p = compute_face_aim(bpos, tface, u_aim, v_eff, (ent.x, ey, ent.z))
-                        aim_cum = back_anchor_cum + clamp(wrap180(aim_y - wrap180(back_anchor_cum)), -18.0, 18.0)
-                        target_cum_yaw = clamp(aim_cum if abs(cum_yaw) > 55.0 else back_anchor_cum, -186.0, 186.0)
+                        aim_cum = back_anchor_cum + clamp(wrap180(aim_y - wrap180(back_anchor_cum)), -28.0, 28.0)
+                        target_cum_yaw = clamp(aim_cum if abs(cum_yaw) > 55.0 else back_anchor_cum, -214.0, 214.0)
                         target_pitch = clamp(aim_p + abs(jstate["pit_off"]) * 0.10, 44.0, 88.2)
                 else:
                     aim_y, aim_p = compute_face_aim(bpos, tface, u_raw, v_aim, (ent.x, ey, ent.z))
-                    aim_cum = back_anchor_cum + clamp(wrap180(aim_y - wrap180(back_anchor_cum)), -18.0, 18.0)
-                    target_cum_yaw = clamp(aim_cum if abs(cum_yaw) > 55.0 else back_anchor_cum, -186.0, 186.0)
+                    aim_cum = back_anchor_cum + clamp(wrap180(aim_y - wrap180(back_anchor_cum)), -28.0, 28.0)
+                    target_cum_yaw = clamp(aim_cum if abs(cum_yaw) > 55.0 else back_anchor_cum, -214.0, 214.0)
                     target_pitch = clamp(aim_p + jstate["pit_off"] * 0.15, 44.0, 86.0)
                 target_yaw = ent.yaw + (target_cum_yaw - cum_yaw)
             else:
@@ -372,9 +373,10 @@ def run_policy_episode(
         # 4) raycast & try placing block while airborne before pre-land unwind
         ray = world.raycast(ent.pos(), ent.eye_height(), ent.yaw, ent.pitch, reach=4.5)
         placed_info = None
-        if (not ent.on_ground) and air_ticks >= max(2, jstate["out_delay"] + 1) and not landing_soon:
+        if (not ent.on_ground) and (air_ticks >= max(2, jstate["out_delay"] + 1) or slip_fall) and not landing_soon:
             if ray and ray["t"] == "BLK":
-                if ray["d"] > cfg.place_reach_cap:
+                ru, rv = ray["uv"]
+                if ray["d"] > cfg.place_reach_cap or ru < 0.09 or ru > 0.91 or rv < 0.10:
                     reach_misses += 1
                 else:
                     bx, by, bz = ray["p"]
@@ -387,10 +389,11 @@ def run_policy_episode(
                         and (nb[1] >= math.floor(ent.y) and nb[1] <= math.floor(ent.y + 1.8))
                     )
                     safe_x = (nb[0] == 0)
-                    # allow extending bridge_y - 1 catch blocks too when stepping down cleanly from an UP step
+                    # allow extending bridge_y - 1 catch blocks too when stepping down cleanly from an up step
                     up_cap = bridge_y + (0 if jstate["up_used"] else 1)
                     safe_y = (bridge_y - 1 <= nb[1] <= up_cap)
-                    safe_face = f != "down" and (f != "up" or (not jstate["up_used"] and nb[1] <= bridge_y + 1))
+                    up_ok = (f != "up") or ((not jstate["up_used"]) and nb[1] <= bridge_y + 1 and rem_ticks >= 3 and (not slip_fall) and ent.y >= bridge_y + 0.995 and ent.z <= bz + 0.85)
+                    safe_face = f != "down" and up_ok
                     if (not in_body) and safe_x and safe_y and safe_face and not world.is_solid(*nb):
                         is_up = (nb[1] > bridge_y) or (f == "up")
                         if not (cfg.flat_lock and nb[1] > 69):
@@ -426,7 +429,7 @@ def run_policy_episode(
                                     jstate["v"] = rng.uniform(max(0.22, m), min(0.86, 1.0 - m * 0.6))
                                     jstate["u"] = clamp(0.5 + rng.uniform(-(0.44 - m), (0.44 - m)), m, 1.0 - m)
 
-        # 5) compute WASD + sprint + sneak + jump from physical direction toward +Z (0 deg lane)
+        # 5) compute wasd + sprint + sneak + jump from physical direction toward +z (0 deg lane)
         yaw_err = abs(wrap180(ent.yaw))
         desired_x_world = clamp(-lane_err * 2.4, -0.85, 0.85)
         desired_z_world = 1.0
@@ -440,19 +443,21 @@ def run_policy_episode(
         sneak_now = False
         jump_now = False
         if ent.on_ground:
-            ahead_edge_air = not world.is_solid(math.floor(ent.x), bridge_y, math.floor(ent.z + cfg.jump_edge_thresh))
-            tight_edge_air = not world.is_solid(math.floor(ent.x), bridge_y, math.floor(ent.z + 0.14))
+            look_edge = max(cfg.jump_edge_thresh, abs(ent.vz) * 1.35)
+            look_tight = max(0.24, abs(ent.vz) * 1.55)
+            ahead_edge_air = not world.is_solid(math.floor(ent.x), bridge_y, math.floor(ent.z + look_edge))
+            tight_edge_air = not world.is_solid(math.floor(ent.x), bridge_y, math.floor(ent.z + look_tight))
             if cfg.sneak_ticks_on_land > 0 and ground_ticks <= cfg.sneak_ticks_on_land:
                 sneak_now = True
             if (ground_ticks > lstate["pause_req"] or ahead_edge_air) and yaw_err <= cfg.jump_yaw_gate and not sneak_now:
                 jump_now = True
-            elif tight_edge_air and yaw_err <= 82.0:
+            elif tight_edge_air and yaw_err <= 88.0:
                 jump_now = True
             elif cfg.sneak_ticks_on_land > 0 and ahead_edge_air and ground_ticks <= cfg.sneak_ticks_on_land:
                 sneak_now = True
-            # if dangerously close to cliff while still >82 deg unrotated, pause walk keys briefly rather than walking off
-            if tight_edge_air and (not jump_now) and yaw_err > 82.0:
-                in_fwd, in_str = 0.0, 0.0
+            if tight_edge_air and (not jump_now) and yaw_err > 88.0:
+                # pure physical wasd counter-tap while finishing turn (no synthetic velocity edit)
+                in_fwd, in_str = snap_wasd(-1.0 * cy - desired_x_world * sy, desired_x_world * cy + (-1.0) * sy)
 
         sprint_now = (not sneak_now) and (yaw_err < 78.0 or not ent.on_ground)
 
@@ -461,7 +466,7 @@ def run_policy_episode(
             land_pauses_seen.append(ground_ticks)
             cycle_jump_speeds.append(ent.h_speed())
 
-        # record tick frame before stepping to next state (matching client TraceRecorder order)
+        # record tick frame before stepping to next state (matching client tracerecorder order)
         frames.append({
             "t": tick,
             "pos": [round(ent.x, 4), round(ent.y, 4), round(ent.z, 4)],

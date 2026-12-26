@@ -156,7 +156,7 @@ def _group_streaks(all_cycles: List[dict], prof: str) -> List[List[dict]]:
 
 
 def _streak_to_replay_clip(streak: List[dict], tag_suffix: str = "") -> dict:
-    # converts consecutive real recorded cycles into normalized local coordinates (+Z forward) for the viewer
+    # converts consecutive real recorded cycles into normalized local coordinates (+z forward) for the viewer
     ticks = []
     seen_t = set()
     for c in streak:
@@ -181,7 +181,7 @@ def _streak_to_replay_clip(streak: List[dict], tag_suffix: str = "") -> dict:
         lz = dx * sin_r + dz * cos_r + 0.5
         return [round(lx, 4), round(wy - float(math.floor(t0["pos"][1])) + 70.0, 4), round(lz, 4)]
 
-    # map C08 placements by tick
+    # map c08 placements by tick
     c08_by_tick: Dict[int, List[dict]] = {}
     for c in streak:
         for pk in c["pkts"]:

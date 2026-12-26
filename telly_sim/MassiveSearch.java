@@ -387,12 +387,13 @@ public class MassiveSearch {
             double targetPitch;
             double rotRate;
 
+            boolean slipFall = (!onGround && vy < 0.05 && airTicks <= 2);
             if (onGround || landingSoon) {
-                double centerCorr = clamp(-laneErr * 36.0, -18.0, 18.0);
-                targetCumYaw = clamp(landYaw * 0.5 + centerCorr, -20.0, 20.0);
+                double centerCorr = clamp(-laneErr * 55.0, -24.0, 24.0);
+                targetCumYaw = clamp(landYaw * 0.35 + centerCorr, -26.0, 26.0);
                 targetPitch = landPitch;
                 rotRate = cfg.backSpeed;
-            } else if (airTicks < outDelay) {
+            } else if (airTicks < outDelay && !slipFall) {
                 targetCumYaw = cumYaw;
                 targetPitch = pitch;
                 rotRate = cfg.turnSpeed * 0.35;
@@ -423,10 +424,12 @@ public class MassiveSearch {
                 double outSide = (Math.abs(cumYaw) > 55.0) ? (cumYaw >= 0 ? 1.0 : -1.0) : (cycleDir > 0 ? 1.0 : -1.0);
                 double backAnchorCum = outSide * clamp(177.0 - cfg.backYawBias * 0.10, 166.0, 180.0) + clamp(yawOff * 0.28, -6.0, 6.0);
 
+                // also track blockup guard context outside find_chain so tryplace never builds accidental up walls when falling
+                boolean blockUpFace = isStepDown || slipFall || remTicks < 3;
+
                 if (frontZ > -999) {
                     int fz = frontZ;
                     while (w.isSolid(0, bestY, fz + 1) && fz < floorD(z) + 5) fz++;
-                    // only climb UP while player is still behind front edge (z <= fz + 0.85) with >= 3 air ticks to extend forward!
                     boolean isUpTgt = allowUp && (remTicks >= 3) && (z <= fz + 0.85) && !w.isSolid(0, bestY + 1, fz);
                     double uRaw = clamp(uRoll - clamp(laneErr * 0.15, -0.08, 0.08), cfg.uvMargin, 1.0 - cfg.uvMargin);
                     double vAim = isUpTgt ? vRoll : clamp(vRoll, cfg.southAimVLo, cfg.southAimVHi);
@@ -435,8 +438,9 @@ public class MassiveSearch {
                     if (!isUpTgt) {
                         double dzPast = z - (fz + 1.0);
                         if (dzPast < 0.08) {
+                            // pre-pitch down to ~80-83 deg right before crossing face edge so south hits cleanly next tick!
                             targetCumYaw = backAnchorCum;
-                            targetPitch = clamp(cfg.pitchBase + pitOff * 0.4, 62.0, 76.0);
+                            targetPitch = clamp(dzPast > -0.45 ? 81.5 : (cfg.pitchBase + pitOff * 0.4), 64.0, 83.5);
                         } else {
                             double closeBlend = clamp(1.0 - dzPast / 0.55, 0.0, 0.90);
                             double uEff = uRaw * (1.0 - closeBlend) + clamp(x, 0.28, 0.72) * closeBlend;
@@ -446,8 +450,8 @@ public class MassiveSearch {
                             double ddz = (fz + 1.0) - z;
                             double aimY = Math.toDegrees(Math.atan2(ddz, ddx)) - 90.0;
                             double aimP = clamp(-Math.toDegrees(Math.atan2(ddy, Math.hypot(ddx, ddz))), -89.5, 89.5);
-                            double aimCum = backAnchorCum + clamp(wrap180(aimY - wrap180(backAnchorCum)), -18.0, 18.0);
-                            targetCumYaw = clamp(Math.abs(cumYaw) > 55.0 ? aimCum : backAnchorCum, -186.0, 186.0);
+                            double aimCum = backAnchorCum + clamp(wrap180(aimY - wrap180(backAnchorCum)), -28.0, 28.0);
+                            targetCumYaw = clamp(Math.abs(cumYaw) > 55.0 ? aimCum : backAnchorCum, -214.0, 214.0);
                             targetPitch = clamp(aimP + Math.abs(pitOff) * 0.10, 44.0, 88.2);
                         }
                     } else {
@@ -456,8 +460,8 @@ public class MassiveSearch {
                         double ddz = (fz + vAim) - z;
                         double aimY = Math.toDegrees(Math.atan2(ddz, ddx)) - 90.0;
                         double aimP = clamp(-Math.toDegrees(Math.atan2(ddy, Math.hypot(ddx, ddz))), -89.5, 89.5);
-                        double aimCum = backAnchorCum + clamp(wrap180(aimY - wrap180(backAnchorCum)), -18.0, 18.0);
-                        targetCumYaw = clamp(Math.abs(cumYaw) > 55.0 ? aimCum : backAnchorCum, -186.0, 186.0);
+                        double aimCum = backAnchorCum + clamp(wrap180(aimY - wrap180(backAnchorCum)), -28.0, 28.0);
+                        targetCumYaw = clamp(Math.abs(cumYaw) > 55.0 ? aimCum : backAnchorCum, -214.0, 214.0);
                         targetPitch = clamp(aimP + pitOff * 0.14, 44.0, 86.0);
                     }
                 } else {
@@ -502,11 +506,12 @@ public class MassiveSearch {
                 pitN++;
             }
 
-            // try placing block while airborne before preland
-            if (!onGround && airTicks >= Math.max(2, outDelay + 1) && !landingSoon) {
+            // try placing block while airborne before preland (skip known extreme corner grazes that ghost-revert under lag)
+            if (!onGround && (airTicks >= Math.max(2, outDelay + 1) || slipFall) && !landingSoon) {
                 if (raycast(w, x, y + EYE_STANDING, z, yaw, pitch, 4.5, rayOut)) {
                     double dist = rayOut[4];
-                    if (dist > cfg.reachCap) {
+                    double rU = rayOut[5], rV = rayOut[6];
+                    if (dist > cfg.reachCap || rU < 0.09 || rU > 0.91 || rV < 0.10) {
                         res.reachMisses++;
                     } else {
                         int bx = (int) rayOut[0], by = (int) rayOut[1], bz = (int) rayOut[2], face = (int) rayOut[3];
@@ -519,7 +524,9 @@ public class MassiveSearch {
                         boolean safeX = (nbx == 0);
                         int upCap = bridgeY + (upUsed ? 0 : 1);
                         boolean safeY = (nby >= bridgeY - 1 && nby <= upCap);
-                        boolean safeFace = (face != 0) && (face != 1 || (!upUsed && nby <= bridgeY + 1));
+                        boolean allowUpNow = (!onGround) && (y >= bridgeY + 0.995) && !slipFall && remTicks >= 3 && (z <= bx + 100);
+                        boolean upOk = (face != 1) || (!upUsed && nby <= bridgeY + 1 && remTicks >= 3 && !slipFall && y >= bridgeY + 0.995 && z <= bz + 0.85);
+                        boolean safeFace = (face != 0) && upOk;
                         if (!inBody && safeX && safeY && safeFace && !w.isSolid(nbx, nby, nbz)) {
                             boolean isUp = (nby > bridgeY) || (face == 1);
                             w.set(nbx, nby, nbz, (byte) (isUp ? 2 : 1));
@@ -548,7 +555,7 @@ public class MassiveSearch {
                 }
             }
 
-            // compute discrete WASD + sprint + jump
+            // compute discrete wasd + sprint + jump
             double yawErr = Math.abs(yaw);
             double dxW = clamp(-laneErr * cfg.centerGain, -0.85, 0.85);
             double dzW = 1.0;
@@ -561,16 +568,21 @@ public class MassiveSearch {
 
             boolean jumpNow = false;
             if (onGround) {
-                boolean aheadAir = !w.isSolid(floorD(x), bridgeY, floorD(z + cfg.jumpEdgeThresh));
-                boolean tightAir = !w.isSolid(floorD(x), bridgeY, floorD(z + 0.14));
+                double lookAheadEdge = Math.max(cfg.jumpEdgeThresh, Math.abs(vz) * 1.35);
+                double lookAheadTight = Math.max(0.24, Math.abs(vz) * 1.55);
+                boolean aheadAir = !w.isSolid(floorD(x), bridgeY, floorD(z + lookAheadEdge));
+                boolean tightAir = !w.isSolid(floorD(x), bridgeY, floorD(z + lookAheadTight));
                 if ((groundTicks > pauseReq || aheadAir) && yawErr <= cfg.jumpYawGate) {
                     jumpNow = true;
-                } else if (tightAir && yawErr <= 82.0) {
+                } else if (tightAir && yawErr <= 88.0) {
                     jumpNow = true;
                 }
-                if (tightAir && !jumpNow && yawErr > 82.0) {
-                    inFwd = 0.0;
-                    inStr = 0.0;
+                if (tightAir && !jumpNow && yawErr > 88.0) {
+                    // project backward deceleration (-z) via real wasd keys while turning
+                    double bFwd = -cy * 1.0 - dxW * sy;
+                    double bStr = dxW * cy - sy * 1.0;
+                    inFwd = bFwd > 0.36 ? 1.0 : (bFwd < -0.36 ? -1.0 : 0.0);
+                    inStr = bStr > 0.36 ? 1.0 : (bStr < -0.36 ? -1.0 : 0.0);
                 }
             }
             boolean sprintNow = yawErr < 78.0 || !onGround;
@@ -994,7 +1006,7 @@ public class MassiveSearch {
         sb.append("\n  ]\n}\n");
         Files.write(Path.of("telly_sim/massive_results.json"), sb.toString().getBytes(StandardCharsets.UTF_8));
 
-        // append summary section into telly_sim/FINDINGS.md
+        // append summary section into telly_sim/findings.md
         try (BufferedWriter bw = new BufferedWriter(new FileWriter("telly_sim/FINDINGS.md", true))) {
             bw.write(String.format(Locale.ROOT, "\n### Automated Java 21 Massive Sweep Result\n- Total episodes simulated: **%d** in **%.2fs** across 8 cores\n- 16-run 4-ping x 4-seed Stress Survivors (`0 falls, 0 ghosts`): **%d**\n- Perfect AC + Survival (`16/16 clean`): **%d**\n\n| Archetype | Config | Clean (16) | Falls | Ghosts | Avg Blk | Climb %% | Speed | Peak deg/s | Score |\n|---|---|---|---|---|---|---|---|---|---|\n",
                 totalEpisodes, elapsed, ultraClean, full16Clean));
