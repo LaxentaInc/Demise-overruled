@@ -1,0 +1,43 @@
+# TellyBridge Simulation Findings & Optimization Log
+
+Persistent technical findings derived from recorded traces (`session_2026-12-26_2204_swordrip_300ms` + `session_2026-12-26_blatant_human_smooth`) and exact MC 1.8.9 simulation sweeps.
+
+---
+
+## 1. Empirical Telemetry Baselines (Real Recordings)
+
+| Profile | Cycles (Active) | Upward Climb Ratio (`up/blk`) | Avg Jump Speed (`blk/t`) | Turn-Out Delay (`ms`) | Turn-Out Peak (`deg/s`) | Return Peak (`deg/s`) | Sneak Cycles | Notes |
+|---|---|---|---|---|---|---|---|---|
+| **HUMAN** (real telly) | 52 | **44.2%** (`48/52` climbed) | 0.15-0.31 (`6.37 m/s` fast course) | 5 - 95 ms | 517 - 1701 (med `1155`) | 1659 - 2370 | **0** | Natural `up`+`south` mix (`80 up`, `96 south`), zero sneak, dynamic pitch `60-75 deg` |
+| **BLATANT** | 19 | **29.9%** (`18/19` climbed) | 0.26 - 0.31 (`5.5 m/s`) | 57 - 87 ms | 4455 - 6082 (flagged) | 1915 - 2400 | **0** | Fast because zero ground pause (`W+J` instant hop), but extreme rot snaps trigger Vulcan |
+| **SMOOTH** (reverted) | 61 | **23.8%** (`45/61` climbed) | 0.19 - 0.26 (`3.6 m/s`) | 22 - 30 ms | 1234 - 1533 (med `1252`) | 1165 - 1271 | **87/115** | Sneaks 4 ticks on every landing (`0.23 -> 0.02 blk/t`), kills momentum & looks robotic |
+
+### Anti-Cheat Signature Findings (Vulcan + Cloud Heuristics, No ML)
+1. Sword.RIP ban causes logged in `2204_swordrip_300ms`:
+   - Constant pause period (`pMs = 197..203ms`) and near-constant jump speed (`0.195..0.198`).
+   - Pitch flatline (`55.3 deg` clamp during bridging).
+   - `C0B START_SNEAKING / STOP_SPRINTING` spam every landing.
+   - Frame snap spikes (`> 2200 deg/s` or `> 72 deg/tick` or `> 120 deg` 1-tick landing return snaps like Blatant's `5000+ deg/s`).
+2. `300ms` ping failure mode (`ghost_block` + `S08`):
+   - Placing when eye-to-hit distance approaches limit (`> 4.20` with latency jitter) or grazing extreme face corners (`u < 0.07` / `u > 0.93` / `v < 0.08`) fails server ray validation -> `S23` ghost revert + `S08` velocity reset -> void fall.
+
+---
+
+## 2. MC 1.8.9 Physics & Failure Root Causes Discovered in Simulator
+
+1. **Jump Tick Friction Rule (`0.546` vs `0.91`):**
+   - `EntityLivingBase.onLivingUpdate()` calls `jump()` (which adds `+0.42` `vy` + `0.2` sprint boost WITHOUT clearing `onGround` first), and THEN `moveEntityWithHeading()` applies `ground_slip = 0.546` at the end of the jump tick. Reproducing this exact order matched real trace speeds (`0.262 -> 0.30532 blk/tick`) to 4 decimals.
+2. **Pre-Land Unwind + Trailing-Edge (`-0.30` AABB) Prediction:**
+   - Unwinding before `z_land` is covered causes over-flying the last block. Unwinding only AFTER exact free-fall trajectory `(y, vy, z, vz)` predicts solid coverage under `[floor(z_land), floor(z_land - 0.26)]` cuts falls dramatically.
+3. **Unwrapped `cum_yaw` Accumulation (`wrap_target=False`):**
+   - Passing wrapped targets near `+/-180 deg` into shortest-angle subtick rotation flips return direction into `360` spins whenever turn-out passes `180.1 deg`. Tracking continuous `cum_yaw` eliminates `360` spins completely.
+4. **Climb-Layer Shadowing (`y` outer, `z` inner) & `in_body` Step-Down Lockout:**
+   - Climbing `UP` onto `[0, bridge_y, fz]` raises `bridge_y` by `+1`. Searching `(z outer, y inner)` accidentally targeted lower `bridge_y - 1` blocks ahead instead of extending the new higher `bridge_y` layer.
+   - Aiming near top edge (`v > 0.65`) on `south` faces at shallow pitch (`< corner_pitch`) repeatedly hits `UP` instead of `south`, wasting air ticks until `ent.y < bridge_y + 1.0`, after which `in_body` blocks placing at `bridge_y`. Aiming lower on `south` (`v = 0.36..0.56`) + fast downward pitch tracking (`min ease 0.58`) + automatic step-down catch (`floor(ent.y) - 1`) solves climb transitions.
+5. **Why `Delayed Whip` Outperformed Early-Turn at High Speed (`delayed_090`: `0 falls` over 67 blocks):**
+   - Holding `1-2` ticks (`50-100ms`) forward on jump takeoff keeps jump boost straight down `x=0.5` AND clears `dz_past > 0.1` so `south` faces aren't occluded behind the `UP` face when camera finishes turning back.
+
+---
+
+## 3. Massive Multi-Million Search Log
+*(Populated automatically by `telly_sim/MassiveSearch.java`)*
