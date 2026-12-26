@@ -306,6 +306,57 @@ def step_player_tick(
     ent.vz *= slip
 
 
+def simulate_spring_rotation(
+    cur_yaw: float,
+    cur_pitch: float,
+    vel_yaw: float,
+    vel_pitch: float,
+    target_yaw: float,
+    target_pitch: float,
+    max_rate_deg_s: float,
+    omega: float,
+    mouse_sens: float,
+    subticks: int = 4,
+    wrap_target: bool = False,
+) -> Tuple[float, float, float, float, float, float, float]:
+    # critically damped 2nd-order spring rotation for c1-smooth human camera motion quantized to gcd
+    dt = 0.05 / subticks
+    start_yaw = cur_yaw
+    start_pitch = cur_pitch
+    peak_deg_s = 0.0
+    damping = 2.0 * omega
+
+    for _ in range(subticks):
+        ey = wrap180(target_yaw - cur_yaw) if wrap_target else (target_yaw - cur_yaw)
+        ep = target_pitch - cur_pitch
+        ay = (omega * omega) * ey - damping * vel_yaw
+        ap = (omega * omega) * ep - damping * vel_pitch
+        vel_yaw += ay * dt
+        vel_pitch += ap * dt
+        spd = math.hypot(vel_yaw, vel_pitch)
+        if spd > max_rate_deg_s and spd > 1e-6:
+            scale = max_rate_deg_s / spd
+            vel_yaw *= scale
+            vel_pitch *= scale
+        step_y = vel_yaw * dt
+        step_p = vel_pitch * dt
+        # stop micro-creep right near target
+        if abs(ey) < 0.15 and abs(vel_yaw) < 12.0:
+            step_y = 0.0
+            vel_yaw *= 0.2
+        if abs(ep) < 0.15 and abs(vel_pitch) < 12.0:
+            step_p = 0.0
+            vel_pitch *= 0.2
+        qy, qp, _, _ = quantize_gcd(step_y, step_p, mouse_sens)
+        cur_yaw += qy
+        cur_pitch = clamp(cur_pitch + qp, -89.9, 89.9)
+        inst_deg_s = math.hypot(qy, qp) / dt
+        if inst_deg_s > peak_deg_s:
+            peak_deg_s = inst_deg_s
+
+    return cur_yaw, cur_pitch, vel_yaw, vel_pitch, (cur_yaw - start_yaw), (cur_pitch - start_pitch), peak_deg_s
+
+
 def simulate_subtick_rotation(
     cur_yaw: float,
     cur_pitch: float,

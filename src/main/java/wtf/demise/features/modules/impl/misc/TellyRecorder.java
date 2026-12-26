@@ -167,6 +167,7 @@ public class TellyRecorder extends Module {
             appendField(sb, "displayW", mc.displayWidth);
             appendField(sb, "displayH", mc.displayHeight);
             appendField(sb, "pingMs", getTabPingMs());
+            appendField(sb, "timer", mc.timer != null ? round2(mc.timer.timerSpeed) : 1.0);
             appendField(sb, "brand", serverBrand);
             appendField(sb, "bridgeYaw", round2(bridgeYaw));
             appendField(sb, "bridgeY", bridgeY);
@@ -484,6 +485,7 @@ public class TellyRecorder extends Module {
         appendField(sb, "act", bot ? "BOT" : "HUMAN");
         appendField(sb, "prof", profile);
         appendField(sb, "pingMs", getTabPingMs());
+        appendField(sb, "timer", mc.timer != null ? round2(mc.timer.timerSpeed) : 1.0);
         appendField(sb, "s32Ms", round2(lastS32IntervalMs));
         appendVec3(sb, "pos", mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ);
         appendVec3(sb, "prevPos", mc.thePlayer.lastTickPosX, mc.thePlayer.lastTickPosY, mc.thePlayer.lastTickPosZ);
@@ -724,8 +726,10 @@ public class TellyRecorder extends Module {
         ScaledResolution sr = new ScaledResolution(mc);
         String act = bot ? ("BOT:" + getActiveProfile()) : "HUMAN";
         int color = bot ? new Color(255, 170, 60).getRGB() : Color.GREEN.getRGB();
-        String hud = String.format(Locale.ROOT, "TELLY REC [%s] Chain: %d | Best: %d | S08: %d | Ghost: %d | Ping: %dms",
-                act, chainBlocks, bestChainBlocks, totalSetbacks, totalGhostBlocks, getTabPingMs());
+        float tSpd = mc.timer != null ? mc.timer.timerSpeed : 1.0f;
+        String slowSuffix = Math.abs(tSpd - 1.0f) > 0.02f ? String.format(Locale.ROOT, " | Slow: %.2fx", tSpd) : "";
+        String hud = String.format(Locale.ROOT, "TELLY REC [%s] Chain: %d | Best: %d | S08: %d | Ghost: %d | Ping: %dms%s",
+                act, chainBlocks, bestChainBlocks, totalSetbacks, totalGhostBlocks, getTabPingMs(), slowSuffix);
         if (Fonts.interMedium != null && Fonts.interMedium.get(15) != null) {
             Fonts.interMedium.get(15).drawStringWithShadow(hud, sr.getScaledWidth() / 2.0f - 165, sr.getScaledHeight() - 62, color);
         }

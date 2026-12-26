@@ -8,6 +8,7 @@ from mc_physics import (
     SimEntity,
     clamp,
     step_player_tick,
+    simulate_spring_rotation,
     simulate_subtick_rotation,
     wrap180,
 )
@@ -161,6 +162,11 @@ def run_policy_episode(
     ground_ticks = 0
     cycle_dir = 1.0 if rng.random() < 0.5 else -1.0
     cum_yaw = 0.0  # continuous unwrapped yaw relative to 0 so +-180 crossings never glitch or 360-spin
+    vel_yaw = 0.0
+    vel_pitch = 0.0
+    last_turn_yaw = None
+    last_turn_pitch = None
+    use_spring = not (cfg.wrap360_mode or cfg.constant_timing or cfg.turn_speed_deg_s > 2500.0)
 
     # per-jump rolled variance
     def roll_jump() -> dict:
@@ -324,21 +330,30 @@ def run_policy_episode(
                 if tface == "south":
                     dz_past = ent.z - (bpos[2] + 1.0)
                     if dz_past < 0.08:
-                        target_cum_yaw = back_anchor_cum
-                        target_pitch = clamp(81.5 if dz_past > -0.45 else (cfg.pitch_base + jstate["pit_off"] * 0.4), 64.0, 83.5)
+                        # keep steady locked turn yaw (no +-30 deg ping-pong back to anchor!) while pre-pitching smoothly
+                        target_cum_yaw = last_turn_yaw if last_turn_yaw is not None else back_anchor_cum
+                        pre_p = 79.5 if dz_past > -0.45 else clamp(cfg.pitch_base + jstate["pit_off"] * 0.3, 62.0, 74.0)
+                        target_pitch = max(pre_p, last_turn_pitch - 2.0) if last_turn_pitch is not None else pre_p
                     else:
                         close_blend = clamp(1.0 - dz_past / 0.55, 0.0, 0.90)
-                        u_aim = u_raw * (1.0 - close_blend) + clamp(ent.x - bpos[0], 0.28, 0.72) * close_blend
-                        v_eff = v_aim if dz_past > 0.45 else clamp(v_aim, 0.45, 0.62)
+                        u_aim = u_raw * (1.0 - close_blend) + clamp(ent.x - bpos[0], 0.32, 0.68) * close_blend
+                        v_eff = v_aim if dz_past > 0.45 else clamp(v_aim, 0.42, 0.56)
                         aim_y, aim_p = compute_face_aim(bpos, tface, u_aim, v_eff, (ent.x, ey, ent.z))
-                        aim_cum = back_anchor_cum + clamp(wrap180(aim_y - wrap180(back_anchor_cum)), -28.0, 28.0)
-                        target_cum_yaw = clamp(aim_cum if abs(cum_yaw) > 55.0 else back_anchor_cum, -214.0, 214.0)
-                        target_pitch = clamp(aim_p + abs(jstate["pit_off"]) * 0.10, 44.0, 88.2)
+                        aim_cum = back_anchor_cum + clamp(wrap180(aim_y - wrap180(back_anchor_cum)), -24.0, 24.0)
+                        raw_yaw = clamp(aim_cum if abs(cum_yaw) > 55.0 else back_anchor_cum, -214.0, 214.0)
+                        # smooth yaw step inside turn so head never shakes left-right across blocks
+                        target_cum_yaw = (last_turn_yaw + clamp(raw_yaw - last_turn_yaw, -6.0, 6.0)) if (last_turn_yaw is not None and abs(cum_yaw) > 125.0) else raw_yaw
+                        raw_p = clamp(aim_p + abs(jstate["pit_off"]) * 0.08, 46.0, 87.5)
+                        # prevent wild pitch reversals while tracking successive south blocks
+                        target_pitch = max(raw_p, last_turn_pitch - 2.5) if (last_turn_pitch is not None and ent.vy < 0.08) else raw_p
                 else:
                     aim_y, aim_p = compute_face_aim(bpos, tface, u_raw, v_aim, (ent.x, ey, ent.z))
-                    aim_cum = back_anchor_cum + clamp(wrap180(aim_y - wrap180(back_anchor_cum)), -28.0, 28.0)
-                    target_cum_yaw = clamp(aim_cum if abs(cum_yaw) > 55.0 else back_anchor_cum, -214.0, 214.0)
-                    target_pitch = clamp(aim_p + jstate["pit_off"] * 0.15, 44.0, 86.0)
+                    aim_cum = back_anchor_cum + clamp(wrap180(aim_y - wrap180(back_anchor_cum)), -24.0, 24.0)
+                    raw_yaw = clamp(aim_cum if abs(cum_yaw) > 55.0 else back_anchor_cum, -214.0, 214.0)
+                    target_cum_yaw = (last_turn_yaw + clamp(raw_yaw - last_turn_yaw, -6.0, 6.0)) if (last_turn_yaw is not None and abs(cum_yaw) > 125.0) else raw_yaw
+                    target_pitch = clamp(aim_p + jstate["pit_off"] * 0.10, 46.0, 84.5)
+                last_turn_yaw = target_cum_yaw
+                last_turn_pitch = target_pitch
                 target_yaw = ent.yaw + (target_cum_yaw - cum_yaw)
             else:
                 target_yaw = ent.yaw + (back_anchor_cum - cum_yaw)
@@ -347,19 +362,37 @@ def run_policy_episode(
             phase = "TURN"
 
         prev_yaw = ent.yaw
-        new_cum_yaw, new_pitch, tick_dyaw, tick_dpitch, peak_deg_s = simulate_subtick_rotation(
-            cum_yaw,
-            ent.pitch,
-            cum_yaw + (target_yaw - ent.yaw),
-            target_pitch,
-            rot_rate,
-            cfg.curve_ease,
-            cfg.mouse_sens,
-            rng,
-            subticks=3,
-            jitter_amp=0.0 if cfg.constant_timing else cfg.aim_jitter,
-            wrap_target=False,
-        )
+        if use_spring:
+            # feed target directly into critically damped 2nd-order spring (c1 smooth, zero subtick white noise)
+            raw_ty = cum_yaw + (target_yaw - ent.yaw)
+            omega = clamp(38.0 + (rot_rate - 1050.0) * 0.035, 40.0, 54.0)
+            new_cum_yaw, new_pitch, vel_yaw, vel_pitch, tick_dyaw, tick_dpitch, peak_deg_s = simulate_spring_rotation(
+                cum_yaw,
+                ent.pitch,
+                vel_yaw,
+                vel_pitch,
+                raw_ty,
+                target_pitch,
+                rot_rate * 1.05,
+                omega,
+                cfg.mouse_sens,
+                subticks=4,
+                wrap_target=False,
+            )
+        else:
+            new_cum_yaw, new_pitch, tick_dyaw, tick_dpitch, peak_deg_s = simulate_subtick_rotation(
+                cum_yaw,
+                ent.pitch,
+                cum_yaw + (target_yaw - ent.yaw),
+                target_pitch,
+                rot_rate,
+                cfg.curve_ease,
+                cfg.mouse_sens,
+                rng,
+                subticks=3,
+                jitter_amp=0.0 if cfg.constant_timing else cfg.aim_jitter,
+                wrap_target=False,
+            )
         cum_yaw = new_cum_yaw
         ent.yaw = wrap180(new_cum_yaw)
         ent.pitch = new_pitch
@@ -425,9 +458,10 @@ def run_policy_episode(
                                     server_confirmed.add(nb)
 
                                 if not (cfg.flat_lock or cfg.constant_timing):
+                                    # gentle monotonic drift instead of sudden mid-air uv teleports (prevents head jitter!)
                                     m = cfg.uv_margin
-                                    jstate["v"] = rng.uniform(max(0.22, m), min(0.86, 1.0 - m * 0.6))
-                                    jstate["u"] = clamp(0.5 + rng.uniform(-(0.44 - m), (0.44 - m)), m, 1.0 - m)
+                                    jstate["v"] = clamp(jstate["v"] + 0.03, m, 0.86)
+                                    jstate["u"] = clamp(jstate["u"] + (0.04 if cycle_dir > 0 else -0.04), m, 1.0 - m)
 
         # 5) compute wasd + sprint + sneak + jump from physical direction toward +z (0 deg lane)
         yaw_err = abs(wrap180(ent.yaw))
@@ -495,6 +529,8 @@ def run_policy_episode(
         if prev_gnd and not ent.on_ground:
             if abs(wrap180(ent.yaw)) < 95.0:
                 cum_yaw = wrap180(ent.yaw)
+            last_turn_yaw = None
+            last_turn_pitch = None
             jstate = roll_jump()
         elif (not prev_gnd) and ent.on_ground:
             lstate = roll_land()

@@ -32,6 +32,22 @@ def audit_simulation_run(
     air_pitches = [f["rot"][1] for f in frames if f["gnd"] == 0]
     pitch_std = statistics.pstdev(air_pitches) if len(air_pitches) > 1 else 0.0
 
+    # detect ugly head jitter: rapid direction reversals in pitch (>2.5 deg) or yaw (>3.5 deg) during air/turn
+    pitch_revs = 0
+    yaw_revs = 0
+    for i in range(2, len(frames)):
+        f0, f1, f2 = frames[i - 2], frames[i - 1], frames[i]
+        if f1["gnd"] == 0 and f2["gnd"] == 0 and f1["phase"] in ("TURN", "PLACE") and f2["phase"] in ("TURN", "PLACE"):
+            dp1 = f1["rot"][1] - f0["rot"][1]
+            dp2 = f2["rot"][1] - f1["rot"][1]
+            if dp1 * dp2 < 0 and abs(dp1) > 2.2 and abs(dp2) > 2.2:
+                pitch_revs += 1
+            dy1 = f1["dYaw"]
+            dy2 = f2["dYaw"]
+            if dy1 * dy2 < 0 and abs(dy1) > 3.5 and abs(dy2) > 3.5:
+                yaw_revs += 1
+    head_jitter_events = pitch_revs + yaw_revs
+
     # rewards: chain blocks, balanced natural stairwave climb, sprint speed, smooth flow, natural uv spread
     score += blocks * 6.0
     if 0.16 <= up_ratio <= 0.55:
@@ -92,6 +108,11 @@ def audit_simulation_run(
         penalties.append({"code": "PITCH_FLATLINE", "pts": -95, "msg": f"Pitch flatline (std {pitch_std:.1f} deg)."})
         score -= 95.0
 
+    if head_jitter_events > 2:
+        pts = -min(260, head_jitter_events * 28)
+        penalties.append({"code": "HEAD_JITTER", "pts": pts, "msg": f"{head_jitter_events} camera jitter reversals ({pitch_revs} pitch, {yaw_revs} yaw)."})
+        score += pts
+
     # check for constant-period macro signatures across cycles
     if len(land_pauses_ticks) >= 4 and statistics.pstdev(land_pauses_ticks) == 0.0 and len(turn_delays_ticks) >= 4 and statistics.pstdev(turn_delays_ticks) == 0.0:
         penalties.append({"code": "CONSTANT_TIMING", "pts": -90, "msg": "Identical turn delay & landing ticks every jump."})
@@ -131,6 +152,7 @@ def audit_simulation_run(
         "max_frame_deg_s": round(max_frame_deg_s, 0),
         "uv_std": round(uv_std, 3),
         "pitch_std": round(pitch_std, 1),
+        "jitter_events": head_jitter_events,
         "flow_score": round(max(0.0, flow_score), 0),
         "score": round(score, 1),
         "penalties": penalties,

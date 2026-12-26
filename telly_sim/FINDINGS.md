@@ -42,7 +42,31 @@ Persistent technical findings derived from recorded traces (`session_2026-12-26_
 6. **Why Unwrapped Horizon `+/-186` Needed Expansion to `+/-214 deg`:**
    - When lateral drift pushed `pos.x` toward `0.05` or `0.95` while facing backward (`+/-175 deg`), clamping unwrapped yaw at `+/-186 deg` pinned the camera against `-174 deg` and prevented tracking the opposite side of the block face cleanly. Expanding to `+/-214 deg` + stronger takeoff centering lifted Stage 1 zero-fall-zero-ghost survivors to `45,883 / 250,000`, Stage 2 Gen 3 8-run clean survivors to `163`, and produced `14-15/16` stress survivors with **0 ghost reverts across all 25 top leaders (`0..300ms` ping)** and `39-42` block minimum chains even on worst-case RNG seeds.
 
-## 3. Massive Multi-Million Search Log
+## 3. Safe Non-Fall Angles & Geometry Reference (Verified Across 1.224M Runs)
+
+| Phase / Condition | Safe Angle / Window | Why It Prevents Falling & Flags |
+|---|---|---|
+| **Takeoff / Jump Alignment** | `yaw_err <= 24 - 38 deg`, `pitch = 17 - 26 deg` (`centerCorr = clamp(-laneErr * 55, -24, 24)`) | Keeps `+0.2` sprint-jump boost aligned down `x = 0.5` so player stays inside `[0.22..0.78]` without drifting off side edges. |
+| **Turn-Out Delay** | `1 - 2` air ticks (`50 - 100ms`), `0` if `slipFall` (`vy < 0.05`) | Holding forward `1-2` ticks clears the takeoff edge (`dzPast > 0.08`) before looking back, preventing early `UP` occlusion. |
+| **Back-Facing Block Aim Yaw** | `+/-166 to +/-179 deg` unwrapped (`+/-214 deg` max horizon for side drift, never `+/-186` wall or `360` spin) | Keeps crosshairs centered on `south` / `up` block lane without snapping across `+/-180` back-and-forth. |
+| **Air Placement Pitch Range** | `52 - 79 deg` normal chain; `80 - 85 deg` only on close-pass `south` (`dzPast in [0.08..0.45]`) | Below `52 deg` misses over top; fixed `55 deg` flatline flags AC; `> 86 deg` hits `UP` behind feet instead of extending `south`. |
+| **South Face Target Height (`v`)** | `0.36 - 0.56` (center-lower band), `u in [0.16..0.84]` | Avoids top-edge (`v > 0.65`) where `ray` clips `UP` corner and causes step-down lockout. |
+| **300ms Ping Safe Filter** | `dist <= 4.02 - 4.10`, `u in [0.09..0.91]`, `v >= 0.10` | Eliminates `S23` ghost-block reverts and `S08` setbacks at `200 - 300ms` latency (`0` ghosts across top 25 leaders). |
+| **Climb (`UP`) Safety Gate** | Max `1` up per jump, only when `remTicks >= 3` and `z <= fz + 0.85` | Prevents building an elevated wall behind toes on landing tick (`z > fz + 0.85`), which caused edge clip falls. |
+| **Pre-Land Unwind Trigger** | Start returning only after `z_land` (`-0.26` heel) is solid AND `remTicks <= 2..3` (`yaw -> ~0 deg`, `pitch -> ~20 deg`) | Prevents over-flying unplaced blocks while smoothly aligning to `< 30 deg` before landing with `0` sneak ticks. |
+| **Edge Braking Backup** | If `tightAir` (`z + max(0.24, vz*1.55)`) and `yaw_err > 88 deg` -> WASD counter-tap (`S`) instead of walking off | Saves rare late-landings cleanly with real keyboard inputs (`0` sneak, `0` velocity hacks). |
+
+### Polar (`polar.top`) Cloud Heuristics Research Notes
+- **Cloud Behavioral Engine & Mitigations:** Polar streams movement, rotation, and placement packets to a cloud statistical model rather than relying purely on rigid local tick thresholds. When flagged, it often applies delayed mitigations (throttling reach/placements/combat) before bans, so long-form behavioral consistency matters.
+- **Strict Mouse Sensitivity GCD:** Polar extracts client GCD step size dynamically from deltas (`f^3 * 1.2`). Every yaw/pitch step MUST sit accurately on the client sensitivity grid.
+- **Why Both Flat Macro AND 20Hz Head Jitter Flag Polar:**
+  - *Flat/linear curves* (zero entropy, fixed pause, flat pitch, robotic repetition) fail statistical distribution checks.
+  - *20Hz target-switching sawtooth jitter* (rapid `+18 / -20 / +15` deg/tick pitch reversals from per-block target teleporting) breaks human muscle acceleration smoothness (`C1` continuity) and stands out strongly in velocity/jerk distributions.
+- **Target Aim Architecture:** Critically damped smooth camera springs (`omega ~ 24-34 rad/s`, zero 16ms white-noise stutter) paired with **per-jump human variance** (varied delay, turn speed, arc pitch, oblique offset, natural climb rhythm, subtle low-frequency human drift).
+
+---
+
+## 4. Massive Multi-Million Search Log
 *(Populated automatically by `telly_sim/MassiveSearch.java`)*
 
 ### Automated Java 21 Massive Sweep Result
