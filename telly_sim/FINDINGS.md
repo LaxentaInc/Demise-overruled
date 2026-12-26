@@ -41,3 +41,16 @@ Persistent technical findings derived from recorded traces (`session_2026-12-26_
 
 ## 3. Massive Multi-Million Search Log
 *(Populated automatically by `telly_sim/MassiveSearch.java`)*
+
+### Automated Java 21 Massive Sweep Result
+- Total episodes simulated: **1224000** in **110.01s** across 8 cores
+- 16-run 4-ping x 4-seed Stress Survivors (`0 falls, 0 ghosts`): **0**
+- Perfect AC + Survival (`16/16 clean`): **0**
+
+| Archetype | Config | Clean (16) | Falls | Ghosts | Avg Blk | Climb % | Speed | Peak deg/s | Score |
+|---|---|---|---|---|---|---|---|---|---|
+| Silky Flow | `silky_389874` | 7/16 | 8 | 2 | 42.6 | 23% | 3.54 m/s | 1217 | 259.7 |
+| Delayed Whip | `delayed_356914` | 6/16 | 10 | 8 | 37.3 | 24% | 2.75 m/s | 1384 | 131.9 |
+| Oliver Wave | `oliver_374103` | 6/16 | 8 | 2 | 37.8 | 24% | 3.24 m/s | 1239 | 224.3 |
+| Glance Low-FOV | `glance_391235` | 7/16 | 8 | 3 | 39.1 | 24% | 3.29 m/s | 1200 | 222.1 |
+| Latency Tank | `latency_359816` | 6/16 | 9 | 5 | 43.4 | 23% | 3.00 m/s | 1422 | 210.0 |

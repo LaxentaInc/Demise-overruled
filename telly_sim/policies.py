@@ -82,7 +82,7 @@ def find_chain_target(
     while world.is_solid(0, best_y, fz + 1) and fz < math.floor(ent_z) + 5:
         fz += 1
 
-    if allow_up and ent_z - fz <= 1.25 and not world.is_solid(0, best_y + 1, fz):
+    if allow_up and ent_z <= fz + 0.85 and not world.is_solid(0, best_y + 1, fz):
         return ((0, best_y, fz), "up", True)
 
     return ((0, best_y, fz), "south", False)
@@ -309,13 +309,13 @@ def run_policy_episode(
                     safe_to_land
                     or (jstate["placed_this_air"] == 0 and ent.h_speed() < 0.265 and air_ticks <= 4)
                 )
-                and rem_ticks >= 2
+                and rem_ticks >= 3
             )
             tgt = find_chain_target(world, ent.x, ent.z, aim_base_y, allow_up, step_down=is_step_down)
             u_raw = clamp(jstate["u"] - clamp(lane_err * 0.15, -0.08, 0.08), cfg.uv_margin, 1.0 - cfg.uv_margin)
             # aim slightly lower than top edge (0.36..0.56) on south faces so ray never clips UP corner
             v_aim = jstate["v"] if allow_up else clamp(jstate["v"], 0.36, 0.56)
-            out_side = 1.0 if cycle_dir > 0 else -1.0
+            out_side = (1.0 if cum_yaw >= 0.0 else -1.0) if abs(cum_yaw) > 55.0 else (1.0 if cycle_dir > 0 else -1.0)
             back_anchor_cum = out_side * clamp(177.0 - cfg.back_yaw_bias * 0.10, 168.0, 180.0) + clamp(jstate["yaw_off"] * 0.28, -6.0, 6.0)
             if tgt is not None:
                 bpos, tface, is_up = tgt

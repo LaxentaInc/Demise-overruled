@@ -298,7 +298,9 @@ public class MassiveSearch {
         double[] rayOut = new double[7];
         double gcd = 0.6144;
 
+        int tickReached = 0;
         for (int tick = 0; tick < maxTicks; tick++) {
+            tickReached = tick + 1;
             // resolve pending server block confirmations
             for (int p = 0; p < pendCount; ) {
                 if (tick >= pendTick[p]) {
@@ -417,13 +419,15 @@ public class MassiveSearch {
                         }
                     }
                 }
-                double outSide = cycleDir > 0 ? 1.0 : -1.0;
+                // if already past 55 deg on one side (e.g. emergency step-off), turn toward nearer 180 instead of spinning 290 deg across 0
+                double outSide = (Math.abs(cumYaw) > 55.0) ? (cumYaw >= 0 ? 1.0 : -1.0) : (cycleDir > 0 ? 1.0 : -1.0);
                 double backAnchorCum = outSide * clamp(177.0 - cfg.backYawBias * 0.10, 166.0, 180.0) + clamp(yawOff * 0.28, -6.0, 6.0);
 
                 if (frontZ > -999) {
                     int fz = frontZ;
                     while (w.isSolid(0, bestY, fz + 1) && fz < floorD(z) + 5) fz++;
-                    boolean isUpTgt = allowUp && (z - fz <= 1.25) && !w.isSolid(0, bestY + 1, fz);
+                    // only climb UP while player is still behind front edge (z <= fz + 0.85) with >= 3 air ticks to extend forward!
+                    boolean isUpTgt = allowUp && (remTicks >= 3) && (z <= fz + 0.85) && !w.isSolid(0, bestY + 1, fz);
                     double uRaw = clamp(uRoll - clamp(laneErr * 0.15, -0.08, 0.08), cfg.uvMargin, 1.0 - cfg.uvMargin);
                     double vAim = isUpTgt ? vRoll : clamp(vRoll, cfg.southAimVLo, cfg.southAimVHi);
                     double eyeY = y + EYE_STANDING;
@@ -676,7 +680,7 @@ public class MassiveSearch {
             }
         }
 
-        res.avgSpeed = sumSpd / Math.max(1, maxTicks);
+        res.avgSpeed = sumSpd / Math.max(1, tickReached);
         res.maxTickYaw = maxTickYaw;
         res.maxFrameDegS = maxFrameDegS;
         res.minCycleSpd = jumps > 0 ? minJumpSpd : 0.0;
