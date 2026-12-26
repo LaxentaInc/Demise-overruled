@@ -19,15 +19,20 @@ public class AutoTool extends Module {
 
     @Override
     public void onDisable() {
-        if (wasDigging) {
+        if (wasDigging && mc.thePlayer != null) {
             mc.thePlayer.inventory.currentItem = oldSlot;
             wasDigging = false;
         }
+        wasDigging = false;
         SpoofSlotUtils.stopSpoofing();
     }
 
     @EventTarget
     public void onTick(TickEvent e) {
+        if (mc.thePlayer == null || mc.theWorld == null) {
+            wasDigging = false;
+            return;
+        }
         if (mc.gameSettings.keyBindAttack.isKeyDown() && mc.objectMouseOver != null && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK && PlayerUtils.findTool(mc.objectMouseOver.getBlockPos()) != -1) {
             if (!wasDigging) {
                 oldSlot = mc.thePlayer.inventory.currentItem;

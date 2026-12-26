@@ -87,12 +87,31 @@ public final class TellyUtils {
 
     // scans front-to-back along initial yaw over the requested y-offset range for the leading exposed forward face
     public static BlockData findChainBlock(float initialYaw, int bridgeY, int topYOffset, int bottomYOffset, int scanBackLimit) {
+        return findChainBlock(initialYaw, bridgeY, topYOffset, bottomYOffset, scanBackLimit, mc.thePlayer.posX, mc.thePlayer.posZ);
+    }
+
+    // scans the active player column first and falls back to the active lane column so lateral air drift never blinds target resolution
+    public static BlockData findChainBlock(float initialYaw, int bridgeY, int topYOffset, int bottomYOffset, int scanBackLimit, double laneCenterX, double laneCenterZ) {
         EnumFacing moveFacing = EnumFacing.fromAngle(initialYaw);
         EnumFacing backFacing = moveFacing.getOpposite();
         BlockPos feetBase = new BlockPos(mc.thePlayer.posX, bridgeY, mc.thePlayer.posZ);
+        BlockData found = scanChainColumn(feetBase, moveFacing, backFacing, topYOffset, bottomYOffset, scanBackLimit);
+        if (found != null) {
+            return found;
+        }
+        boolean alongZ = moveFacing == EnumFacing.SOUTH || moveFacing == EnumFacing.NORTH;
+        double altX = alongZ ? laneCenterX : mc.thePlayer.posX;
+        double altZ = alongZ ? mc.thePlayer.posZ : laneCenterZ;
+        BlockPos laneBase = new BlockPos(altX, bridgeY, altZ);
+        if (!laneBase.equals(feetBase)) {
+            return scanChainColumn(laneBase, moveFacing, backFacing, topYOffset, bottomYOffset, scanBackLimit);
+        }
+        return null;
+    }
 
+    private static BlockData scanChainColumn(BlockPos base, EnumFacing moveFacing, EnumFacing backFacing, int topYOffset, int bottomYOffset, int scanBackLimit) {
         for (int yOff = topYOffset; yOff >= bottomYOffset; yOff--) {
-            BlockPos plane = feetBase.up(yOff);
+            BlockPos plane = base.up(yOff);
             for (int i = -2; i <= scanBackLimit; i++) {
                 BlockPos candidateAir = plane.offset(backFacing, i);
                 BlockPos anchorSolid = candidateAir.offset(backFacing);
