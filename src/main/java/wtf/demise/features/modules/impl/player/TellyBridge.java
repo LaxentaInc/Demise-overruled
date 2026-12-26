@@ -44,6 +44,21 @@ public class TellyBridge extends Module {
         return getSelectedEngine().getProfileName();
     }
 
+    // exposes live slider config so tellyrecorder can snapshot exact simulation parameters
+    public TellyConfig getConfigSnapshot() {
+        return buildConfig();
+    }
+
+    // exposes whether both mouse buttons are required for bot activation
+    public boolean isRequireBothMouse() {
+        return requireBothMouse.get();
+    }
+
+    // exposes the selected mode string even while inactive
+    public String getSelectedModeName() {
+        return mode.get();
+    }
+
     @Override
     public void onEnable() {
         active = false;
