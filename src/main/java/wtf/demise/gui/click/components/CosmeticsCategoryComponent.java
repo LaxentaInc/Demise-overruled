@@ -6,12 +6,18 @@ import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.MathHelper;
 import org.lwjgl.opengl.GL11;
+import org.lwjglx.input.Keyboard;
 import org.lwjglx.input.Mouse;
 import wtf.demise.Demise;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleCategory;
+import wtf.demise.features.modules.impl.visual.Cape;
 import wtf.demise.gui.click.IComponent;
+import wtf.demise.gui.click.ModuleIcons;
 import wtf.demise.gui.click.PanelGui;
+import wtf.demise.gui.click.components.cosmetics.CapeGalleryPage;
+import wtf.demise.gui.click.components.cosmetics.CosmeticPage;
+import wtf.demise.gui.click.components.cosmetics.GenericCosmeticPage;
 import wtf.demise.gui.font.Fonts;
 import wtf.demise.utils.math.MathUtils;
 import wtf.demise.utils.misc.SoundUtil;
@@ -21,20 +27,32 @@ import wtf.demise.utils.render.RoundedUtils;
 
 import java.awt.*;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-// split-pane cosmetics view with live 3d player preview and spacious module cards
+// split-pane cosmetics view: live 3d preview on left, page-based browser on right
 @Getter
 public class CosmeticsCategoryComponent implements IComponent {
     private static final Color PREVIEW_BG = new Color(250, 247, 241, 165);
+    private static final Color CARD_BG = new Color(250, 247, 241, 175);
     private static final Color PREVIEW_BORDER = new Color(214, 204, 186, 170);
+    private static final Color BORDER_HOVER = new Color(185, 56, 41, 190);
     private static final Color PILL_BG = new Color(242, 236, 224, 195);
     private static final Color PILL_ACTIVE = new Color(185, 56, 41, 30);
     private static final Color ACCENT = new Color(185, 56, 41, 255);
     private static final Color TEXT_PRIMARY = new Color(28, 25, 23, 255);
     private static final Color TEXT_MUTED = new Color(110, 102, 95, 255);
+    private static final Color TRACK_OFF = new Color(200, 190, 174, 185);
+    private static final Color KNOB = new Color(252, 250, 246, 245);
 
-    private final List<ModuleComponent> moduleComponents = new ArrayList<>();
+    private static final float CARD_H = 38.0f;
+    private static final float CARD_GAP = 7.0f;
+
+    private final List<Module> cosmeticModules = new ArrayList<>();
+    private final Map<Module, CosmeticPage> pageCache = new HashMap<>();
+    private CosmeticPage activePage = null;
+
     private float scrollOffset = 0.0f;
     private float targetScrollOffset = 0.0f;
     private float maxScroll = 0.0f;
@@ -43,13 +61,20 @@ public class CosmeticsCategoryComponent implements IComponent {
     private float spinYaw = 0.0f;
 
     public CosmeticsCategoryComponent() {
-        for (Module module : Demise.INSTANCE.getModuleManager().getModulesByCategory(ModuleCategory.Cosmetics)) {
-            moduleComponents.add(new ModuleComponent(module, ModuleCategory.Cosmetics));
-        }
+        cosmeticModules.addAll(Demise.INSTANCE.getModuleManager().getModulesByCategory(ModuleCategory.Cosmetics));
     }
 
     public void initCategory() {
-        moduleComponents.forEach(ModuleComponent::initCategory);
+        activePage = null;
+    }
+
+    private CosmeticPage getOrCreatePage(Module module) {
+        return pageCache.computeIfAbsent(module, m -> {
+            if (m instanceof Cape cape) {
+                return new CapeGalleryPage(cape);
+            }
+            return new GenericCosmeticPage(m);
+        });
     }
 
     private float[] layoutBounds() {
@@ -79,75 +104,29 @@ public class CosmeticsCategoryComponent implements IComponent {
         float totalH = b[3];
         float previewW = b[4];
 
-        // left live 3d preview showcase
         if (previewW > 0.0f) {
-            RoundedUtils.drawRoundOutline(startX, startY, previewW, totalH, 6.0f, 0.8f, PREVIEW_BG, PREVIEW_BORDER);
-
-            int activeCount = 0;
-            for (ModuleComponent mcComp : moduleComponents) {
-                if (mcComp.getModule().isEnabled()) activeCount++;
-            }
-
-            Fonts.outfitMedium.get(14.5f).drawString("Preview", startX + 10.0f, startY + 9.0f, TEXT_PRIMARY.getRGB());
-            String badge = activeCount + " on";
-            float badgeW = Fonts.outfitRegular.get(11.5f).getStringWidth(badge) + 10.0f;
-            RoundedUtils.drawRound(startX + previewW - badgeW - 8.0f, startY + 8.0f, badgeW, 14.0f, 4.0f, PILL_ACTIVE);
-            Fonts.outfitMedium.get(11.5f).drawString(badge, startX + previewW - badgeW - 3.0f, startY + 10.5f, ACCENT.getRGB());
-
-            Minecraft mc = Minecraft.getMinecraft();
-            if (mc.thePlayer != null) {
-                float entX = startX + previewW / 2.0f;
-                float entY = startY + totalH * 0.66f;
-                float scale = Math.min(54.0f, totalH * 0.20f);
-
-                float savedYaw = mc.thePlayer.rotationYaw;
-                float savedPrevYaw = mc.thePlayer.prevRotationYaw;
-                float savedRenderYaw = mc.thePlayer.renderYawOffset;
-                float savedHeadYaw = mc.thePlayer.rotationYawHead;
-
-                if (autoSpin) {
-                    spinYaw = (spinYaw + 1.4f) % 360.0f;
-                }
-                float yawOffset = (showBack ? 180.0f : 0.0f) + (autoSpin ? spinYaw : 0.0f);
-
-                GlStateManager.pushMatrix();
-                GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
-                mc.thePlayer.renderYawOffset = 180.0f + yawOffset;
-                mc.thePlayer.rotationYaw = 180.0f + yawOffset;
-                mc.thePlayer.prevRotationYaw = 180.0f + yawOffset;
-                mc.thePlayer.rotationYawHead = 180.0f + yawOffset;
-
-                float lookX = autoSpin ? 0.0f : (entX - mouseX) * 0.35f;
-                float lookY = autoSpin ? 0.0f : (entY - 50.0f - mouseY) * 0.35f;
-                GuiInventory.drawEntityOnScreen(entX, entY, scale, lookX, lookY, mc.thePlayer);
-                GlStateManager.popMatrix();
-
-                mc.thePlayer.rotationYaw = savedYaw;
-                mc.thePlayer.prevRotationYaw = savedPrevYaw;
-                mc.thePlayer.renderYawOffset = savedRenderYaw;
-                mc.thePlayer.rotationYawHead = savedHeadYaw;
-            } else {
-                Fonts.outfitRegular.get(12.0f).drawCenteredString("Join a world", startX + previewW / 2.0f, startY + totalH * 0.45f, TEXT_MUTED.getRGB());
-                Fonts.outfitRegular.get(12.0f).drawCenteredString("for live preview", startX + previewW / 2.0f, startY + totalH * 0.51f, TEXT_MUTED.getRGB());
-            }
-
-            // front/back and spin toggle pills
-            drawTogglePill(backButtonRect(startX, startY, previewW, totalH), showBack ? "Back" : "Front", showBack, mouseX, mouseY);
-            drawTogglePill(spinButtonRect(startX, startY, previewW, totalH), "Spin", autoSpin, mouseX, mouseY);
+            drawPreviewPane(startX, startY, previewW, totalH, mouseX, mouseY);
         }
 
-        // right scrollable cosmetics card stack
         float listX = previewW > 0.0f ? startX + previewW + 10.0f : startX;
         float listW = previewW > 0.0f ? totalW - previewW - 10.0f : totalW;
 
-        handleScroll(listX, startY, listW, totalH, mouseX, mouseY);
-
-        float contentH = 0.0f;
-        float gap = 7.0f;
-        for (ModuleComponent comp : moduleComponents) {
-            contentH += comp.computeCardHeight() + gap;
+        if (activePage != null) {
+            activePage.drawPage(listX, startY, listW, totalH, mouseX, mouseY);
+            return;
         }
+
+        // overview list of cosmetic items that open dedicated pages on click
+        float contentH = cosmeticModules.size() * (CARD_H + CARD_GAP);
         maxScroll = Math.max(0.0f, contentH - totalH);
+
+        if (MouseUtils.isHovered(listX, startY, listW, totalH, mouseX, mouseY)) {
+            int wheel = Mouse.getDWheel();
+            if (wheel != 0) {
+                targetScrollOffset -= (wheel > 0 ? 22.0f : -22.0f);
+                targetScrollOffset = MathHelper.clamp_float(targetScrollOffset, 0.0f, maxScroll);
+            }
+        }
         targetScrollOffset = MathHelper.clamp_float(targetScrollOffset, 0.0f, maxScroll);
         scrollOffset = MathUtils.interpolate(scrollOffset, targetScrollOffset, 0.25f);
 
@@ -155,19 +134,91 @@ public class CosmeticsCategoryComponent implements IComponent {
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
 
         float curY = startY - scrollOffset;
-        for (ModuleComponent comp : moduleComponents) {
-            float cardH = comp.computeCardHeight();
-            comp.setX(listX);
-            comp.setY(curY);
-            comp.setWidth(listW);
-            comp.setHeight(cardH);
-            if (curY + cardH >= startY - 4.0f && curY <= startY + totalH + 4.0f) {
-                comp.drawCard(mouseX, mouseY, false);
+        for (Module mod : cosmeticModules) {
+            if (curY + CARD_H >= startY - 4.0f && curY <= startY + totalH + 4.0f) {
+                drawOverviewCard(mod, listX, curY, listW, mouseX, mouseY);
             }
-            curY += cardH + gap;
+            curY += CARD_H + CARD_GAP;
         }
 
         GL11.glDisable(GL11.GL_SCISSOR_TEST);
+    }
+
+    private void drawOverviewCard(Module mod, float x, float y, float w, int mouseX, int mouseY) {
+        boolean hovered = MouseUtils.isHovered(x, y, w, CARD_H, mouseX, mouseY);
+        RoundedUtils.drawRoundOutline(x, y, w, CARD_H, 5.0f, 0.8f, CARD_BG, hovered ? BORDER_HOVER : PREVIEW_BORDER);
+
+        RenderUtils.drawImage(ModuleIcons.get(mod, ModuleCategory.Cosmetics), x + 9.0f, y + (CARD_H - 15.0f) / 2.0f,
+                15, 15, mod.isEnabled() ? ACCENT.getRGB() : TEXT_MUTED.getRGB());
+
+        float textX = x + 31.0f;
+        Fonts.outfitMedium.get(15.5f).drawString(mod.getName(), textX, y + 6.5f, TEXT_PRIMARY.getRGB());
+        String sub = mod instanceof Cape c ? "Active: " + c.capeMode.get() + (c.capeMode.is("Minecraft") ? " / " + c.mcMode.get() : "") : mod.getDescription();
+        Fonts.outfitRegular.get(11.5f).drawString(sub, textX, y + 21.0f, TEXT_MUTED.getRGB());
+
+        // open page hint + master toggle switch
+        Fonts.outfitRegular.get(11.5f).drawString(">", x + w - 42.0f, y + 14.0f, ACCENT.getRGB());
+
+        float switchX = x + w - 28.0f;
+        float switchY = y + (CARD_H - 11.0f) / 2.0f;
+        RoundedUtils.drawRound(switchX, switchY, 20.0f, 11.0f, 5.5f, mod.isEnabled() ? ACCENT : TRACK_OFF);
+        float knobX = mod.isEnabled() ? switchX + 10.5f : switchX + 1.5f;
+        RoundedUtils.drawRound(knobX, switchY + 1.5f, 8.0f, 8.0f, 4.0f, KNOB);
+    }
+
+    private void drawPreviewPane(float startX, float startY, float previewW, float totalH, int mouseX, int mouseY) {
+        RoundedUtils.drawRoundOutline(startX, startY, previewW, totalH, 6.0f, 0.8f, PREVIEW_BG, PREVIEW_BORDER);
+
+        int activeCount = 0;
+        for (Module mod : cosmeticModules) {
+            if (mod.isEnabled()) activeCount++;
+        }
+
+        Fonts.outfitMedium.get(14.5f).drawString("Preview", startX + 10.0f, startY + 9.0f, TEXT_PRIMARY.getRGB());
+        String badge = activeCount + " on";
+        float badgeW = Fonts.outfitRegular.get(11.5f).getStringWidth(badge) + 10.0f;
+        RoundedUtils.drawRound(startX + previewW - badgeW - 8.0f, startY + 8.0f, badgeW, 14.0f, 4.0f, PILL_ACTIVE);
+        Fonts.outfitMedium.get(11.5f).drawString(badge, startX + previewW - badgeW - 3.0f, startY + 10.5f, ACCENT.getRGB());
+
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.thePlayer != null) {
+            float entX = startX + previewW / 2.0f;
+            float entY = startY + totalH * 0.66f;
+            float scale = Math.min(54.0f, totalH * 0.20f);
+
+            float savedYaw = mc.thePlayer.rotationYaw;
+            float savedPrevYaw = mc.thePlayer.prevRotationYaw;
+            float savedRenderYaw = mc.thePlayer.renderYawOffset;
+            float savedHeadYaw = mc.thePlayer.rotationYawHead;
+
+            if (autoSpin) {
+                spinYaw = (spinYaw + 1.4f) % 360.0f;
+            }
+            float yawOffset = (showBack ? 180.0f : 0.0f) + (autoSpin ? spinYaw : 0.0f);
+
+            GlStateManager.pushMatrix();
+            GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
+            mc.thePlayer.renderYawOffset = 180.0f + yawOffset;
+            mc.thePlayer.rotationYaw = 180.0f + yawOffset;
+            mc.thePlayer.prevRotationYaw = 180.0f + yawOffset;
+            mc.thePlayer.rotationYawHead = 180.0f + yawOffset;
+
+            float lookX = autoSpin ? 0.0f : (entX - mouseX) * 0.35f;
+            float lookY = autoSpin ? 0.0f : (entY - 50.0f - mouseY) * 0.35f;
+            GuiInventory.drawEntityOnScreen(entX, entY, scale, lookX, lookY, mc.thePlayer);
+            GlStateManager.popMatrix();
+
+            mc.thePlayer.rotationYaw = savedYaw;
+            mc.thePlayer.prevRotationYaw = savedPrevYaw;
+            mc.thePlayer.renderYawOffset = savedRenderYaw;
+            mc.thePlayer.rotationYawHead = savedHeadYaw;
+        } else {
+            Fonts.outfitRegular.get(12.0f).drawCenteredString("Join a world", startX + previewW / 2.0f, startY + totalH * 0.45f, TEXT_MUTED.getRGB());
+            Fonts.outfitRegular.get(12.0f).drawCenteredString("for live preview", startX + previewW / 2.0f, startY + totalH * 0.51f, TEXT_MUTED.getRGB());
+        }
+
+        drawTogglePill(backButtonRect(startX, startY, previewW, totalH), showBack ? "Back" : "Front", showBack, mouseX, mouseY);
+        drawTogglePill(spinButtonRect(startX, startY, previewW, totalH), "Spin", autoSpin, mouseX, mouseY);
     }
 
     private void drawTogglePill(float[] r, String label, boolean active, int mouseX, int mouseY) {
@@ -176,15 +227,6 @@ public class CosmeticsCategoryComponent implements IComponent {
         Color border = (active || hovered) ? ACCENT : PREVIEW_BORDER;
         RoundedUtils.drawRoundOutline(r[0], r[1], r[2], r[3], 4.0f, 0.7f, bg, border);
         Fonts.outfitMedium.get(12.0f).drawCenteredString(label, r[0] + r[2] / 2.0f, r[1] + (r[3] - Fonts.outfitMedium.get(12.0f).getHeight()) / 2.0f + 0.5f, active ? ACCENT.getRGB() : TEXT_PRIMARY.getRGB());
-    }
-
-    private void handleScroll(float x, float y, float w, float h, int mouseX, int mouseY) {
-        if (!MouseUtils.isHovered(x, y, w, h, mouseX, mouseY)) return;
-        int wheel = Mouse.getDWheel();
-        if (wheel != 0) {
-            targetScrollOffset -= (wheel > 0 ? 22.0f : -22.0f);
-            targetScrollOffset = MathHelper.clamp_float(targetScrollOffset, 0.0f, maxScroll);
-        }
     }
 
     @Override
@@ -215,25 +257,45 @@ public class CosmeticsCategoryComponent implements IComponent {
         float listW = previewW > 0.0f ? totalW - previewW - 10.0f : totalW;
         if (!MouseUtils.isHovered(listX, startY, listW, totalH, mouseX, mouseY)) return;
 
-        for (ModuleComponent comp : moduleComponents) {
-            if (MouseUtils.isHovered(comp.getX(), comp.getY(), comp.getWidth(), comp.getHeight(), mouseX, mouseY)) {
-                comp.mouseClicked(mouseX, mouseY, mouseButton);
+        if (activePage != null) {
+            if (activePage.mouseClicked(listX, startY, listW, totalH, mouseX, mouseY, mouseButton)) {
+                activePage = null;
+            }
+            return;
+        }
+
+        float curY = startY - scrollOffset;
+        for (Module mod : cosmeticModules) {
+            if (MouseUtils.isHovered(listX, curY, listW, CARD_H, mouseX, mouseY)) {
+                float switchX = listX + listW - 30.0f;
+                if (mouseButton == 0 && mouseX >= switchX) {
+                    mod.toggle();
+                    SoundUtil.playSound("demise.tick");
+                } else {
+                    activePage = getOrCreatePage(mod);
+                    SoundUtil.playSound("demise.tick");
+                }
                 return;
             }
+            curY += CARD_H + CARD_GAP;
         }
     }
 
     @Override
     public void mouseReleased(int mouseX, int mouseY, int state) {
-        for (ModuleComponent comp : moduleComponents) {
-            comp.mouseReleased(mouseX, mouseY, state);
+        if (activePage != null) {
+            activePage.mouseReleased(mouseX, mouseY, state);
         }
     }
 
     @Override
     public void keyTyped(char typedChar, int keyCode) {
-        for (ModuleComponent comp : moduleComponents) {
-            comp.keyTyped(typedChar, keyCode);
+        if (activePage != null) {
+            if (keyCode == Keyboard.KEY_BACK && !PanelGui.bindingListening) {
+                activePage = null;
+                return;
+            }
+            activePage.keyTyped(typedChar, keyCode);
         }
     }
 }
