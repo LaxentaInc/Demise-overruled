@@ -57,6 +57,9 @@ public final class BridgeRotator {
     private float computeTargetYaw(BridgeState state) {
         float backYaw = MathHelper.wrapAngleTo180_float(state.laneYaw + 180.0f);
         if (state.phase == Phase.MOONWALK) {
+            if (state.moonwalkSideways && !state.isDiagonal) {
+                return MathHelper.wrapAngleTo180_float(backYaw + state.moonwalkSideSign * 38.0f + state.yawBiasDeg * 0.35f);
+            }
             return MathHelper.wrapAngleTo180_float(backYaw + state.yawBiasDeg * 0.35f);
         }
         if (state.phase == Phase.NINJA && !state.isDiagonal) {

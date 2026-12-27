@@ -83,10 +83,15 @@ public final class BridgeState {
         }
     }
 
+    public boolean moonwalkSideways = false;
+    public float moonwalkSideSign = 1.0f;
+
     public void rollHumanVariance() {
         ThreadLocalRandom rng = ThreadLocalRandom.current();
         yawBiasDeg = (float) rng.nextDouble(-7.5, 7.5);
         pitchBiasDeg = (float) rng.nextDouble(-1.8, 1.8);
+        moonwalkSideways = rng.nextBoolean();
+        moonwalkSideSign = rng.nextBoolean() ? 1.0f : -1.0f;
     }
 
     // advances between ninja and moonwalk bursts in auto-mix mode
@@ -126,7 +131,7 @@ public final class BridgeState {
         return (mc.thePlayer.posX - anchorX) * rightX + (mc.thePlayer.posZ - anchorZ) * rightZ;
     }
 
-    // estimates remaining distance inside the current block before stepping onto air ahead
+    // estimates remaining distance from the player's actual 0.26 hitbox footprint before stepping onto air
     public double computeEdgeDistance() {
         if (mc.thePlayer == null || mc.theWorld == null) {
             return 1.0;
@@ -135,12 +140,11 @@ public final class BridgeState {
         double fwdX = -Math.sin(rad);
         double fwdZ = Math.cos(rad);
 
-        for (double probe = 0.05; probe <= 0.65; probe += 0.05) {
-            BlockPos check = new BlockPos(
-                    mc.thePlayer.posX + fwdX * probe,
-                    bridgeY,
-                    mc.thePlayer.posZ + fwdZ * probe
-            );
+        for (double probe = 0.04; probe <= 0.65; probe += 0.04) {
+            // probe from the trailing edge of the player's 0.26 hitbox
+            double testX = mc.thePlayer.posX + fwdX * (probe - 0.24);
+            double testZ = mc.thePlayer.posZ + fwdZ * (probe - 0.24);
+            BlockPos check = new BlockPos(testX, bridgeY, testZ);
             if (mc.theWorld.getBlockState(check).getBlock() instanceof BlockAir) {
                 return probe;
             }
@@ -148,12 +152,27 @@ public final class BridgeState {
         return 0.65;
     }
 
+    // checks whether the player's actual 0.25 aabb footprint has zero solid support underneath
     public boolean isSupportAirUnderFeet() {
         if (mc.thePlayer == null || mc.theWorld == null) {
             return false;
         }
-        BlockPos under = new BlockPos(mc.thePlayer.posX, bridgeY, mc.thePlayer.posZ);
-        return mc.theWorld.getBlockState(under).getBlock() instanceof BlockAir;
+        double r = 0.25;
+        double px = mc.thePlayer.posX;
+        double pz = mc.thePlayer.posZ;
+        double[][] corners = {
+                {px - r, pz - r},
+                {px + r, pz - r},
+                {px - r, pz + r},
+                {px + r, pz + r}
+        };
+        for (double[] c : corners) {
+            BlockPos pos = new BlockPos(c[0], bridgeY, c[1]);
+            if (!(mc.theWorld.getBlockState(pos).getBlock() instanceof BlockAir)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // finds the leading solid block face to place against along cardinal or diagonal laneYaw
