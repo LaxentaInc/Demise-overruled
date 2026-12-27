@@ -107,7 +107,7 @@ import wtf.demise.events.impl.misc.StaticTickEvent;
 import wtf.demise.events.impl.misc.TickEvent;
 import wtf.demise.features.modules.impl.combat.TickBase;
 import wtf.demise.features.modules.impl.legit.HitSelect;
-import wtf.demise.features.modules.impl.player.AutoBridge;
+import wtf.demise.features.modules.impl.movement.AutoBridge;
 import wtf.demise.gui.mainmenu.GuiMainMenu;
 import wtf.demise.utils.render.RenderUtils;
 import wtf.demise.utils.render.VideoBackground;
