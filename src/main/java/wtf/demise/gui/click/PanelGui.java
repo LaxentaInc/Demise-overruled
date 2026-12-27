@@ -239,8 +239,8 @@ public class PanelGui extends GuiScreen {
         RoundedUtils.drawRoundOutline(posX, posY, width, height, 10.0f, 1.0f, new Color(0, 0, 0, 0), BORDER_WINDOW);
 
         // brand wordmark: display heading lockup on translucent paper
-        Fonts.brokenDetroit.get(22.0f).drawString("DEMISE", posX + 14.0f, posY + 6.5f, TEXT_PRIMARY.getRGB());
-        Fonts.outfitRegular.get(10.5f).drawString("OVERRULED", posX + 14.5f, posY + 24.0f, ACCENT_CYAN.getRGB());
+        Fonts.brokenDetroit.get(26.0f).drawString("DEMISE", posX + 14.0f, posY + 5.5f, TEXT_PRIMARY.getRGB());
+        Fonts.faceYourFears.get(12.5f).drawString("OVERRULED", posX + 14.5f, posY + 25.5f, ACCENT_CYAN.getRGB());
 
         // ---- navigation ----
         float itemY = posY + NAV_START;
