@@ -8,7 +8,7 @@ import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.player.*;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
-import wtf.demise.features.modules.impl.player.Scaffold;
+import wtf.demise.features.modules.impl.movement.Scaffold;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.ModeValue;
 import wtf.demise.features.values.impl.SliderValue;
