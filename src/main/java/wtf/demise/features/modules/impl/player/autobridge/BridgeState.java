@@ -9,15 +9,13 @@ import wtf.demise.features.modules.impl.player.tellybridge.TellyUtils.BlockData;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-// tracks travel lane, cardinal/diagonal orientation, edge proximity, and phase transitions for autobridge
+// tracks travel lane, cardinal/diagonal orientation, edge proximity, and ground bridging phases
 public final class BridgeState {
     private static final Minecraft mc = Minecraft.getMinecraft();
 
     public enum Phase {
-        OPENING_JUMP,
         NINJA,
-        MOONWALK,
-        JUMP_CLIMB
+        MOONWALK
     }
 
     public Phase phase = Phase.NINJA;
@@ -33,15 +31,13 @@ public final class BridgeState {
     public int sneakTicksRemaining = 0;
     public int moonwalkStrafeDir = 1;
     public int moonwalkFlipTicks = 3;
-    public int openingTicks = 0;
     public int tickCounter = 0;
-    public int lastJumpTick = -100;
 
     public boolean edgeClutchActive = false;
-    public boolean wasOnGround = true;
     public int placedCount = 0;
     public long lastPlaceMs = 0L;
     public float yawBiasDeg = 0.0f;
+    public float pitchBiasDeg = 0.0f;
 
     public void resetOnActivate(String mode, boolean autoDiagonal) {
         if (mc.thePlayer == null) {
@@ -69,35 +65,31 @@ public final class BridgeState {
         sneakTicksRemaining = 0;
         moonwalkStrafeDir = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
         moonwalkFlipTicks = 3;
-        openingTicks = 0;
         tickCounter = 0;
-        lastJumpTick = -100;
         edgeClutchActive = false;
-        wasOnGround = mc.thePlayer.onGround;
         placedCount = 0;
         lastPlaceMs = 0L;
-        rollYawBias();
+        rollHumanVariance();
 
-        if ("Ninja".equalsIgnoreCase(mode)) {
-            phase = Phase.NINJA;
-            phaseBlocksRemaining = 999;
-        } else if ("Moonwalk".equalsIgnoreCase(mode)) {
+        if ("Moonwalk".equalsIgnoreCase(mode)) {
             phase = Phase.MOONWALK;
             phaseBlocksRemaining = 999;
-        } else if ("Jump-Climb".equalsIgnoreCase(mode)) {
-            phase = Phase.JUMP_CLIMB;
+        } else if ("Ninja".equalsIgnoreCase(mode)) {
+            phase = Phase.NINJA;
             phaseBlocksRemaining = 999;
         } else {
-            phase = Phase.OPENING_JUMP;
-            phaseBlocksRemaining = ThreadLocalRandom.current().nextInt(1, 3);
+            phase = Phase.NINJA;
+            phaseBlocksRemaining = ThreadLocalRandom.current().nextInt(3, 7);
         }
     }
 
-    public void rollYawBias() {
-        yawBiasDeg = (float) ThreadLocalRandom.current().nextDouble(-10.0, 10.0);
+    public void rollHumanVariance() {
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+        yawBiasDeg = (float) rng.nextDouble(-7.5, 7.5);
+        pitchBiasDeg = (float) rng.nextDouble(-1.8, 1.8);
     }
 
-    // advances to the next human bridging phase when auto-mix completes a burst
+    // advances between ninja and moonwalk bursts in auto-mix mode
     public void onBlockPlaced(BlockPos placedPos, String mode) {
         placedCount++;
         lastPlaceMs = System.currentTimeMillis();
@@ -112,43 +104,18 @@ public final class BridgeState {
 
         phaseBlocksRemaining--;
         if (phaseBlocksRemaining <= 0) {
-            pickNextMixPhase();
-        }
-    }
-
-    private void pickNextMixPhase() {
-        ThreadLocalRandom rng = ThreadLocalRandom.current();
-        rollYawBias();
-        if (phase == Phase.OPENING_JUMP) {
-            phase = rng.nextBoolean() ? Phase.NINJA : Phase.MOONWALK;
-            phaseBlocksRemaining = rng.nextInt(4, 9);
-        } else if (phase == Phase.NINJA) {
-            int roll = rng.nextInt(10);
-            if (roll < 5) {
+            rollHumanVariance();
+            if (phase == Phase.NINJA) {
                 phase = Phase.MOONWALK;
-                phaseBlocksRemaining = rng.nextInt(3, 7);
-            } else if (roll < 8) {
-                phase = Phase.JUMP_CLIMB;
-                phaseBlocksRemaining = rng.nextInt(1, 3);
+                phaseBlocksRemaining = ThreadLocalRandom.current().nextInt(3, 7);
             } else {
                 phase = Phase.NINJA;
-                phaseBlocksRemaining = rng.nextInt(3, 6);
+                phaseBlocksRemaining = ThreadLocalRandom.current().nextInt(3, 8);
             }
-        } else if (phase == Phase.MOONWALK) {
-            if (rng.nextInt(10) < 7) {
-                phase = Phase.NINJA;
-                phaseBlocksRemaining = rng.nextInt(3, 7);
-            } else {
-                phase = Phase.JUMP_CLIMB;
-                phaseBlocksRemaining = rng.nextInt(1, 3);
-            }
-        } else {
-            phase = rng.nextBoolean() ? Phase.NINJA : Phase.MOONWALK;
-            phaseBlocksRemaining = rng.nextInt(4, 8);
         }
     }
 
-    // computes perpendicular signed offset from the active cardinal or diagonal lane center
+    // computes perpendicular signed offset along the right-hand vector of laneYaw
     public double computeLateralDrift() {
         if (mc.thePlayer == null) {
             return 0.0;
@@ -198,10 +165,8 @@ public final class BridgeState {
         double fwdX = -Math.sin(rad);
         double fwdZ = Math.cos(rad);
 
-        int baseY = bridgeY;
-        int topY = (phase == Phase.JUMP_CLIMB || phase == Phase.OPENING_JUMP) ? baseY + 1 : baseY;
-
-        for (int y = topY; y >= baseY - 1; y--) {
+        int topY = !mc.thePlayer.onGround ? bridgeY + 1 : bridgeY;
+        for (int y = topY; y >= bridgeY - 1; y--) {
             for (double step = 0.8; step >= -1.6; step -= 0.4) {
                 BlockPos ahead = new BlockPos(
                         mc.thePlayer.posX + fwdX * step,
@@ -214,7 +179,6 @@ public final class BridgeState {
                 for (EnumFacing face : new EnumFacing[]{EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.EAST, EnumFacing.WEST}) {
                     BlockPos neighbor = ahead.offset(face);
                     if (!(mc.theWorld.getBlockState(neighbor).getBlock() instanceof BlockAir)) {
-                        // verify the neighbor-to-ahead direction generally aligns with travel
                         EnumFacing placeFace = face.getOpposite();
                         double dot = placeFace.getFrontOffsetX() * fwdX + placeFace.getFrontOffsetZ() * fwdZ;
                         if (dot > 0.1) {

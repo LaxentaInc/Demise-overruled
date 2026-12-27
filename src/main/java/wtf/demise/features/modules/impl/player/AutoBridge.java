@@ -17,9 +17,9 @@ import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.ModeValue;
 
 // humanized mixed-style autobridger rotating ninja, moonwalk, opening jump, and climb phases with edge-clutch safety
-@ModuleInfo(name = "AutoBridge", description = "Humanized mixed-style bridging (Auto-Mix, Ninja, Moonwalk, Jump-Climb, Diagonal) with edge-clutch safety.")
+@ModuleInfo(name = "AutoBridge", description = "Humanized ground and user-jump bridging (Auto-Mix, Ninja, Moonwalk, Diagonal) with edge-clutch safety.")
 public class AutoBridge extends Module {
-    private final ModeValue mode = new ModeValue("Mode", new String[]{"Auto-Mix", "Ninja", "Moonwalk", "Jump-Climb"}, "Auto-Mix", this);
+    private final ModeValue mode = new ModeValue("Mode", new String[]{"Auto-Mix", "Ninja", "Moonwalk"}, "Auto-Mix", this);
     private final BoolValue requireBothMouse = new BoolValue("Hold LMB+RMB", true, this);
     private final BoolValue autoDiagonal = new BoolValue("Diagonal support", true, this);
 
@@ -107,6 +107,10 @@ public class AutoBridge extends Module {
             return;
         }
 
+        // suppress physical lmb/rmb bindings while active so holding lmb+rmb never breaks blocks or double-clicks
+        net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
+        net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
+
         float dtSec = (now - lastFrameMs) / 1000.0f;
         lastFrameMs = now;
         if (dtSec <= 0.0f || dtSec > 0.1f) {
@@ -121,6 +125,8 @@ public class AutoBridge extends Module {
         if (!active || mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null) {
             return;
         }
+        net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
+        net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
         mover.updateTickMovement(state);
         placer.tryPlace(state, mode.get());
     }

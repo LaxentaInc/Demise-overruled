@@ -7,16 +7,12 @@ import wtf.demise.features.modules.impl.player.autobridge.BridgeState.Phase;
 import wtf.demise.features.modules.impl.player.tellybridge.TellyUtils;
 import wtf.demise.features.modules.impl.player.tellybridge.TellyUtils.BlockData;
 
-// handles smooth, gcd-quantized human camera rotation for all autobridge phases
+// handles smooth, non-glued gcd-quantized human camera rotation for straight, jump, and diagonal bridging
 public final class BridgeRotator {
     private static final Minecraft mc = Minecraft.getMinecraft();
 
     public void applyRenderRotation(float dtSec, BridgeState state) {
         if (mc.thePlayer == null || mc.theWorld == null) {
-            return;
-        }
-        // during opening jump sprint, wait 3 ticks before smoothly turning back to place
-        if (state.phase == Phase.OPENING_JUMP && state.openingTicks < 3) {
             return;
         }
 
@@ -25,9 +21,9 @@ public final class BridgeRotator {
 
         BlockData target = state.findTargetBlock();
         if (target != null) {
-            double hitX = target.pos.getX() + 0.5 + target.facing.getFrontOffsetX() * 0.48;
-            double hitY = target.pos.getY() + 0.42;
-            double hitZ = target.pos.getZ() + 0.5 + target.facing.getFrontOffsetZ() * 0.48;
+            double hitX = target.pos.getX() + 0.5 + target.facing.getFrontOffsetX() * 0.49;
+            double hitY = target.pos.getY() + 0.50;
+            double hitZ = target.pos.getZ() + 0.5 + target.facing.getFrontOffsetZ() * 0.49;
             Vec3 eye = mc.thePlayer.getPositionEyes(1.0f);
             double dx = hitX - eye.xCoord;
             double dy = hitY - eye.yCoord;
@@ -36,30 +32,29 @@ public final class BridgeRotator {
             if (horiz > 0.05) {
                 float faceYaw = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90.0f;
                 float facePitch = (float) -Math.toDegrees(Math.atan2(dy, horiz));
-                // blend subtle block-face tracking with natural bridging angle
                 float yawDiffToFace = MathHelper.wrapAngleTo180_float(faceYaw - targetYaw);
-                targetYaw = targetYaw + MathHelper.clamp_float(yawDiffToFace, -22.0f, 22.0f);
-                targetPitch = MathHelper.clamp_float(facePitch, 68.0f, 83.5f);
+                targetYaw = targetYaw + MathHelper.clamp_float(yawDiffToFace, -24.0f, 24.0f);
+                targetPitch = MathHelper.clamp_float(facePitch + state.pitchBiasDeg, 71.0f, 83.5f);
             }
         }
 
-        // subtle organic hand micro-wander so rotation deltas never flatline
-        double time = System.currentTimeMillis() * 0.008;
-        targetYaw += (float) (Math.sin(time) * 0.85);
-        targetPitch += (float) (Math.cos(time * 1.3) * 0.55);
-        targetPitch = MathHelper.clamp_float(targetPitch, 65.0f, 85.0f);
+        // organic multi-frequency hand wander prevents glued pixel locks and statistical flatness
+        double time = System.currentTimeMillis() * 0.0065;
+        targetYaw += (float) (Math.sin(time) * 1.15 + Math.sin(time * 2.3) * 0.45);
+        targetPitch += (float) (Math.cos(time * 1.4) * 0.75 + Math.sin(time * 0.7) * 0.35);
+        targetPitch = MathHelper.clamp_float(targetPitch, 70.5f, 84.5f);
 
         float yawErr = MathHelper.wrapAngleTo180_float(targetYaw - mc.thePlayer.rotationYaw);
         float pitchErr = targetPitch - mc.thePlayer.rotationPitch;
 
-        float maxYawDegPerSec = state.edgeClutchActive ? 1050.0f : 760.0f;
-        float maxPitchDegPerSec = state.edgeClutchActive ? 780.0f : 540.0f;
+        float maxYawDegPerSec = state.edgeClutchActive ? 980.0f : 720.0f;
+        float maxPitchDegPerSec = state.edgeClutchActive ? 740.0f : 520.0f;
 
-        // smooth ease-out gain prevents robotic linear snaps
-        float yawStep = MathHelper.clamp_float(yawErr * 0.24f, -maxYawDegPerSec * dtSec, maxYawDegPerSec * dtSec);
-        float pitchStep = MathHelper.clamp_float(pitchErr * 0.22f, -maxPitchDegPerSec * dtSec, maxPitchDegPerSec * dtSec);
+        // soft proportional interpolation so camera glides naturally without snapping
+        float yawStep = MathHelper.clamp_float(yawErr * 0.19f, -maxYawDegPerSec * dtSec, maxYawDegPerSec * dtSec);
+        float pitchStep = MathHelper.clamp_float(pitchErr * 0.18f, -maxPitchDegPerSec * dtSec, maxPitchDegPerSec * dtSec);
 
-        if (Math.abs(yawErr) > 0.08f || Math.abs(pitchErr) > 0.08f) {
+        if (Math.abs(yawErr) > 0.12f || Math.abs(pitchErr) > 0.12f) {
             TellyUtils.applyGcdMouseStep(yawStep, pitchStep);
         }
     }
@@ -70,7 +65,6 @@ public final class BridgeRotator {
             return MathHelper.wrapAngleTo180_float(backYaw + state.yawBiasDeg * 0.35f);
         }
         if (state.phase == Phase.NINJA && !state.isDiagonal) {
-            // classic 45-degree ninja offset feels natural and builds fast with s+a / s+d
             float sideSign = state.yawBiasDeg >= 0.0f ? 1.0f : -1.0f;
             return MathHelper.wrapAngleTo180_float(backYaw + sideSign * 38.0f + state.yawBiasDeg * 0.4f);
         }
@@ -78,12 +72,9 @@ public final class BridgeRotator {
     }
 
     private float computeTargetPitch(BridgeState state) {
-        if (state.phase == Phase.JUMP_CLIMB || state.phase == Phase.OPENING_JUMP) {
-            return 74.5f;
+        if (!mc.thePlayer.onGround) {
+            return 74.5f + state.pitchBiasDeg;
         }
-        if (state.phase == Phase.MOONWALK) {
-            return 79.2f;
-        }
-        return 77.8f;
+        return (state.phase == Phase.MOONWALK ? 79.2f : 77.6f) + state.pitchBiasDeg;
     }
 }

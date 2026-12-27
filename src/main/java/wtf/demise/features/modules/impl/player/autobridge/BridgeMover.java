@@ -3,13 +3,14 @@ package wtf.demise.features.modules.impl.player.autobridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.util.MathHelper;
+import org.lwjglx.input.Keyboard;
 import wtf.demise.events.impl.player.MoveInputEvent;
 import wtf.demise.features.modules.impl.player.autobridge.BridgeState.Phase;
 import wtf.demise.features.modules.impl.player.tellybridge.TellyUtils;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-// handles legal wasd lane-keeping, ninja edge-sneaks, moonwalk strafes, and zero-fall edge clutches
+// handles camera-projected a/d/s lane keeping, edge sneaks, and user-controlled jumping
 public final class BridgeMover {
     private static final Minecraft mc = Minecraft.getMinecraft();
 
@@ -22,8 +23,8 @@ public final class BridgeMover {
         double edgeDist = state.computeEdgeDistance();
         boolean airUnder = state.isSupportAirUnderFeet();
 
-        if (state.phase == Phase.OPENING_JUMP) {
-            state.openingTicks++;
+        if (mc.thePlayer.onGround && !airUnder) {
+            state.bridgeY = MathHelper.floor_double(mc.thePlayer.posY) - 1;
         }
 
         // safety net: if player nears an unbridged edge on ground, trigger a legit sneak clutch
@@ -50,10 +51,7 @@ public final class BridgeMover {
             }
         }
 
-        // keep sprint enabled only during forward opening jump takeoff
-        boolean wantSprint = state.phase == Phase.OPENING_JUMP && state.openingTicks < 4;
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), wantSprint);
-        state.wasOnGround = mc.thePlayer.onGround;
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
     }
 
     public void applyMoveInput(MoveInputEvent e, BridgeState state) {
@@ -61,50 +59,32 @@ public final class BridgeMover {
             return;
         }
 
-        // opening sprint jump forward before turning back
-        if (state.phase == Phase.OPENING_JUMP && state.openingTicks < 4) {
-            e.setForward(1.0f);
-            e.setStrafe(0.0f);
-            e.setSneaking(false);
-            if (mc.thePlayer.onGround) {
-                e.setJumping(true);
-                state.lastJumpTick = state.tickCounter;
-            }
-            return;
-        }
-
         double rad = Math.toRadians(state.laneYaw);
         double fwdX = -Math.sin(rad);
         double fwdZ = Math.cos(rad);
+        // minecraft right-hand vector for yaw is (-cos, -sin)
         double rightX = -Math.cos(rad);
         double rightZ = -Math.sin(rad);
 
         double drift = state.computeLateralDrift();
-        double lateralCmd = MathHelper.clamp_double(-drift * 1.6, -0.65, 0.65);
+        double lateralCmd = MathHelper.clamp_double(-drift * 1.8, -0.75, 0.75);
 
         if (state.phase == Phase.MOONWALK && !state.edgeClutchActive) {
-            lateralCmd += state.moonwalkStrafeDir * 0.45;
+            lateralCmd += state.moonwalkStrafeDir * 0.40;
         }
 
-        double edgeDist = state.computeEdgeDistance();
-        double forwardSpeed = 1.0;
-        if (state.edgeClutchActive && edgeDist < 0.14) {
-            // hold position at the very edge until the block places
-            forwardSpeed = 0.0;
-        }
+        double desiredWorldX = fwdX + rightX * lateralCmd;
+        double desiredWorldZ = fwdZ + rightZ * lateralCmd;
 
-        double desiredWorldX = fwdX * forwardSpeed + rightX * lateralCmd;
-        double desiredWorldZ = fwdZ * forwardSpeed + rightZ * lateralCmd;
-
-        // project desired world vector into current camera-relative wasd axes
+        // minecraft strafe=+1 (left / a) moves along (+cos(yaw), +sin(yaw))
         double camRad = Math.toRadians(mc.thePlayer.rotationYaw);
         double camFwdX = -Math.sin(camRad);
         double camFwdZ = Math.cos(camRad);
-        double camRightX = -Math.cos(camRad);
-        double camRightZ = -Math.sin(camRad);
+        double camLeftX = Math.cos(camRad);
+        double camLeftZ = Math.sin(camRad);
 
         float camForward = (float) (desiredWorldX * camFwdX + desiredWorldZ * camFwdZ);
-        float camStrafe = (float) (desiredWorldX * camRightX + desiredWorldZ * camRightZ);
+        float camStrafe = (float) (desiredWorldX * camLeftX + desiredWorldZ * camLeftZ);
 
         float[] discrete = TellyUtils.snapToDiscreteWasd(camForward, camStrafe);
         e.setForward(discrete[0]);
@@ -113,16 +93,8 @@ public final class BridgeMover {
         boolean sneak = state.edgeClutchActive || state.sneakTicksRemaining > 0;
         e.setSneaking(sneak);
 
-        boolean wantJump = state.phase == Phase.JUMP_CLIMB
-                && mc.thePlayer.onGround
-                && !state.edgeClutchActive
-                && edgeDist < 0.34
-                && (state.tickCounter - state.lastJumpTick) >= 8;
-        if (wantJump) {
-            e.setJumping(true);
-            state.lastJumpTick = state.tickCounter;
-        } else {
-            e.setJumping(false);
-        }
+        // let the user jump themselves whenever they press their jump key
+        boolean userJump = Keyboard.isKeyDown(mc.gameSettings.keyBindJump.getKeyCode());
+        e.setJumping(userJump);
     }
 }
