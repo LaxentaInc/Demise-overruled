@@ -63,11 +63,14 @@ public final class BridgeMover {
         float camStrafe = (float) (desiredWorldX * camLeftX + desiredWorldZ * camLeftZ);
         float[] ideal = TellyUtils.snapToDiscreteWasd(camForward, camStrafe);
 
-        // alternate single-axis s and a/d pulses instead of holding both diagonally (keeps speed ~0.15 blk/tick like human runs)
-        boolean pulsePhase = (state.tickCounter % 4) < 2;
-        if (ideal[0] != 0.0f && ideal[1] != 0.0f && Math.abs(drift) < 0.24) {
-            e.setForward(pulsePhase ? ideal[0] : 0.0f);
-            e.setStrafe(pulsePhase ? 0.0f : ideal[1]);
+        // cruise fast with diagonal s+a/s+d (~0.215 blk/tick), easing for 1 tick only right at an unbridged edge
+        double speedNow = Math.hypot(mc.thePlayer.motionX, mc.thePlayer.motionZ);
+        boolean easeEdgeTick = state.isAirAhead(0.22) && speedNow > 0.175;
+        boolean organicTap = (state.tickCounter % 6 == 0) && Math.abs(drift) < 0.22;
+        if (ideal[0] != 0.0f && ideal[1] != 0.0f && (easeEdgeTick || organicTap)) {
+            boolean useFwd = (state.tickCounter & 1) == 0;
+            e.setForward(useFwd ? ideal[0] : 0.0f);
+            e.setStrafe(useFwd ? 0.0f : ideal[1]);
         } else {
             e.setForward(ideal[0]);
             e.setStrafe(ideal[1]);
