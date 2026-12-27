@@ -1,4 +1,4 @@
-package wtf.demise.features.modules.impl.player.tellybridge;
+package wtf.demise.features.modules.impl.movement.tellybridge;
 
 import net.minecraft.block.BlockAir;
 import net.minecraft.client.Minecraft;

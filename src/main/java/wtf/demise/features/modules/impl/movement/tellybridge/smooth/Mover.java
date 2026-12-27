@@ -1,4 +1,4 @@
-package wtf.demise.features.modules.impl.player.tellybridge.smooth;
+package wtf.demise.features.modules.impl.movement.tellybridge.smooth;
 
 import net.minecraft.block.BlockAir;
 import net.minecraft.client.Minecraft;
@@ -7,8 +7,8 @@ import net.minecraft.util.BlockPos;
 import net.minecraft.util.MathHelper;
 import org.lwjglx.input.Keyboard;
 import wtf.demise.events.impl.player.MoveInputEvent;
-import wtf.demise.features.modules.impl.player.tellybridge.TellySubmodule.TellyConfig;
-import wtf.demise.features.modules.impl.player.tellybridge.TellyUtils;
+import wtf.demise.features.modules.impl.movement.tellybridge.TellySubmodule.TellyConfig;
+import wtf.demise.features.modules.impl.movement.tellybridge.TellyUtils;
 
 // handles ground edge-jump/sneak timing and camera-projected pd lateral wasd correction
 public final class Mover {

@@ -1,11 +1,11 @@
-package wtf.demise.features.modules.impl.player.tellybridge.smooth;
+package wtf.demise.features.modules.impl.movement.tellybridge.smooth;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.MathHelper;
-import wtf.demise.features.modules.impl.player.tellybridge.TellySubmodule.TellyConfig;
-import wtf.demise.features.modules.impl.player.tellybridge.TellyUtils;
-import wtf.demise.features.modules.impl.player.tellybridge.TellyUtils.BlockData;
+import wtf.demise.features.modules.impl.movement.tellybridge.TellySubmodule.TellyConfig;
+import wtf.demise.features.modules.impl.movement.tellybridge.TellyUtils;
+import wtf.demise.features.modules.impl.movement.tellybridge.TellyUtils.BlockData;
 
 // drives outward/return trapezoid arcs and pitch tracking across chain blocks
 public final class Rotator {

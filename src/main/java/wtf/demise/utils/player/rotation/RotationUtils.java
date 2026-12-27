@@ -4,7 +4,7 @@ import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.*;
 import org.jetbrains.annotations.NotNull;
-import wtf.demise.features.modules.impl.player.Scaffold;
+import wtf.demise.features.modules.impl.movement.Scaffold;
 import wtf.demise.utils.InstanceAccess;
 
 import static java.lang.Math.*;

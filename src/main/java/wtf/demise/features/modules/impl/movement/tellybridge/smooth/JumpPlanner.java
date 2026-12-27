@@ -1,11 +1,11 @@
-package wtf.demise.features.modules.impl.player.tellybridge.smooth;
+package wtf.demise.features.modules.impl.movement.tellybridge.smooth;
 
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.block.BlockAir;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.MathHelper;
-import wtf.demise.features.modules.impl.player.tellybridge.TellySubmodule.TellyConfig;
+import wtf.demise.features.modules.impl.movement.tellybridge.TellySubmodule.TellyConfig;
 
 // selects varied jump/landing archetypes and predicts safe landing ticks
 public final class JumpPlanner {
