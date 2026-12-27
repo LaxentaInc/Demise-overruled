@@ -49,10 +49,19 @@ public class PanelGui extends GuiScreen {
     // ---- layout constants (single source of truth for draw + click) ----
     public static final float SIDEBAR_WIDTH = 118.0f;
     public static final float TOP_BAR_HEIGHT = 32.0f;
-    public static final float NAV_START = 40.0f;
-    public static final float NAV_ITEM_HEIGHT = 22.0f;
-    public static final float NAV_STEP = 26.0f;
+    public static final float NAV_START = 50.0f;
+    public static final float NAV_ITEM_HEIGHT = 20.0f;
+    public static final float NAV_STEP = 24.0f;
     public static final float PILL_HEIGHT = 22.0f;
+
+    private float navStep() {
+        float avail = Math.max(80.0f, (height - 44.0f) - NAV_START);
+        return Math.min(NAV_STEP, avail / Math.max(1, navItems.size()));
+    }
+
+    private float navItemHeight(float step) {
+        return Math.min(NAV_ITEM_HEIGHT, Math.max(14.0f, step - 3.0f));
+    }
 
     // cached avatar texture from widgets.svg
     private static ResourceLocation avatarTexture = null;
@@ -239,10 +248,12 @@ public class PanelGui extends GuiScreen {
         RoundedUtils.drawRoundOutline(posX, posY, width, height, 10.0f, 1.0f, new Color(0, 0, 0, 0), BORDER_WINDOW);
 
         // brand wordmark: display heading lockup on translucent paper
-        Fonts.brokenDetroit.get(26.0f).drawString("DEMISE", posX + 14.0f, posY + 5.5f, TEXT_PRIMARY.getRGB());
-        Fonts.faceYourFears.get(12.5f).drawString("OVERRULED", posX + 14.5f, posY + 25.5f, ACCENT_CYAN.getRGB());
+        Fonts.brokenDetroit.get(30.0f).drawString("DEMISE", posX + 14.0f, posY + 5.0f, TEXT_PRIMARY.getRGB());
+        Fonts.faceYourFears.get(15.0f).drawString("OVERRULED", posX + 14.5f, posY + 28.0f, ACCENT_CYAN.getRGB());
 
         // ---- navigation ----
+        float step = navStep();
+        float itemH = navItemHeight(step);
         float itemY = posY + NAV_START;
         for (NavItem item : navItems) {
             boolean selected = item.isConfig
@@ -254,22 +265,22 @@ public class PanelGui extends GuiScreen {
 
             float itemX = posX + 8.0f;
             float itemW = SIDEBAR_WIDTH - 16.0f;
-            boolean hovered = MouseUtils.isHovered(itemX, itemY, itemW, NAV_ITEM_HEIGHT, mouseX, mouseY);
+            boolean hovered = MouseUtils.isHovered(itemX, itemY, itemW, itemH, mouseX, mouseY);
 
-            float fontY = itemY + (NAV_ITEM_HEIGHT - Fonts.outfitRegular.get(15.0f).getHeight()) / 2.0f + 0.5f;
+            float fontY = itemY + (itemH - Fonts.outfitRegular.get(15.0f).getHeight()) / 2.0f + 0.5f;
             float iconSize = 11.0f;
             float iconX = itemX + 8.0f;
-            float iconY = itemY + (NAV_ITEM_HEIGHT - iconSize) / 2.0f;
+            float iconY = itemY + (itemH - iconSize) / 2.0f;
 
             if (selected) {
-                RoundedUtils.drawRound(itemX, itemY, itemW, NAV_ITEM_HEIGHT, 4.0f, PILL_ACTIVE_BG);
+                RoundedUtils.drawRound(itemX, itemY, itemW, itemH, 4.0f, PILL_ACTIVE_BG);
                 // subtle editorial left rule instead of heavy glowing pill border
-                RenderUtils.drawRect(itemX, itemY + 4.0f, 2.0f, NAV_ITEM_HEIGHT - 8.0f, ACCENT_BLUE.getRGB());
+                RenderUtils.drawRect(itemX, itemY + 4.0f, 2.0f, itemH - 8.0f, ACCENT_BLUE.getRGB());
                 RenderUtils.drawImage(CategoryIcons.get(item.name), iconX, iconY, (int) iconSize, (int) iconSize, ACCENT_BLUE.getRGB());
                 Fonts.outfitMedium.get(15.0f).drawString(item.name, iconX + iconSize + 7.0f, fontY, TEXT_PRIMARY.getRGB());
             } else {
                 if (hovered) {
-                    RoundedUtils.drawRound(itemX, itemY, itemW, NAV_ITEM_HEIGHT, 4.0f, new Color(28, 25, 23, 12));
+                    RoundedUtils.drawRound(itemX, itemY, itemW, itemH, 4.0f, new Color(28, 25, 23, 12));
                 }
                 int tint = (hovered ? TEXT_PRIMARY : TEXT_MUTED).getRGB();
                 RenderUtils.drawImage(CategoryIcons.get(item.name), iconX, iconY, (int) iconSize, (int) iconSize, tint);
@@ -277,7 +288,7 @@ public class PanelGui extends GuiScreen {
                         (hovered ? TEXT_PRIMARY : TEXT_BODY).getRGB());
             }
 
-            itemY += NAV_STEP;
+            itemY += step;
         }
 
         // ---- profile card ----
@@ -459,11 +470,13 @@ public class PanelGui extends GuiScreen {
 
         // sidebar navigation
         if (MouseUtils.isHovered(posX, posY, SIDEBAR_WIDTH, height, mouseX, mouseY)) {
+            float step = navStep();
+            float itemH = navItemHeight(step);
             float itemY = posY + NAV_START;
             for (NavItem item : navItems) {
                 float itemX = posX + 8.0f;
                 float itemW = SIDEBAR_WIDTH - 16.0f;
-                if (MouseUtils.isHovered(itemX, itemY, itemW, NAV_ITEM_HEIGHT, mouseX, mouseY)) {
+                if (MouseUtils.isHovered(itemX, itemY, itemW, itemH, mouseX, mouseY)) {
                     if (item.isConfig) {
                         if (selectedConfigCategory == null) {
                             configCategoryComponent.initCategory();
@@ -487,7 +500,7 @@ public class PanelGui extends GuiScreen {
                     }
                     return;
                 }
-                itemY += NAV_STEP;
+                itemY += step;
             }
             return;
         }
