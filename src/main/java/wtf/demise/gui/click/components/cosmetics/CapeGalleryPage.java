@@ -70,14 +70,31 @@ public class CapeGalleryPage implements CosmeticPage {
                     new ResourceLocation("demise/texture/cape/rise/" + tex + ".png")));
         }
 
+        for (String cosName : cape.cosmeticsMode.getModes()) {
+            entries.add(new CapeEntry(formatCapeName(cosName), "Cosmetics", cosName,
+                    new ResourceLocation("demise/cosmetics/textures/" + cosName + ".png")));
+        }
+
         for (String mcName : cape.mcMode.getModes()) {
             entries.add(new CapeEntry(mcName, "Minecraft", mcName,
                     new ResourceLocation("demise/texture/cape/mc/" + mcName + ".png")));
         }
     }
 
+    private String formatCapeName(String raw) {
+        String[] parts = raw.replace("winterfest_", "").split("_");
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            if (p.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1));
+        }
+        return sb.toString();
+    }
+
     private boolean isSelected(CapeEntry entry) {
         if (!cape.capeMode.is(entry.capeMode)) return false;
+        if ("Cosmetics".equals(entry.capeMode)) return cape.cosmeticsMode.is(entry.subMode);
         if ("Rise".equals(entry.capeMode)) return cape.riseMode.is(entry.subMode);
         if ("Minecraft".equals(entry.capeMode)) return cape.mcMode.is(entry.subMode);
         return true;
@@ -88,7 +105,9 @@ public class CapeGalleryPage implements CosmeticPage {
             cape.toggle();
         }
         cape.capeMode.set(entry.capeMode);
-        if ("Rise".equals(entry.capeMode) && entry.subMode != null) {
+        if ("Cosmetics".equals(entry.capeMode) && entry.subMode != null) {
+            cape.cosmeticsMode.set(entry.subMode);
+        } else if ("Rise".equals(entry.capeMode) && entry.subMode != null) {
             cape.riseMode.set(entry.subMode);
         } else if ("Minecraft".equals(entry.capeMode) && entry.subMode != null) {
             cape.mcMode.set(entry.subMode);

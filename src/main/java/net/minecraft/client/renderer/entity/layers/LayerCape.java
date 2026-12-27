@@ -49,6 +49,8 @@ public class LayerCape implements LayerRenderer<AbstractClientPlayer> {
                                     this.playerRenderer.bindTexture(new ResourceLocation("demise/texture/cape/rise/RiseCapeGato.png"));
                         }
                     }
+                    case "Cosmetics" ->
+                            this.playerRenderer.bindTexture(new ResourceLocation("demise/cosmetics/textures/" + visualTweaks.cosmeticsMode.get() + ".png"));
                     case "Minecraft" ->
                             this.playerRenderer.bindTexture(new ResourceLocation("demise/texture/cape/mc/" + visualTweaks.mcMode.get() + ".png"));
                 }

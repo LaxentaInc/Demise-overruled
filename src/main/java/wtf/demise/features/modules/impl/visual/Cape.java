@@ -10,7 +10,25 @@ import java.awt.*;
 
 @ModuleInfo(name = "Cape", description = "Renders a cape on your player.")
 public class Cape extends Module {
-    public final ModeValue capeMode = new ModeValue("Cape mode", new String[]{"Default", "Normal", "Minecraft", "Rise", "What the fuck."}, "Normal", this);
+    public final ModeValue capeMode = new ModeValue("Cape mode", new String[]{"Default", "Normal", "Cosmetics", "Minecraft", "Rise", "What the fuck."}, "Normal", this);
+    public final ModeValue cosmeticsMode = new ModeValue("Cosmetics cape",
+            new String[]{
+                    "winterfest_aurora",
+                    "winterfest_christmas_spirit",
+                    "winterfest_frozen_grizzly",
+                    "aurora",
+                    "common",
+                    "copper",
+                    "grizzly",
+                    "hero",
+                    "home",
+                    "menace",
+                    "mojang_office",
+                    "pan",
+                    "snow_golem",
+                    "twisted",
+                    "yearn"
+            }, "winterfest_aurora", this, () -> capeMode.is("Cosmetics"));
     public final ModeValue riseMode = new ModeValue("Rise cape mode", new String[]{"Normal", "Red", "Green", "Blue", "Dogshit"}, "Normal", this, () -> capeMode.is("Rise"));
     public final ModeValue mcMode = new ModeValue("Minecraft cape mode",
             new String[]{
