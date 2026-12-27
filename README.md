@@ -7,32 +7,24 @@
 ---
 - Simply get the Automated build on the organisation <3
 
-# read the instructions pls. And u can NOT run the .jar file directly
-### How to install? 
+### How to install? (1-Click Installer)
 
-### DOWNLOAD demise.jar + demise.json (To run in game): https://github.com/Colorwall/demise-releases/releases
+Download the latest release from: https://github.com/Colorwall/demise-releases/releases
 
-- Download [demise.jar](https://github.com/Colorwall/demise-releases/releases/download/v2.1.3/demise-1.8.9-all.jar)
+1. Download **demise-1.8.9-all.jar**.
+2. **Double-click it** (or run java -jar demise-1.8.9-all.jar).
+   * It will automatically copy demise.jar and demise.json into .minecraft/versions/demise/ (%appdata%\.minecraft\versions\demise\ on Windows, ~/Library/Application Support/minecraft/versions/demise/ on macOS, ~/.minecraft/versions/demise/ on Linux).
+3. Open your Minecraft launcher (Vanilla, Prism, HMCL, etc.) and launch the **demise** profile!
 
-- Also download [demise.json](https://github.com/Colorwall/demise-releases/releases/download/v2.1.3/demise.json) 
+<details>
+<summary>Manual / Mobile (PojavLauncher) Installation</summary>
 
-- Then come back here to see what to do:
+If you prefer installing manually or are on mobile (PojavLauncher):
+1. Download demise-1.8.9-all.jar (rename it to demise.jar) and demise.json from the release page.
+2. Press WIN + R and paste %appdata%/.minecraft/versions, then create a folder named demise.
+3. Put both demise.jar and demise.json inside ersions/demise/ and select demise in your launcher.
 
-Once you have BOTH files downloaded -
-Let me paste screenshots, so its IMMIDIATELY CLEAR HOW TO SET IT UP:
-
-
-## DO " `CTRL + R` "  and PASTE " `%appdata%/.minecraft/versions` "
-<img width="436" height="229" alt="image" src="https://github.com/user-attachments/assets/e77e30ca-1e4a-4623-8b97-bb7f5858eba4" />
-
-## THEN CREATE A FOLDER NAMED `DEMISE`
-<img width="555" height="470" alt="image" src="https://github.com/user-attachments/assets/eb3ae3d6-2468-4374-9421-3bb790d344b8" />
-
-## Put the `demise.jar` and `demise.json` as shown above. Then Launch it in your launcher.
-<img width="1446" height="896" alt="image" src="https://github.com/user-attachments/assets/d74c60ad-5222-4ece-a407-e021b43d3763" />
-
-
-- Done. Enjoy! Make sure to report ANY bugs, in issues please. Or anything you want.
+</details>
 
 ### How to build?
 1) Make sure you have **Java 17 / JDK 17** installed.
