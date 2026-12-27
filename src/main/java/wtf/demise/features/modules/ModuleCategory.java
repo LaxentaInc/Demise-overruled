@@ -10,6 +10,7 @@ public enum ModuleCategory {
     Combat("Combat"),
     Legit("Legit"),
     Movement("Movement"),
+    Cosmetics("Cosmetics"),
     Misc("Misc"),
     Visual("Visuals");
 

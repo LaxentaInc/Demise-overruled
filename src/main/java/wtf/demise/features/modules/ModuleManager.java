@@ -49,11 +49,15 @@ public class ModuleManager {
             Timer.class, Translator.class, Twerk.class
     );
 
+    private static final Set<Class<? extends Module>> COSMETICS_MODULES = Set.of(
+            Animations.class, Breadcrumbs.class, Cape.class, ChinaHat.class, CustomSkin.class,
+            ForceDinnerbone.class, ItemPhysics.class
+    );
+
     private static final Set<Class<? extends Module>> VISUAL_MODULES = Set.of(
-            Atmosphere.class, Animations.class, BlockOverlay.class, Breadcrumbs.class, BreakProgress.class, Cape.class,
-            ChestESP.class, ChinaHat.class, ClickGUI.class, CustomSkin.class, CustomWidgetsModule.class, NameTags.class,
-            ForceDinnerbone.class, FullBright.class, Interface.class, ItemESP.class, ItemPhysics.class, PlayerESP.class,
-            MainMenuOptions.class, MotionBlur.class, NoHurtCam.class, NoRenderOffsetReset.class,
+            Atmosphere.class, BlockOverlay.class, BreakProgress.class, ChestESP.class, ClickGUI.class,
+            CustomWidgetsModule.class, NameTags.class, FullBright.class, Interface.class, ItemESP.class,
+            PlayerESP.class, MainMenuOptions.class, MotionBlur.class, NoHurtCam.class, NoRenderOffsetReset.class,
             Rotation.class, Shaders.class, ThirdPersonDistance.class, Trajectories.class, ViewBobbing.class,
             VisualAimPoint.class, TargetHud.class, RealPos.class, FreeCam.class
     );
@@ -76,6 +80,7 @@ public class ModuleManager {
         initializeCategoryModules(COMBAT_MODULES, ModuleCategory.Combat);
         initializeCategoryModules(LEGIT_MODULES, ModuleCategory.Legit);
         initializeCategoryModules(MOVEMENT_MODULES, ModuleCategory.Movement);
+        initializeCategoryModules(COSMETICS_MODULES, ModuleCategory.Cosmetics);
         initializeCategoryModules(MISC_MODULES, ModuleCategory.Misc);
         initializeCategoryModules(VISUAL_MODULES, ModuleCategory.Visual);
     }

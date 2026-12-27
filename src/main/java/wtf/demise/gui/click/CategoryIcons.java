@@ -98,6 +98,18 @@ public final class CategoryIcons {
                 bolt.closePath();
                 g.draw(bolt);
             }
+            case "cosmetics" -> {
+                // faceted gem / crown outline
+                Path2D gem = new Path2D.Double();
+                gem.moveTo(20, 14);
+                gem.lineTo(44, 14);
+                gem.lineTo(54, 28);
+                gem.lineTo(32, 52);
+                gem.lineTo(10, 28);
+                gem.closePath();
+                g.draw(gem);
+                g.drawLine(10, 28, 54, 28);
+            }
             case "misc" -> {
                 // four-point editorial sparkle star
                 Path2D star = new Path2D.Double();

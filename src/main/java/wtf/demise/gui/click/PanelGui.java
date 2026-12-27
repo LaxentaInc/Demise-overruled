@@ -9,6 +9,7 @@ import org.lwjglx.input.Keyboard;
 import wtf.demise.Demise;
 import wtf.demise.features.modules.ModuleCategory;
 import wtf.demise.gui.click.components.Category;
+import wtf.demise.gui.click.components.CosmeticsCategoryComponent;
 import wtf.demise.gui.click.components.ModuleComponent;
 import wtf.demise.gui.click.components.SearchCategory;
 import wtf.demise.gui.click.components.config.ConfigCategoryComponent;
@@ -113,6 +114,7 @@ public class PanelGui extends GuiScreen {
 
     private final List<NavItem> navItems = new ArrayList<>();
     private final ConfigCategoryComponent configCategoryComponent;
+    private final CosmeticsCategoryComponent cosmeticsCategoryComponent;
     private final SearchCategory searchCategoryComponent;
     private float dragX, dragY;
     private boolean closing;
@@ -125,11 +127,13 @@ public class PanelGui extends GuiScreen {
         }
 
         configCategoryComponent = new ConfigCategoryComponent(0, 0);
+        cosmeticsCategoryComponent = new CosmeticsCategoryComponent();
         searchCategoryComponent = new SearchCategory();
 
         navItems.add(new NavItem("Combat", ModuleCategory.Combat, false));
         navItems.add(new NavItem("Legit", ModuleCategory.Legit, false));
         navItems.add(new NavItem("Movement", ModuleCategory.Movement, false));
+        navItems.add(new NavItem("Cosmetics", ModuleCategory.Cosmetics, false));
         navItems.add(new NavItem("Render", ModuleCategory.Visual, false));
         navItems.add(new NavItem("Misc", ModuleCategory.Misc, false));
         navItems.add(new NavItem("Config", null, true));
@@ -304,7 +308,11 @@ public class PanelGui extends GuiScreen {
             selectedConfigCategory.drawScreen(mouseX, mouseY);
         } else if (selectedCategory != null) {
             selectedCategory.setSelected(true);
-            selectedCategory.drawScreen(mouseX, mouseY);
+            if (selectedCategory.getCategory() == ModuleCategory.Cosmetics) {
+                cosmeticsCategoryComponent.drawScreen(mouseX, mouseY);
+            } else {
+                selectedCategory.drawScreen(mouseX, mouseY);
+            }
         }
 
         // ---- top bar strip ----
@@ -466,7 +474,11 @@ public class PanelGui extends GuiScreen {
                     } else {
                         Category target = getCategoryByModuleCategory(item.category);
                         if (selectedCategory != target) {
-                            target.initCategory();
+                            if (target.getCategory() == ModuleCategory.Cosmetics) {
+                                cosmeticsCategoryComponent.initCategory();
+                            } else {
+                                target.initCategory();
+                            }
                         }
                         selectedCategory = target;
                         selectedCategory.setSelected(true);
@@ -489,7 +501,11 @@ public class PanelGui extends GuiScreen {
         } else if (selectedConfigCategory != null) {
             selectedConfigCategory.mouseClicked(mouseX, mouseY, mouseButton);
         } else if (selectedCategory != null) {
-            selectedCategory.mouseClicked(mouseX, mouseY, mouseButton);
+            if (selectedCategory.getCategory() == ModuleCategory.Cosmetics) {
+                cosmeticsCategoryComponent.mouseClicked(mouseX, mouseY, mouseButton);
+            } else {
+                selectedCategory.mouseClicked(mouseX, mouseY, mouseButton);
+            }
         }
     }
 
@@ -506,7 +522,11 @@ public class PanelGui extends GuiScreen {
             return;
         }
         if (selectedCategory != null) {
-            selectedCategory.mouseReleased(mouseX, mouseY, state);
+            if (selectedCategory.getCategory() == ModuleCategory.Cosmetics) {
+                cosmeticsCategoryComponent.mouseReleased(mouseX, mouseY, state);
+            } else {
+                selectedCategory.mouseReleased(mouseX, mouseY, state);
+            }
         }
     }
 
@@ -543,7 +563,11 @@ public class PanelGui extends GuiScreen {
             return;
         }
         if (selectedCategory != null) {
-            selectedCategory.keyTyped(typedChar, keyCode);
+            if (selectedCategory.getCategory() == ModuleCategory.Cosmetics) {
+                cosmeticsCategoryComponent.keyTyped(typedChar, keyCode);
+            } else {
+                selectedCategory.keyTyped(typedChar, keyCode);
+            }
         }
     }
 
