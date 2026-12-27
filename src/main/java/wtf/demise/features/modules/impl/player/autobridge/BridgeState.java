@@ -21,7 +21,8 @@ public final class BridgeState {
     public int bridgeY = 0;
 
     public float targetYaw = 0.0f;
-    public float targetPitch = 78.2f;
+    public float targetPitch = 79.4f;
+    public float sideSign = 1.0f;
 
     public int moonwalkStrafeDir = 1;
     public int moonwalkFlipTicks = 3;
@@ -53,12 +54,12 @@ public final class BridgeState {
 
         ThreadLocalRandom rng = ThreadLocalRandom.current();
         float backYaw = MathHelper.wrapAngleTo180_float(laneYaw + 180.0f);
-        float sideSign = rng.nextBoolean() ? 1.0f : -1.0f;
+        sideSign = rng.nextBoolean() ? 1.0f : -1.0f;
         float sideOffset = isDiagonal ? (sideSign * 10.0f) : (sideSign * 45.0f);
         targetYaw = MathHelper.wrapAngleTo180_float(backYaw + sideOffset + (float) rng.nextDouble(-1.5, 1.5));
         targetPitch = isDiagonal
-                ? (float) rng.nextDouble(78.4, 79.6)
-                : (float) rng.nextDouble(77.6, 78.8);
+                ? (float) rng.nextDouble(78.8, 79.8)
+                : (float) rng.nextDouble(79.0, 79.8);
 
         moonwalkStrafeDir = rng.nextBoolean() ? 1 : -1;
         moonwalkFlipTicks = rng.nextInt(2, 5);

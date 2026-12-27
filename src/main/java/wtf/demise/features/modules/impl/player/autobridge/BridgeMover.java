@@ -52,9 +52,11 @@ public final class BridgeMover {
         double camLeftX = Math.cos(camRad);
         double camLeftZ = Math.sin(camRad);
 
-        // allow natural human wander inside +-0.24 before pulling back toward center
-        double lateralBias = Math.abs(drift) > 0.24
-                ? MathHelper.clamp_double(-drift * 1.3, -0.55, 0.55)
+        // keep player centered with a slight bias away from the 45-deg look offset so jump rays never miss sideways
+        double targetOffset = -state.sideSign * 0.08;
+        double errFromTarget = drift - targetOffset;
+        double lateralBias = Math.abs(errFromTarget) > 0.10
+                ? MathHelper.clamp_double(-errFromTarget * 1.5, -0.60, 0.60)
                 : 0.0;
         double desiredWorldX = fwdX + rightX * lateralBias;
         double desiredWorldZ = fwdZ + rightZ * lateralBias;
