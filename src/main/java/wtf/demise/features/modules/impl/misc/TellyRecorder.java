@@ -34,8 +34,8 @@ import wtf.demise.events.impl.player.UpdateEvent;
 import wtf.demise.events.impl.render.Render2DEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
-import wtf.demise.features.modules.impl.player.TellyBridge;
-import wtf.demise.features.modules.impl.player.tellybridge.TellySubmodule.TellyConfig;
+import wtf.demise.features.modules.impl.movement.TellyBridge;
+import wtf.demise.features.modules.impl.movement.tellybridge.TellySubmodule.TellyConfig;
 import wtf.demise.gui.font.Fonts;
 import wtf.demise.utils.misc.ChatUtils;
 
