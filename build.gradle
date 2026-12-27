@@ -53,11 +53,23 @@ repositories {
     }
 }
 
-// removed unused javafx block for standard java compatibility
+// bundle demise.json at jar root so double-clicking the jar self-installs
+processResources {
+    from("json/demise.json")
+}
+
+jar {
+    manifest {
+        attributes("Main-Class": "wtf.demise.InstallerMain")
+    }
+}
 
 shadowJar {
     archiveClassifier.set("all")
     configurations = [project.configurations.runtimeClasspath]
+    manifest {
+        attributes("Main-Class": "wtf.demise.InstallerMain")
+    }
 }
 
 compileJava {
