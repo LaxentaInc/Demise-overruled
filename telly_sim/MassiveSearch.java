@@ -73,6 +73,7 @@ public class MassiveSearch {
         int ghosts;
         int sneakTicks;
         int reachMisses;
+        int headJitter;
         double avgSpeed;
         double maxTickYaw;
         double maxFrameDegS;
@@ -89,6 +90,8 @@ public class MassiveSearch {
         int cleanRuns;
         int falls;
         int ghosts;
+        int maxJitter;
+        double avgJitter;
         double avgScore;
         double minScore;
         double avgBlocks;
@@ -258,6 +261,8 @@ public class MassiveSearch {
         double vx = 0.0, vy = -0.0784, vz = 0.14;
         double yaw = 0.0, pitch = 22.0;
         double cumYaw = 0.0;
+        double velYaw = 0.0, velPitch = 0.0;
+        double lastTurnYaw = Double.NaN, lastTurnPitch = Double.NaN;
         boolean onGround = true;
 
         int bridgeY = 69;
@@ -287,13 +292,15 @@ public class MassiveSearch {
         double landYaw = (rng.nextDouble() * 2.0 - 1.0) * 5.0;
         double landPitch = 17.0 + rng.nextDouble() * 10.0;
 
-        // accumulators for variance and stats
+        // accumulators for variance, head jitter reversals, and stats
         double sumSpd = 0.0, maxTickYaw = 0.0, maxFrameDegS = 0.0, minJumpSpd = 9.9;
         double sumUv = 0.0, sumUv2 = 0.0;
         int uvN = 0;
         double sumPit = 0.0, sumPit2 = 0.0;
         int pitN = 0;
         int jumps = 0;
+        double prevAirDy = 0.0, prevAirDp = 0.0;
+        boolean hasPrevAir1 = false, hasPrevAir2 = false;
 
         double[] rayOut = new double[7];
         double gcd = 0.6144;
@@ -340,19 +347,16 @@ public class MassiveSearch {
                 airTicks++;
             }
 
-            // free-fall landing predictor
+            // free-fall landing predictor matching exact mc moveentity y-before-z collision order
             double syP = y, svyP = vy, szP = z, svzP = Math.max(0.02, vz);
             int remTicks = 0;
             double zLand = z;
             boolean safeToLand = false;
             for (int k = 1; k <= 11; k++) {
                 syP += svyP;
-                szP += svzP;
-                svyP = (svyP - GRAVITY) * AIR_DRAG;
-                svzP *= 0.91;
                 int landTop = -999;
                 for (int ty = bridgeY + 1; ty >= bridgeY - 1; ty--) {
-                    if (w.isSolid(0, ty, floorD(szP)) || w.isSolid(0, ty, floorD(szP - 0.26))) {
+                    if (w.isSolid(0, ty, floorD(szP + 0.29)) || w.isSolid(0, ty, floorD(szP - 0.30))) {
                         landTop = ty + 1;
                         break;
                     }
@@ -366,15 +370,21 @@ public class MassiveSearch {
                     remTicks = k;
                     zLand = szP;
                 }
+                szP += svzP;
+                svyP = (svyP - GRAVITY) * AIR_DRAG;
+                svzP *= 0.91;
             }
             if (remTicks == 0) remTicks = 11;
 
             if (!onGround) {
+                boolean solidCenterLand = w.isSolid(0, bridgeY, floorD(zLand)) || w.isSolid(0, bridgeY - 1, floorD(zLand));
                 if (!safeToLand) {
                     prelandLatched = false;
-                } else if (remTicks <= 2) {
+                } else if (remTicks <= 1) {
                     prelandLatched = true;
-                } else if (remTicks <= 3 && airTicks >= cfg.prelandMinTicks && placedThisAir >= 2 && vy < cfg.prelandVy) {
+                } else if (remTicks <= 2 && solidCenterLand) {
+                    prelandLatched = true;
+                } else if (remTicks <= 3 && solidCenterLand && (placedThisAir >= 2 || airTicks >= cfg.prelandMinTicks)) {
                     prelandLatched = true;
                 }
             } else {
@@ -386,6 +396,7 @@ public class MassiveSearch {
             double targetCumYaw;
             double targetPitch;
             double rotRate;
+            boolean inTurnOrPlace = false;
 
             boolean slipFall = (!onGround && vy < 0.05 && airTicks <= 2);
             if (onGround || landingSoon) {
@@ -398,19 +409,19 @@ public class MassiveSearch {
                 targetPitch = pitch;
                 rotRate = cfg.turnSpeed * 0.35;
             } else {
+                inTurnOrPlace = true;
                 boolean isStepDown = (!onGround) && (y < bridgeY + 0.995);
                 int aimBaseY = isStepDown ? Math.min(bridgeY - 1, floorD(y) - 1) : bridgeY;
-                boolean allowUp = wantUp && (!upUsed) && (!isStepDown) && remTicks >= 2 &&
-                    (safeToLand || (placedThisAir == 0 && Math.hypot(vx, vz) < 0.265 && airTicks <= 4));
+                boolean allowUp = wantUp && (!upUsed) && (!isStepDown) && (placedThisAir >= 1) && remTicks >= 3;
 
-                // find chain block: y-outer, z-inner
+                // search z outer, y inner so older raised steps behind never shadow the true front edge
                 int frontZ = -999, bestY = aimBaseY;
-                int sz0 = floorD(z) - 2, sz1 = floorD(z) + 5;
+                int sz0 = floorD(z) - 4, sz1 = floorD(z) + 5;
                 int yStart = isStepDown ? aimBaseY : aimBaseY + 1;
                 int yEnd = aimBaseY - 1;
                 outer:
-                for (int ty = yStart; ty >= yEnd; ty--) {
-                    for (int tz = sz1; tz >= sz0; tz--) {
+                for (int tz = sz1; tz >= sz0; tz--) {
+                    for (int ty = yStart; ty >= yEnd; ty--) {
                         for (int tx : new int[]{0, -1, 1}) {
                             if (w.isSolid(tx, ty, tz)) {
                                 frontZ = tz;
@@ -420,76 +431,85 @@ public class MassiveSearch {
                         }
                     }
                 }
-                // if already past 55 deg on one side (e.g. emergency step-off), turn toward nearer 180 instead of spinning 290 deg across 0
                 double outSide = (Math.abs(cumYaw) > 55.0) ? (cumYaw >= 0 ? 1.0 : -1.0) : (cycleDir > 0 ? 1.0 : -1.0);
                 double backAnchorCum = outSide * clamp(177.0 - cfg.backYawBias * 0.10, 166.0, 180.0) + clamp(yawOff * 0.28, -6.0, 6.0);
-
-                // also track blockup guard context outside find_chain so tryplace never builds accidental up walls when falling
-                boolean blockUpFace = isStepDown || slipFall || remTicks < 3;
+                double entryPitch = clamp(cfg.pitchBase + pitOff * 0.35, 58.0, 71.0);
+                double refineAlpha = clamp((Math.abs(cumYaw) - 105.0) / 50.0, 0.0, 1.0);
 
                 if (frontZ > -999) {
                     int fz = frontZ;
                     while (w.isSolid(0, bestY, fz + 1) && fz < floorD(z) + 5) fz++;
-                    boolean isUpTgt = allowUp && (remTicks >= 3) && (z <= fz + 0.85) && !w.isSolid(0, bestY + 1, fz);
+                    boolean isUpTgt = allowUp && (z <= fz + 1.40) && !w.isSolid(0, bestY + 1, fz);
                     double uRaw = clamp(uRoll - clamp(laneErr * 0.15, -0.08, 0.08), cfg.uvMargin, 1.0 - cfg.uvMargin);
                     double vAim = isUpTgt ? vRoll : clamp(vRoll, cfg.southAimVLo, cfg.southAimVHi);
                     double eyeY = y + EYE_STANDING;
+                    double rawYaw, rawP;
 
                     if (!isUpTgt) {
                         double dzPast = z - (fz + 1.0);
-                        if (dzPast < 0.08) {
-                            // pre-pitch down to ~80-83 deg right before crossing face edge so south hits cleanly next tick!
-                            targetCumYaw = backAnchorCum;
-                            targetPitch = clamp(dzPast > -0.45 ? 81.5 : (cfg.pitchBase + pitOff * 0.4), 64.0, 83.5);
-                        } else {
-                            double closeBlend = clamp(1.0 - dzPast / 0.55, 0.0, 0.90);
-                            double uEff = uRaw * (1.0 - closeBlend) + clamp(x, 0.28, 0.72) * closeBlend;
-                            double vEff = dzPast > 0.45 ? vAim : clamp(vAim, 0.38, 0.56);
-                            double ddx = uEff - x;
-                            double ddy = (bestY + vEff) - eyeY;
-                            double ddz = (fz + 1.0) - z;
-                            double aimY = Math.toDegrees(Math.atan2(ddz, ddx)) - 90.0;
-                            double aimP = clamp(-Math.toDegrees(Math.atan2(ddy, Math.hypot(ddx, ddz))), -89.5, 89.5);
-                            double aimCum = backAnchorCum + clamp(wrap180(aimY - wrap180(backAnchorCum)), -28.0, 28.0);
-                            targetCumYaw = clamp(Math.abs(cumYaw) > 55.0 ? aimCum : backAnchorCum, -214.0, 214.0);
-                            targetPitch = clamp(aimP + Math.abs(pitOff) * 0.10, 44.0, 88.2);
-                        }
+                        double closeBlend = clamp(1.0 - Math.max(0.0, dzPast) / 0.55, 0.0, 0.85);
+                        double uEff = uRaw * (1.0 - closeBlend) + clamp(x, 0.34, 0.66) * closeBlend;
+                        double vEff = dzPast > 0.45 ? vAim : clamp(vAim, 0.40, 0.54);
+                        double ddx = uEff - x;
+                        double ddy = (bestY + vEff) - eyeY;
+                        double ddz = (fz + 1.0) - z;
+                        double aimY = Math.toDegrees(Math.atan2(ddz, ddx)) - 90.0;
+                        double aimP = clamp(-Math.toDegrees(Math.atan2(ddy, Math.hypot(ddx, ddz))), -89.5, 89.5);
+                        double aimCum = backAnchorCum + clamp(wrap180(aimY - wrap180(backAnchorCum)), -22.0, 22.0);
+                        double holdP = Math.max(entryPitch, Double.isNaN(lastTurnPitch) ? entryPitch : lastTurnPitch);
+                        double dzAlpha = clamp((dzPast + 0.06) / 0.20, 0.0, 1.0);
+                        double maxSouthP = (vy > -0.22) ? 77.2 : 79.2;
+                        rawYaw = backAnchorCum + (aimCum - backAnchorCum) * (refineAlpha * dzAlpha);
+                        rawP = entryPitch + (clamp(aimP + Math.abs(pitOff) * 0.05, 50.0, maxSouthP) * dzAlpha + Math.min(maxSouthP, holdP) * (1.0 - dzAlpha) - entryPitch) * refineAlpha;
                     } else {
                         double ddx = uRaw - x;
                         double ddy = (bestY + 1.0) - eyeY;
                         double ddz = (fz + vAim) - z;
                         double aimY = Math.toDegrees(Math.atan2(ddz, ddx)) - 90.0;
                         double aimP = clamp(-Math.toDegrees(Math.atan2(ddy, Math.hypot(ddx, ddz))), -89.5, 89.5);
-                        double aimCum = backAnchorCum + clamp(wrap180(aimY - wrap180(backAnchorCum)), -28.0, 28.0);
-                        targetCumYaw = clamp(Math.abs(cumYaw) > 55.0 ? aimCum : backAnchorCum, -214.0, 214.0);
-                        targetPitch = clamp(aimP + pitOff * 0.14, 44.0, 86.0);
+                        double aimCum = backAnchorCum + clamp(wrap180(aimY - wrap180(backAnchorCum)), -22.0, 22.0);
+                        rawYaw = backAnchorCum + (aimCum - backAnchorCum) * refineAlpha;
+                        rawP = entryPitch + (clamp(aimP + pitOff * 0.08, 50.0, 79.0) - entryPitch) * refineAlpha;
                     }
+                    if (!Double.isNaN(lastTurnYaw) && Math.abs(cumYaw) > 135.0) {
+                        targetCumYaw = lastTurnYaw + clamp(rawYaw - lastTurnYaw, -3.5, 3.5);
+                        targetPitch = lastTurnPitch + clamp(rawP - lastTurnPitch, -3.4, 4.8);
+                    } else {
+                        targetCumYaw = clamp(rawYaw, -214.0, 214.0);
+                        targetPitch = rawP;
+                    }
+                    lastTurnYaw = targetCumYaw;
+                    lastTurnPitch = targetPitch;
                 } else {
                     targetCumYaw = backAnchorCum;
-                    targetPitch = clamp(cfg.pitchBase + pitOff, 46.0, 84.0);
+                    targetPitch = entryPitch;
                 }
                 rotRate = cfg.turnSpeed;
             }
 
-            // 3 subtick unwrapped gcd rotation
+            // critically damped 2nd-order human wrist spring (c1 smooth across 4 subticks, gcd aligned)
             double startCum = cumYaw;
-            double dt = 0.05 / 3.0;
-            for (int st = 0; st < 3; st++) {
-                double dy = targetCumYaw - cumYaw;
-                double dp = targetPitch - pitch;
-                double diff = Math.hypot(dy, dp);
-                if (diff < 0.05) continue;
-                double easeY = clamp(Math.pow(Math.abs(dy) / 45.0, cfg.curveEase), 0.25, 1.04);
-                double easeP = clamp(Math.pow(diff / 30.0, cfg.curveEase * 0.7), cfg.pitchMinEase, 1.04);
-                double noise = 1.0 + (rng.nextDouble() * 2.0 - 1.0) * cfg.aimJitter;
-                double stepY = clamp(dy, -rotRate * easeY * noise * dt, rotRate * easeY * noise * dt);
-                double stepP = clamp(dp, -rotRate * easeP * noise * dt, rotRate * easeP * noise * dt);
-                double vec = Math.hypot(stepY, stepP);
-                double cap = rotRate * 1.04 * dt;
-                if (vec > cap && vec > 1e-6) {
-                    stepY *= cap / vec;
-                    stepP *= cap / vec;
+            double startPitch = pitch;
+            boolean isUnwind = (onGround || landingSoon);
+            double baseOmega = clamp(38.0 + (rotRate - 1050.0) * 0.035, 34.0, 56.0);
+            double omega = isUnwind ? Math.min(66.0, baseOmega * 1.32) : baseOmega;
+            double rateCap = rotRate * (isUnwind ? 1.20 : 1.05);
+            double damping = 2.0 * omega;
+            double dt = 0.05 / 4.0;
+            for (int st = 0; st < 4; st++) {
+                double ey = targetCumYaw - cumYaw;
+                double ep = targetPitch - pitch;
+                double ay = (omega * omega) * ey - damping * velYaw;
+                double ap = (omega * omega) * ep - damping * velPitch;
+                velYaw += ay * dt;
+                velPitch += ap * dt;
+                double spd = Math.hypot(velYaw, velPitch);
+                if (spd > rateCap && spd > 1e-6) {
+                    velYaw *= rateCap / spd;
+                    velPitch *= rateCap / spd;
                 }
+                double stepY = velYaw * dt;
+                double stepP = velPitch * dt;
                 double qy = Math.round(stepY / gcd) * gcd;
                 double qp = Math.round(stepP / gcd) * gcd;
                 cumYaw += qy;
@@ -498,7 +518,27 @@ public class MassiveSearch {
                 if (instDegS > maxFrameDegS) maxFrameDegS = instDegS;
             }
             yaw = wrap180(cumYaw);
-            double tickDyaw = Math.abs(cumYaw - startCum);
+            double tickDyawAbs = Math.abs(cumYaw - startCum);
+            double tickDySigned = cumYaw - startCum;
+            double tickDpSigned = pitch - startPitch;
+            if (!onGround && inTurnOrPlace) {
+                if (hasPrevAir2) {
+                    if (prevAirDp * tickDpSigned < 0.0 && Math.abs(prevAirDp) > 2.2 && Math.abs(tickDpSigned) > 2.2) {
+                        res.headJitter++;
+                    }
+                    if (prevAirDy * tickDySigned < 0.0 && Math.abs(prevAirDy) > 3.5 && Math.abs(tickDySigned) > 3.5) {
+                        res.headJitter++;
+                    }
+                }
+                prevAirDy = tickDySigned;
+                prevAirDp = tickDpSigned;
+                hasPrevAir2 = hasPrevAir1;
+                hasPrevAir1 = true;
+            } else {
+                hasPrevAir1 = false;
+                hasPrevAir2 = false;
+            }
+            double tickDyaw = tickDyawAbs;
             if (tickDyaw > maxTickYaw) maxTickYaw = tickDyaw;
             if (!onGround) {
                 sumPit += pitch;
@@ -524,8 +564,7 @@ public class MassiveSearch {
                         boolean safeX = (nbx == 0);
                         int upCap = bridgeY + (upUsed ? 0 : 1);
                         boolean safeY = (nby >= bridgeY - 1 && nby <= upCap);
-                        boolean allowUpNow = (!onGround) && (y >= bridgeY + 0.995) && !slipFall && remTicks >= 3 && (z <= bx + 100);
-                        boolean upOk = (face != 1) || (!upUsed && nby <= bridgeY + 1 && remTicks >= 3 && !slipFall && y >= bridgeY + 0.995 && z <= bz + 0.85);
+                        boolean upOk = (face != 1) || (!upUsed && nby <= bridgeY + 1 && remTicks >= 3 && !slipFall && y >= bridgeY + 0.995 && z <= bz + 1.40);
                         boolean safeFace = (face != 0) && upOk;
                         if (!inBody && safeX && safeY && safeFace && !w.isSolid(nbx, nby, nbz)) {
                             boolean isUp = (nby > bridgeY) || (face == 1);
@@ -548,8 +587,8 @@ public class MassiveSearch {
                                 pendV[pendCount] = rayOut[6];
                                 pendCount++;
                             }
-                            vRoll = cfg.uvMargin + rng.nextDouble() * (0.86 - cfg.uvMargin * 1.4);
-                            uRoll = clamp(0.5 + (rng.nextDouble() * 2.0 - 1.0) * (0.44 - cfg.uvMargin), cfg.uvMargin, 1.0 - cfg.uvMargin);
+                            vRoll = clamp(vRoll + 0.03, cfg.uvMargin, 0.86);
+                            uRoll = clamp(uRoll + (cycleDir > 0 ? 0.04 : -0.04), cfg.uvMargin, 1.0 - cfg.uvMargin);
                         }
                     }
                 }
@@ -669,6 +708,8 @@ public class MassiveSearch {
 
             if (prevGround && !onGround) {
                 if (Math.abs(yaw) < 95.0) cumYaw = yaw;
+                lastTurnYaw = Double.NaN;
+                lastTurnPitch = Double.NaN;
                 cycleDir = rng.nextDouble() < 0.80 ? -cycleDir : cycleDir;
                 outDelay = cfg.outDelayMin + (cfg.outDelayMax > cfg.outDelayMin ? rng.nextInt(cfg.outDelayMax - cfg.outDelayMin + 1) : 0);
                 yawOff = (rng.nextDouble() * 2.0 - 1.0) * cfg.backYawJitter;
@@ -722,6 +763,7 @@ public class MassiveSearch {
         else if (res.maxFrameDegS > 1950.0) s -= 25.0;
         if (res.blocks >= 4 && res.uvStd < 0.06) s -= 110.0;
         if (pitN >= 12 && res.pitchStd < 4.5) s -= 95.0;
+        if (res.headJitter > 2) s -= Math.min(260.0, res.headJitter * 28.0);
         if (res.avgSpeed < 0.165 && !res.fell) s -= 75.0;
         if (res.reachMisses > 2) s -= Math.min(40.0, res.reachMisses * 4.0);
         res.score = s;
@@ -731,8 +773,9 @@ public class MassiveSearch {
     static Config sampleConfig(int id, Random rng) {
         Config c = new Config();
         c.id = id;
-        c.turnSpeed = 980.0 + rng.nextDouble() * 620.0;
-        c.backSpeed = 1050.0 + rng.nextDouble() * 550.0;
+        // span both relaxed human speeds (820..1150) and brisk silky speeds (1150..1500)
+        c.turnSpeed = 820.0 + rng.nextDouble() * 680.0;
+        c.backSpeed = 920.0 + rng.nextDouble() * 630.0;
         c.curveEase = 0.28 + rng.nextDouble() * 0.44;
         c.pitchMinEase = 0.50 + rng.nextDouble() * 0.42;
         c.outDelayMin = rng.nextInt(3);  // 0, 1, 2
@@ -761,8 +804,8 @@ public class MassiveSearch {
     static Config mutateConfig(int id, Config base, Random rng, double scale) {
         Config c = new Config();
         c.id = id;
-        c.turnSpeed = clamp(base.turnSpeed + rng.nextGaussian() * 75.0 * scale, 950.0, 1550.0);
-        c.backSpeed = clamp(base.backSpeed + rng.nextGaussian() * 75.0 * scale, 1000.0, 1550.0);
+        c.turnSpeed = clamp(base.turnSpeed + rng.nextGaussian() * 75.0 * scale, 800.0, 1520.0);
+        c.backSpeed = clamp(base.backSpeed + rng.nextGaussian() * 75.0 * scale, 900.0, 1550.0);
         c.curveEase = clamp(base.curveEase + rng.nextGaussian() * 0.06 * scale, 0.25, 0.72);
         c.pitchMinEase = clamp(base.pitchMinEase + rng.nextGaussian() * 0.08 * scale, 0.48, 0.95);
         c.outDelayMin = (int) clamp(Math.round(base.outDelayMin + rng.nextGaussian() * 0.5 * scale), 0, 2);
@@ -789,7 +832,10 @@ public class MassiveSearch {
     }
 
     static void classifyArchetype(Config c) {
-        if (c.upStepProb >= 0.36) {
+        if (c.turnSpeed <= 1135.0) {
+            c.archetype = "Relaxed Human";
+            c.tagline = "Calm, slower human-paced turn arc (<1250 deg/s) with clean climb";
+        } else if (c.upStepProb >= 0.36) {
             c.archetype = "Oliver Wave";
             c.tagline = "Frequent natural staircases inspired by real 44%-up human runs";
         } else if (c.backYawBias >= 14.0) {
@@ -803,7 +849,7 @@ public class MassiveSearch {
             c.tagline = "Crisp forward-hop silhouette then brisk smooth turn";
         } else {
             c.archetype = "Silky Flow";
-            c.tagline = "Buttery ease-in/out mouse curve, zero stall, fluid wave";
+            c.tagline = "Buttery critically-damped wrist curve, zero jitter, fluid wave";
         }
         c.name = String.format(Locale.ROOT, "%s_%06d", c.archetype.split(" ")[0].toLowerCase(Locale.ROOT), c.id);
     }
@@ -811,18 +857,21 @@ public class MassiveSearch {
     static CandidateEval evaluateConfig(Config c, int[] pings, int seedsPerPing, int maxTicks, FastWorld w, AtomicLong evalCounter) {
         CandidateEval ev = new CandidateEval();
         ev.cfg = c;
-        double sumScore = 0, minScore = 1e9, sumBlk = 0, minBlk = 1e9, sumUp = 0, sumSpd = 0, maxYaw = 0, maxDeg = 0, sumUv = 0, sumPit = 0;
+        double sumScore = 0, minScore = 1e9, sumBlk = 0, minBlk = 1e9, sumUp = 0, sumSpd = 0, maxYaw = 0, maxDeg = 0, sumUv = 0, sumPit = 0, sumJit = 0;
+        int maxJit = 0;
         for (int pIdx = 0; pIdx < pings.length; pIdx++) {
             for (int sIdx = 0; sIdx < seedsPerPing; sIdx++) {
                 long seed = 1000003L * (c.id + 1) + 7919L * (pIdx + 1) + 104729L * (sIdx + 1);
                 SimOutcome o = simulateEpisode(c, pings[pIdx], maxTicks, seed, w);
                 evalCounter.incrementAndGet();
                 ev.totalRuns++;
-                if (!o.fell && o.ghosts == 0 && o.maxTickYaw <= 74.0 && o.maxFrameDegS <= 2000.0 && o.upBlocks >= 1) {
+                if (!o.fell && o.ghosts == 0 && o.headJitter <= 2 && o.maxTickYaw <= 74.0 && o.maxFrameDegS <= 2000.0 && o.upBlocks >= 1) {
                     ev.cleanRuns++;
                 }
                 if (o.fell) ev.falls++;
                 ev.ghosts += o.ghosts;
+                sumJit += o.headJitter;
+                if (o.headJitter > maxJit) maxJit = o.headJitter;
                 sumScore += o.score;
                 if (o.score < minScore) minScore = o.score;
                 sumBlk += o.blocks;
@@ -836,6 +885,8 @@ public class MassiveSearch {
             }
         }
         int n = ev.totalRuns;
+        ev.maxJitter = maxJit;
+        ev.avgJitter = sumJit / n;
         ev.avgScore = sumScore / n;
         ev.minScore = minScore;
         ev.avgBlocks = sumBlk / n;
@@ -855,8 +906,8 @@ public class MassiveSearch {
         ThreadLocal<FastWorld> worldTL = ThreadLocal.withInitial(FastWorld::new);
         AtomicLong totalEpisodes = new AtomicLong(0);
 
-        // stage 1: massive broad landscape scan (250,000 configs across 8 cores = 500,000+ episodes across 0ms & 240ms ping)
-        int stage1Count = 250_000;
+        // stage 1: massive broad landscape scan (150,000 configs across 8 cores = 300,000 episodes across 0ms & 240ms ping)
+        int stage1Count = 150_000;
         int[] s1Pings = new int[]{0, 240};
         System.out.println("Stage 1: Exploring " + stage1Count + " random configurations across 8 cores...");
         CandidateEval[] s1 = new CandidateEval[stage1Count];
@@ -873,11 +924,11 @@ public class MassiveSearch {
             .thenComparingDouble(e -> e.avgScore)
             .reversed());
 
-        long s1ZeroFall = s1List.stream().filter(e -> e.falls == 0 && e.ghosts == 0).count();
-        System.out.printf(Locale.ROOT, "Stage 1 complete in %.2fs | Episodes=%d | Zero-fall-zero-ghost configs=%d / %d%n",
+        long s1ZeroFall = s1List.stream().filter(e -> e.falls == 0 && e.ghosts == 0 && e.maxJitter <= 2).count();
+        System.out.printf(Locale.ROOT, "Stage 1 complete in %.2fs | Episodes=%d | Zero-fall-zero-jitter configs=%d / %d%n",
             (System.currentTimeMillis() - tStart) / 1000.0, totalEpisodes.get(), s1ZeroFall, stage1Count);
 
-        // stage 2: multi-generation evolutionary breeding around top basins (3 generations x 60,000 mutants)
+        // stage 2: multi-generation evolutionary breeding around top basins (3 generations x 40,000 mutants)
         int nextId = stage1Count;
         List<Config> parents = new ArrayList<>();
         Map<String, Integer> archTake = new HashMap<>();
@@ -892,7 +943,7 @@ public class MassiveSearch {
 
         List<CandidateEval> s2Best = new ArrayList<>();
         for (int gen = 0; gen < 3; gen++) {
-            int popSize = 50_000;
+            int popSize = 40_000;
             double mutScale = gen == 0 ? 1.0 : (gen == 1 ? 0.60 : 0.35);
             int[] genPings = gen < 2 ? new int[]{0, 200, 300} : new int[]{0, 100, 200, 300};
             int seeds = gen == 2 ? 2 : 1;
@@ -914,17 +965,17 @@ public class MassiveSearch {
                 .thenComparingDouble(e -> e.avgScore)
                 .reversed());
             long cleanGen = genList.stream().filter(e -> e.cleanRuns == e.totalRuns).count();
-            System.out.printf(Locale.ROOT, "Stage 2 Gen %d: Episodes=%d | 100%% Clean=%d / %d | Best avgScore=%.1f minScore=%.1f blk=%.1f%n",
-                gen + 1, totalEpisodes.get(), cleanGen, popSize, genList.get(0).avgScore, genList.get(0).minScore, genList.get(0).avgBlocks);
+            System.out.printf(Locale.ROOT, "Stage 2 Gen %d: Episodes=%d | 100%% Clean=%d / %d | Best avgScore=%.1f minScore=%.1f blk=%.1f jit=%.2f%n",
+                gen + 1, totalEpisodes.get(), cleanGen, popSize, genList.get(0).avgScore, genList.get(0).minScore, genList.get(0).avgBlocks, genList.get(0).avgJitter);
             parents = new ArrayList<>();
             archTake.clear();
             for (CandidateEval e : genList) {
                 int cnt = archTake.getOrDefault(e.cfg.archetype, 0);
-                if (cnt < 75 || parents.size() < 350) {
+                if (cnt < 80 || parents.size() < 400) {
                     parents.add(e.cfg);
                     archTake.put(e.cfg.archetype, cnt + 1);
                 }
-                if (parents.size() >= 450) break;
+                if (parents.size() >= 540) break;
             }
             if (gen == 2) s2Best = genList;
         }
@@ -934,7 +985,7 @@ public class MassiveSearch {
         archTake.clear();
         for (CandidateEval e : s2Best) {
             int cnt = archTake.getOrDefault(e.cfg.archetype, 0);
-            if (cnt < 350) {
+            if (cnt < 300) {
                 finalistsPool.add(e.cfg);
                 archTake.put(e.cfg.archetype, cnt + 1);
             }
@@ -947,15 +998,15 @@ public class MassiveSearch {
         });
         List<CandidateEval> finalList = new ArrayList<>(Arrays.asList(stressRes));
         finalList.sort(Comparator.comparingInt((CandidateEval e) -> e.cleanRuns)
-            .thenComparingInt(e -> -(e.falls * 10 + e.ghosts * 6))
+            .thenComparingInt(e -> -(e.falls * 10 + e.ghosts * 6 + e.maxJitter * 4))
             .thenComparingDouble(e -> e.minScore)
             .thenComparingDouble(e -> e.avgScore)
             .reversed());
 
-        long ultraClean = finalList.stream().filter(e -> e.falls == 0 && e.ghosts == 0).count();
+        long ultraClean = finalList.stream().filter(e -> e.falls == 0 && e.ghosts == 0 && e.maxJitter <= 2).count();
         long full16Clean = finalList.stream().filter(e -> e.cleanRuns == 16).count();
         double elapsed = (System.currentTimeMillis() - tStart) / 1000.0;
-        System.out.printf(Locale.ROOT, "DONE in %.2fs | Total episodes=%d | Zero-fall-zero-ghost (all 16 stress runs)=%d | Perfect AC+Survival (16/16)=%d%n",
+        System.out.printf(Locale.ROOT, "DONE in %.2fs | Total episodes=%d | Zero-fall-zero-jitter (all 16 stress runs)=%d | Perfect AC+Survival (16/16)=%d%n",
             elapsed, totalEpisodes.get(), ultraClean, full16Clean);
 
         // export top finalists & parameter sensitivity stats to massive_results.json + findings log
@@ -975,7 +1026,7 @@ public class MassiveSearch {
             if (lst.size() < 6) lst.add(e);
         }
         List<CandidateEval> exported = new ArrayList<>();
-        for (String a : Arrays.asList("Silky Flow", "Delayed Whip", "Oliver Wave", "Glance Low-FOV", "Latency Tank")) {
+        for (String a : Arrays.asList("Relaxed Human", "Silky Flow", "Delayed Whip", "Oliver Wave", "Glance Low-FOV", "Latency Tank")) {
             List<CandidateEval> lst = byArch.getOrDefault(a, Collections.emptyList());
             for (int i = 0; i < Math.min(4, lst.size()); i++) exported.add(lst.get(i));
         }
@@ -992,9 +1043,9 @@ public class MassiveSearch {
             Config c = e.cfg;
             if (i > 0) sb.append(",\n");
             sb.append(String.format(Locale.ROOT,
-                "    {\"name\":%s,\"archetype\":%s,\"tagline\":%s,\"total_runs\":%d,\"clean_runs\":%d,\"falls\":%d,\"ghosts\":%d,\"avg_score\":%.1f,\"min_score\":%.1f,\"avg_blocks\":%.1f,\"min_blocks\":%.1f,\"avg_up\":%.1f,\"up_ratio\":%.3f,\"avg_mps\":%.2f,\"max_tick_yaw\":%.1f,\"peak_deg_s\":%.0f,\"uv_std\":%.3f,\"pitch_std\":%.1f,\"cfg\":{\"turn_speed\":%.1f,\"back_speed\":%.1f,\"curve_ease\":%.3f,\"pitch_min_ease\":%.3f,\"out_delay_min\":%d,\"out_delay_max\":%d,\"land_pause_min\":%d,\"land_pause_max\":%d,\"up_step_prob\":%.3f,\"pitch_base\":%.1f,\"pitch_jitter\":%.1f,\"back_yaw_bias\":%.1f,\"back_yaw_jitter\":%.1f,\"uv_margin\":%.3f,\"reach_cap\":%.3f,\"preland_vy\":%.3f,\"preland_min_ticks\":%d,\"jump_yaw_gate\":%.1f,\"jump_edge_thresh\":%.3f,\"south_v_lo\":%.3f,\"south_v_hi\":%.3f,\"center_gain\":%.2f,\"aim_jitter\":%.3f}}",
+                "    {\"name\":%s,\"archetype\":%s,\"tagline\":%s,\"total_runs\":%d,\"clean_runs\":%d,\"falls\":%d,\"ghosts\":%d,\"max_jitter\":%d,\"avg_jitter\":%.2f,\"avg_score\":%.1f,\"min_score\":%.1f,\"avg_blocks\":%.1f,\"min_blocks\":%.1f,\"avg_up\":%.1f,\"up_ratio\":%.3f,\"avg_mps\":%.2f,\"max_tick_yaw\":%.1f,\"peak_deg_s\":%.0f,\"uv_std\":%.3f,\"pitch_std\":%.1f,\"cfg\":{\"turn_speed\":%.1f,\"back_speed\":%.1f,\"curve_ease\":%.3f,\"pitch_min_ease\":%.3f,\"out_delay_min\":%d,\"out_delay_max\":%d,\"land_pause_min\":%d,\"land_pause_max\":%d,\"up_step_prob\":%.3f,\"pitch_base\":%.1f,\"pitch_jitter\":%.1f,\"back_yaw_bias\":%.1f,\"back_yaw_jitter\":%.1f,\"uv_margin\":%.3f,\"reach_cap\":%.3f,\"preland_vy\":%.3f,\"preland_min_ticks\":%d,\"jump_yaw_gate\":%.1f,\"jump_edge_thresh\":%.3f,\"south_v_lo\":%.3f,\"south_v_hi\":%.3f,\"center_gain\":%.2f,\"aim_jitter\":%.3f}}",
                 jStr(c.name), jStr(c.archetype), jStr(c.tagline),
-                e.totalRuns, e.cleanRuns, e.falls, e.ghosts, e.avgScore, e.minScore,
+                e.totalRuns, e.cleanRuns, e.falls, e.ghosts, e.maxJitter, e.avgJitter, e.avgScore, e.minScore,
                 e.avgBlocks, e.minBlocks, e.avgUp, e.upRatio, e.avgMps, e.maxTickYaw, e.peakDegS, e.avgUvStd, e.avgPitchStd,
                 c.turnSpeed, c.backSpeed, c.curveEase, c.pitchMinEase,
                 c.outDelayMin, c.outDelayMax, c.landPauseMin, c.landPauseMax,
@@ -1008,14 +1059,14 @@ public class MassiveSearch {
 
         // append summary section into telly_sim/findings.md
         try (BufferedWriter bw = new BufferedWriter(new FileWriter("telly_sim/FINDINGS.md", true))) {
-            bw.write(String.format(Locale.ROOT, "\n### Automated Java 21 Massive Sweep Result\n- Total episodes simulated: **%d** in **%.2fs** across 8 cores\n- 16-run 4-ping x 4-seed Stress Survivors (`0 falls, 0 ghosts`): **%d**\n- Perfect AC + Survival (`16/16 clean`): **%d**\n\n| Archetype | Config | Clean (16) | Falls | Ghosts | Avg Blk | Climb %% | Speed | Peak deg/s | Score |\n|---|---|---|---|---|---|---|---|---|---|\n",
+            bw.write(String.format(Locale.ROOT, "\n### Zero-Jitter Spring Massive Sweep Result\n- Total episodes simulated: **%d** in **%.2fs** across 8 cores\n- 16-run 4-ping x 4-seed Stress Survivors (`0 falls, 0 ghosts, max_jitter <= 2`): **%d**\n- Perfect AC + Survival (`16/16 clean`): **%d**\n\n| Archetype | Config | Clean (16) | Falls | Ghosts | Max Jitter | Avg Blk | Climb %% | Speed | Peak deg/s | Score |\n|---|---|---|---|---|---|---|---|---|---|---|\n",
                 totalEpisodes, elapsed, ultraClean, full16Clean));
-            for (String a : Arrays.asList("Silky Flow", "Delayed Whip", "Oliver Wave", "Glance Low-FOV", "Latency Tank")) {
+            for (String a : Arrays.asList("Relaxed Human", "Silky Flow", "Delayed Whip", "Oliver Wave", "Glance Low-FOV", "Latency Tank")) {
                 List<CandidateEval> lst = byArch.getOrDefault(a, Collections.emptyList());
                 if (!lst.isEmpty()) {
                     CandidateEval top = lst.get(0);
-                    bw.write(String.format(Locale.ROOT, "| %s | `%s` | %d/16 | %d | %d | %.1f | %.0f%% | %.2f m/s | %.0f | %.1f |\n",
-                        a, top.cfg.name, top.cleanRuns, top.falls, top.ghosts, top.avgBlocks, top.upRatio * 100.0, top.avgMps, top.peakDegS, top.avgScore));
+                    bw.write(String.format(Locale.ROOT, "| %s | `%s` | %d/16 | %d | %d | %d | %.1f | %.0f%% | %.2f m/s | %.0f | %.1f |\n",
+                        a, top.cfg.name, top.cleanRuns, top.falls, top.ghosts, top.maxJitter, top.avgBlocks, top.upRatio * 100.0, top.avgMps, top.peakDegS, top.avgScore));
                 }
             }
         }

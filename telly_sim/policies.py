@@ -58,13 +58,13 @@ def find_chain_target(
     # finds the furthest reachable front block face ahead along +z, optionally stepping up or down
     front_z = None
     best_y = bridge_y
-    search_z0 = math.floor(ent_z) - 2
+    search_z0 = math.floor(ent_z) - 4
     search_z1 = math.floor(ent_z) + 5
 
     y_order = (bridge_y, bridge_y - 1, bridge_y - 2) if step_down else (bridge_y + 1, bridge_y, bridge_y - 1)
-    # search highest valid bridge layer first (y outer, z inner) so lower blocks ahead never shadow active climb layer
-    for y in y_order:
-        for z in range(search_z1, search_z0 - 1, -1):
+    # search furthest z first (z outer, y inner) so older raised steps behind never shadow the true front edge
+    for z in range(search_z1, search_z0 - 1, -1):
+        for y in y_order:
             for x in (0, -1, 1):
                 if world.is_solid(x, y, z):
                     front_z = z
@@ -83,7 +83,7 @@ def find_chain_target(
     while world.is_solid(0, best_y, fz + 1) and fz < math.floor(ent_z) + 5:
         fz += 1
 
-    if allow_up and ent_z <= fz + 0.85 and not world.is_solid(0, best_y + 1, fz):
+    if allow_up and ent_z <= fz + 1.40 and not world.is_solid(0, best_y + 1, fz):
         return ((0, best_y, fz), "up", True)
 
     return ((0, best_y, fz), "south", False)
@@ -256,12 +256,9 @@ def run_policy_episode(
         safe_to_land = False
         for step_k in range(1, 12):
             sy_p += svy_p
-            sz_p += svz_p
-            svy_p = (svy_p - 0.08) * 0.98
-            svz_p *= 0.91
             land_top = None
             for test_y in (bridge_y + 1, bridge_y, bridge_y - 1):
-                if world.is_solid(0, test_y, math.floor(sz_p)) or world.is_solid(0, test_y, math.floor(sz_p - 0.26)):
+                if world.is_solid(0, test_y, math.floor(sz_p + 0.29)) or world.is_solid(0, test_y, math.floor(sz_p - 0.30)):
                     land_top = test_y + 1.0
                     break
             if land_top is not None and sy_p <= land_top + 0.0001:
@@ -272,15 +269,21 @@ def run_policy_episode(
             elif sy_p <= bridge_y + 1.0001 and rem_ticks == 0:
                 rem_ticks = step_k
                 z_land = sz_p
+            sz_p += svz_p
+            svy_p = (svy_p - 0.08) * 0.98
+            svz_p *= 0.91
         if rem_ticks == 0:
             rem_ticks = 11
 
         if not ent.on_ground:
+            solid_center_land = world.is_solid(0, bridge_y, math.floor(z_land)) or world.is_solid(0, bridge_y - 1, math.floor(z_land))
             if not safe_to_land:
                 jstate["preland_latched"] = False
-            elif rem_ticks <= 2 and safe_to_land:
+            elif rem_ticks <= 1 and safe_to_land:
                 jstate["preland_latched"] = True
-            elif rem_ticks <= 3 and safe_to_land and air_ticks >= cfg.preland_ticks_min and jstate["placed_this_air"] >= 2:
+            elif rem_ticks <= 2 and safe_to_land and solid_center_land:
+                jstate["preland_latched"] = True
+            elif rem_ticks <= 3 and safe_to_land and solid_center_land and (jstate["placed_this_air"] >= 2 or air_ticks >= cfg.preland_ticks_min):
                 jstate["preland_latched"] = True
         else:
             jstate["preland_latched"] = False
@@ -312,10 +315,7 @@ def run_policy_episode(
                 and (not jstate["up_used"])
                 and (not cfg.flat_lock)
                 and (not is_step_down)
-                and (
-                    safe_to_land
-                    or (jstate["placed_this_air"] == 0 and ent.h_speed() < 0.265 and air_ticks <= 4)
-                )
+                and (jstate["placed_this_air"] >= 1)
                 and rem_ticks >= 3
             )
             tgt = find_chain_target(world, ent.x, ent.z, aim_base_y, allow_up, step_down=is_step_down)
@@ -324,40 +324,42 @@ def run_policy_episode(
             v_aim = jstate["v"] if allow_up else clamp(jstate["v"], 0.36, 0.56)
             out_side = (1.0 if cum_yaw >= 0.0 else -1.0) if abs(cum_yaw) > 55.0 else (1.0 if cycle_dir > 0 else -1.0)
             back_anchor_cum = out_side * clamp(177.0 - cfg.back_yaw_bias * 0.10, 168.0, 180.0) + clamp(jstate["yaw_off"] * 0.28, -6.0, 6.0)
+            entry_pitch = clamp(cfg.pitch_base + jstate["pit_off"] * 0.35, 58.0, 71.0)
+            # smooth blending factor so spring starts on one rock-steady point and only refines aim past 110 deg
+            refine_alpha = clamp((abs(cum_yaw) - 105.0) / 50.0, 0.0, 1.0)
             if tgt is not None:
                 bpos, tface, is_up = tgt
                 ey = ent.y + ent.eye_height()
                 if tface == "south":
                     dz_past = ent.z - (bpos[2] + 1.0)
-                    if dz_past < 0.08:
-                        # keep steady locked turn yaw (no +-30 deg ping-pong back to anchor!) while pre-pitching smoothly
-                        target_cum_yaw = last_turn_yaw if last_turn_yaw is not None else back_anchor_cum
-                        pre_p = 79.5 if dz_past > -0.45 else clamp(cfg.pitch_base + jstate["pit_off"] * 0.3, 62.0, 74.0)
-                        target_pitch = max(pre_p, last_turn_pitch - 2.0) if last_turn_pitch is not None else pre_p
-                    else:
-                        close_blend = clamp(1.0 - dz_past / 0.55, 0.0, 0.90)
-                        u_aim = u_raw * (1.0 - close_blend) + clamp(ent.x - bpos[0], 0.32, 0.68) * close_blend
-                        v_eff = v_aim if dz_past > 0.45 else clamp(v_aim, 0.42, 0.56)
-                        aim_y, aim_p = compute_face_aim(bpos, tface, u_aim, v_eff, (ent.x, ey, ent.z))
-                        aim_cum = back_anchor_cum + clamp(wrap180(aim_y - wrap180(back_anchor_cum)), -24.0, 24.0)
-                        raw_yaw = clamp(aim_cum if abs(cum_yaw) > 55.0 else back_anchor_cum, -214.0, 214.0)
-                        # smooth yaw step inside turn so head never shakes left-right across blocks
-                        target_cum_yaw = (last_turn_yaw + clamp(raw_yaw - last_turn_yaw, -6.0, 6.0)) if (last_turn_yaw is not None and abs(cum_yaw) > 125.0) else raw_yaw
-                        raw_p = clamp(aim_p + abs(jstate["pit_off"]) * 0.08, 46.0, 87.5)
-                        # prevent wild pitch reversals while tracking successive south blocks
-                        target_pitch = max(raw_p, last_turn_pitch - 2.5) if (last_turn_pitch is not None and ent.vy < 0.08) else raw_p
+                    close_blend = clamp(1.0 - max(0.0, dz_past) / 0.55, 0.0, 0.85)
+                    u_aim = u_raw * (1.0 - close_blend) + clamp(ent.x - bpos[0], 0.34, 0.66) * close_blend
+                    v_eff = v_aim if dz_past > 0.45 else clamp(v_aim, 0.40, 0.54)
+                    aim_y, aim_p = compute_face_aim(bpos, tface, u_aim, v_eff, (ent.x, ey, ent.z))
+                    aim_cum = back_anchor_cum + clamp(wrap180(aim_y - wrap180(back_anchor_cum)), -22.0, 22.0)
+                    # before clearing south edge, hold steady sweep pitch without jumping steeper-then-shallower
+                    hold_p = max(entry_pitch, last_turn_pitch if last_turn_pitch is not None else entry_pitch)
+                    dz_alpha = clamp((dz_past + 0.06) / 0.20, 0.0, 1.0)
+                    max_south_p = 77.2 if ent.vy > -0.22 else 79.2
+                    raw_yaw = back_anchor_cum + (aim_cum - back_anchor_cum) * (refine_alpha * dz_alpha)
+                    raw_p = entry_pitch + (clamp(aim_p + abs(jstate["pit_off"]) * 0.05, 50.0, max_south_p) * dz_alpha + min(max_south_p, hold_p) * (1.0 - dz_alpha) - entry_pitch) * refine_alpha
                 else:
                     aim_y, aim_p = compute_face_aim(bpos, tface, u_raw, v_aim, (ent.x, ey, ent.z))
-                    aim_cum = back_anchor_cum + clamp(wrap180(aim_y - wrap180(back_anchor_cum)), -24.0, 24.0)
-                    raw_yaw = clamp(aim_cum if abs(cum_yaw) > 55.0 else back_anchor_cum, -214.0, 214.0)
-                    target_cum_yaw = (last_turn_yaw + clamp(raw_yaw - last_turn_yaw, -6.0, 6.0)) if (last_turn_yaw is not None and abs(cum_yaw) > 125.0) else raw_yaw
-                    target_pitch = clamp(aim_p + jstate["pit_off"] * 0.10, 46.0, 84.5)
+                    aim_cum = back_anchor_cum + clamp(wrap180(aim_y - wrap180(back_anchor_cum)), -22.0, 22.0)
+                    raw_yaw = back_anchor_cum + (aim_cum - back_anchor_cum) * refine_alpha
+                    raw_p = entry_pitch + (clamp(aim_p + jstate["pit_off"] * 0.08, 50.0, 79.0) - entry_pitch) * refine_alpha
+                if last_turn_yaw is not None and abs(cum_yaw) > 135.0:
+                    target_cum_yaw = last_turn_yaw + clamp(raw_yaw - last_turn_yaw, -3.5, 3.5)
+                    target_pitch = last_turn_pitch + clamp(raw_p - last_turn_pitch, -3.4, 4.8)
+                else:
+                    target_cum_yaw = clamp(raw_yaw, -214.0, 214.0)
+                    target_pitch = raw_p
                 last_turn_yaw = target_cum_yaw
                 last_turn_pitch = target_pitch
                 target_yaw = ent.yaw + (target_cum_yaw - cum_yaw)
             else:
                 target_yaw = ent.yaw + (back_anchor_cum - cum_yaw)
-                target_pitch = clamp(cfg.pitch_base + jstate["pit_off"], 46.0, 84.0)
+                target_pitch = entry_pitch
             rot_rate = cfg.turn_speed_deg_s
             phase = "TURN"
 
@@ -365,7 +367,9 @@ def run_policy_episode(
         if use_spring:
             # feed target directly into critically damped 2nd-order spring (c1 smooth, zero subtick white noise)
             raw_ty = cum_yaw + (target_yaw - ent.yaw)
-            omega = clamp(38.0 + (rot_rate - 1050.0) * 0.035, 40.0, 54.0)
+            base_omega = clamp(38.0 + (rot_rate - 1050.0) * 0.035, 36.0, 56.0)
+            omega = min(66.0, base_omega * 1.32) if phase in ("PRELAND", "LAND") else base_omega
+            rate_cap = rot_rate * (1.20 if phase in ("PRELAND", "LAND") else 1.05)
             new_cum_yaw, new_pitch, vel_yaw, vel_pitch, tick_dyaw, tick_dpitch, peak_deg_s = simulate_spring_rotation(
                 cum_yaw,
                 ent.pitch,
@@ -373,7 +377,7 @@ def run_policy_episode(
                 vel_pitch,
                 raw_ty,
                 target_pitch,
-                rot_rate * 1.05,
+                rate_cap,
                 omega,
                 cfg.mouse_sens,
                 subticks=4,
@@ -425,7 +429,7 @@ def run_policy_episode(
                     # allow extending bridge_y - 1 catch blocks too when stepping down cleanly from an up step
                     up_cap = bridge_y + (0 if jstate["up_used"] else 1)
                     safe_y = (bridge_y - 1 <= nb[1] <= up_cap)
-                    up_ok = (f != "up") or ((not jstate["up_used"]) and nb[1] <= bridge_y + 1 and rem_ticks >= 3 and (not slip_fall) and ent.y >= bridge_y + 0.995 and ent.z <= bz + 0.85)
+                    up_ok = (f != "up") or ((not jstate["up_used"]) and nb[1] <= bridge_y + 1 and rem_ticks >= 3 and (not slip_fall) and ent.y >= bridge_y + 0.995 and ent.z <= bz + 1.40)
                     safe_face = f != "down" and up_ok
                     if (not in_body) and safe_x and safe_y and safe_face and not world.is_solid(*nb):
                         is_up = (nb[1] > bridge_y) or (f == "up")

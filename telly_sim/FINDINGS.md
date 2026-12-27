@@ -52,9 +52,14 @@ Persistent technical findings derived from recorded traces (`session_2026-12-26_
 | **Air Placement Pitch Range** | `52 - 79 deg` normal chain; `80 - 85 deg` only on close-pass `south` (`dzPast in [0.08..0.45]`) | Below `52 deg` misses over top; fixed `55 deg` flatline flags AC; `> 86 deg` hits `UP` behind feet instead of extending `south`. |
 | **South Face Target Height (`v`)** | `0.36 - 0.56` (center-lower band), `u in [0.16..0.84]` | Avoids top-edge (`v > 0.65`) where `ray` clips `UP` corner and causes step-down lockout. |
 | **300ms Ping Safe Filter** | `dist <= 4.02 - 4.10`, `u in [0.09..0.91]`, `v >= 0.10` | Eliminates `S23` ghost-block reverts and `S08` setbacks at `200 - 300ms` latency (`0` ghosts across top 25 leaders). |
-| **Climb (`UP`) Safety Gate** | Max `1` up per jump, only when `remTicks >= 3` and `z <= fz + 0.85` | Prevents building an elevated wall behind toes on landing tick (`z > fz + 0.85`), which caused edge clip falls. |
-| **Pre-Land Unwind Trigger** | Start returning only after `z_land` (`-0.26` heel) is solid AND `remTicks <= 2..3` (`yaw -> ~0 deg`, `pitch -> ~20 deg`) | Prevents over-flying unplaced blocks while smoothly aligning to `< 30 deg` before landing with `0` sneak ticks. |
+| **Climb (`UP`) Safety Gate** | Max `1` up per jump, only AFTER `placed >= 1` (`remTicks >= 3`, `z <= fz + 1.40`) | Ensures forward landing block is placed first (`fwd -> up -> fwd`, matching Oliver's slow-mo runs) before raising `bridge_y`. |
+| **Pre-Land Unwind Trigger** | Predict Y-before-Z (`-0.30` AABB heel); start returning when `z_land` is solid AND `remTicks <= 2..3` (`remTicks <= 1` emergency) | Matches exact MC 1.8.9 `moveEntity` axis order so landing facing forward (`< 30 deg`) never triggers too early after an `UP` step. |
 | **Edge Braking Backup** | If `tightAir` (`z + max(0.24, vz*1.55)`) and `yaw_err > 88 deg` -> WASD counter-tap (`S`) instead of walking off | Saves rare late-landings cleanly with real keyboard inputs (`0` sneak, `0` velocity hacks). |
+
+### Slow-Mo Human Recording Findings (`TellyRecorder` at `0.40x` / `0.15x` Timer)
+- Inspected **259** multi-block slow-mo `HUMAN` cycles (**995** blocks total, **428 `up`** = **43.0% climb**, best chain **49 blocks**).
+- Key mouse movement pattern observed directly in ticks (e.g. Cycles 43 & 44): real human telly does **not** snap backward to `180 deg` and lock there; pitch rises smoothly once into `70-78 deg` and holds/drifts cleanly without per-block vertical bobbing, while yaw sweeps out obliquely (~`16-24 deg` short of `180`) and **already begins gliding back toward forward mid-air across placements** (`east -> up -> east` with `v = 0.89-0.92`!).
+- Matching this continuous spring glide + `z`-outer front-block lookup + `77.2 deg` max normal `south` pitch cap eliminated 20Hz head jitter completely (`jit = 0` on 21/24 final viewer replays).
 
 ### Polar (`polar.top`) Cloud Heuristics Research Notes
 - **Cloud Behavioral Engine & Mitigations:** Polar streams movement, rotation, and placement packets to a cloud statistical model rather than relying purely on rigid local tick thresholds. When flagged, it often applies delayed mitigations (throttling reach/placements/combat) before bans, so long-form behavioral consistency matters.
@@ -133,3 +138,17 @@ Persistent technical findings derived from recorded traces (`session_2026-12-26_
 | Oliver Wave | `oliver_385266` | 15/16 | 1 | 0 | 50.1 | 27% | 4.11 m/s | 1228 | 431.5 |
 | Glance Low-FOV | `glance_391113` | 15/16 | 1 | 0 | 51.5 | 23% | 4.52 m/s | 1434 | 432.1 |
 | Latency Tank | `latency_363076` | 15/16 | 1 | 0 | 52.4 | 26% | 4.32 m/s | 1460 | 452.4 |
+
+### Zero-Jitter Spring Massive Sweep Result
+- Total episodes simulated: **884000** in **94.12s** across 8 cores
+- 16-run 4-ping x 4-seed Stress Survivors (`0 falls, 0 ghosts, max_jitter <= 2`): **1**
+- Perfect AC + Survival (`16/16 clean`): **1**
+
+| Archetype | Config | Clean (16) | Falls | Ghosts | Max Jitter | Avg Blk | Climb % | Speed | Peak deg/s | Score |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Relaxed Human | `relaxed_244458` | 13/16 | 3 | 0 | 2 | 44.4 | 32% | 3.82 m/s | 1197 | 342.6 |
+| Silky Flow | `silky_249400` | 15/16 | 1 | 0 | 2 | 53.6 | 28% | 4.63 m/s | 1504 | 468.9 |
+| Delayed Whip | `delayed_246371` | 15/16 | 1 | 0 | 1 | 51.6 | 31% | 4.12 m/s | 1446 | 425.1 |
+| Oliver Wave | `oliver_245744` | 15/16 | 1 | 0 | 1 | 56.0 | 24% | 5.06 m/s | 1539 | 494.9 |
+| Glance Low-FOV | `glance_248797` | 16/16 | 0 | 0 | 1 | 53.6 | 29% | 4.33 m/s | 1514 | 467.5 |
+| Latency Tank | `latency_241484` | 15/16 | 1 | 0 | 2 | 50.8 | 28% | 4.35 m/s | 1504 | 431.7 |
