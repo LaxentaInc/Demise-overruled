@@ -32,9 +32,9 @@ import wtf.demise.events.impl.player.PlayerTickEvent;
 import wtf.demise.events.impl.player.SlowDownEvent;
 import wtf.demise.events.impl.player.UpdateEvent;
 import wtf.demise.features.modules.impl.combat.KillAura;
-import wtf.demise.features.modules.impl.exploit.Disabler;
+import wtf.demise.features.modules.impl.misc.Disabler;
 import wtf.demise.features.modules.impl.movement.Sprint;
-import wtf.demise.features.modules.impl.player.Scaffold;
+import wtf.demise.features.modules.impl.movement.Scaffold;
 import wtf.demise.utils.player.rotation.RotationHandler;
 
 import java.util.Objects;
