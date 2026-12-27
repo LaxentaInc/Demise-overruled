@@ -36,7 +36,7 @@ import org.apache.logging.log4j.Marker;
 import org.apache.logging.log4j.MarkerManager;
 import wtf.demise.Demise;
 import wtf.demise.events.impl.packet.PacketEvent;
-import wtf.demise.features.modules.impl.exploit.Disabler;
+import wtf.demise.features.modules.impl.misc.Disabler;
 import wtf.demise.gui.altmanager.proxy.ProxyManager;
 import wtf.demise.gui.altmanager.proxy.Socks5ProxyHandler;
 
