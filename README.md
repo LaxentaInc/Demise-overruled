@@ -7,9 +7,9 @@
 ---
 - Simply get the Automated build on the organisation <3
 
-### How to install? (1-Click Installer)
+# How to install the client? (1-Click Installer)
 
-Download the latest release from: https://github.com/Colorwall/demise-releases/releases
+## Download the latest release from: https://github.com/Colorwall/demise-releases/releases
 
 1. Download **demise-1.8.9-all.jar**.
 2. **Double-click it** (or run java -jar demise-1.8.9-all.jar).
@@ -26,15 +26,12 @@ If you prefer installing manually or are on mobile (PojavLauncher):
 
 </details>
 
-### How to build?
-1) Make sure you have **Java 17 / JDK 17** installed.
-2) Clone the repository and navigate to the project directory.
-3) Run the Gradle `shadowJar` task to compile the client:
 
+
+## Useless for installation, ignore.
 ```powershell
 .\gradlew shadowJar '-Dorg.gradle.java.home=C:\Program Files\JetBrains\IntelliJ IDEA 2025.3.1.1\jbr'
 ```
-
 *(Note: Adjust `-Dorg.gradle.java.home` to point to your local JDK 17 directory if needed).*
 
 4) The output `.jar` will be created at:
@@ -62,20 +59,3 @@ Instead of building the full JAR and copying it to `.minecraft`, you can launch 
 .\gradlew runClient '-Dorg.gradle.java.home=C:\Program Files\JetBrains\IntelliJ IDEA 2025.3.1.1\jbr'
 ```
 *When you make code changes, Gradle will only recompile the modified file incrementally and boot the client immediately!*
-
-### The client is in early development, feel free to report any bugs in the issues or on discord. or directly to laxenta.me (dc/ig).
-
-* Demise overruled used a basic template so we don't start from scratch and waste our time and i happened to pick the most trash template code known to man, no credits to the guy who made the template, it was so trash, not only it had nothing but what it had was full of bugs and crashed my pc like one time, which isn't much but it should be 0.
-
-We created: (Ref for me)
-```ps
-.settings/org.eclipse.jdt.core.prefs:
-```
-
-```rs
-eclipse.preferences.version=1
-org.eclipse.jdt.core.compiler.codegen.targetPlatform=17
-org.eclipse.jdt.core.compiler.compliance=17
-org.eclipse.jdt.core.compiler.source=17```
-```
-This forces the IDE's Language Server to check your code against Java 17 compliance, clearing those 3,000+ false error highlights. (If any files still show red in the editor, pressing Ctrl+Shift+P -> Java: Clean Java Language Server Workspace or restarting the IDE will force a clean re-index).
