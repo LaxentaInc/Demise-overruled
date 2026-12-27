@@ -39,7 +39,7 @@ public class ModuleManager {
     );
 
     private static final Set<Class<? extends Module>> PLAYER_MODULES = Set.of(
-            AntiVoid.class, AutoTool.class, BedBreaker.class, FastBow.class, FastBreak.class, FastPlace.class,
+            AntiVoid.class, AutoBridge.class, AutoTool.class, BedBreaker.class, FastBow.class, FastBreak.class, FastPlace.class,
             FastUse.class, Manager.class, NoFall.class, Scaffold.class, Stealer.class, TellyBridge.class
     );
 
@@ -47,7 +47,7 @@ public class ModuleManager {
             AnnoyUtils.class, AutoQueue.class, AutoRegister.class, ExplosionBlock.class, FlagDetector.class,
             InventorySync.class, MurderMystery.class, RenderProfiler.class, Test.class, Twerk.class, BloxdPhysics.class, Gambling.class,
             AutoMeow.class, CheatDetector.class, Translator.class, Spammer.class, InputFix.class, RealLag.class,
-            KillInsults.class, SlowMo.class, TellyRecorder.class, CombatRecorder.class, AimRecorder.class, JumpResetRecorder.class
+            KillInsults.class, SlowMo.class, BridgeRecorder.class, TellyRecorder.class, CombatRecorder.class, AimRecorder.class, JumpResetRecorder.class
     );
 
     private static final Set<Class<? extends Module>> EXPLOIT_MODULES = Set.of(
