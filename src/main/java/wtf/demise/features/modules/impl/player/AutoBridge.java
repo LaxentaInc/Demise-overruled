@@ -99,6 +99,7 @@ public class AutoBridge extends Module {
         }
 
         rotator.applyRenderRotation(dtSec, state);
+        placer.tryPlace(state);
     }
 
     @EventTarget

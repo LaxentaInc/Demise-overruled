@@ -25,7 +25,8 @@ public class FastPlace extends Module {
 
     @EventTarget
     public void onGameEvent(GameEvent e) {
-        if (ignoreTickCycle.get() && !getModule(Scaffold.class).isEnabled()) {
+        AutoBridge autoBridge = getModule(AutoBridge.class);
+        if (ignoreTickCycle.get() && !getModule(Scaffold.class).isEnabled() && (autoBridge == null || !autoBridge.isActive())) {
             MovingObjectPosition ray = mc.objectMouseOver;
 
             if (mc.thePlayer.getHeldItem().getItem() instanceof ItemBlock && ray.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) {

@@ -3,7 +3,9 @@ package wtf.demise.features.modules.impl.player.autobridge;
 import net.minecraft.block.BlockAir;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.BlockPos;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.MathHelper;
+import wtf.demise.features.modules.impl.player.tellybridge.TellyUtils.BlockData;
 
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -19,7 +21,7 @@ public final class BridgeState {
     public int bridgeY = 0;
 
     public float targetYaw = 0.0f;
-    public float targetPitch = 77.8f;
+    public float targetPitch = 78.2f;
 
     public int moonwalkStrafeDir = 1;
     public int moonwalkFlipTicks = 3;
@@ -52,12 +54,11 @@ public final class BridgeState {
         ThreadLocalRandom rng = ThreadLocalRandom.current();
         float backYaw = MathHelper.wrapAngleTo180_float(laneYaw + 180.0f);
         float sideSign = rng.nextBoolean() ? 1.0f : -1.0f;
-        // 54-degree sideways angle widens the raycast hit window at ~77.8 pitch
-        float sideOffset = isDiagonal ? (sideSign * 10.0f) : (sideSign * 54.0f);
-        targetYaw = MathHelper.wrapAngleTo180_float(backYaw + sideOffset + (float) rng.nextDouble(-1.8, 1.8));
+        float sideOffset = isDiagonal ? (sideSign * 10.0f) : (sideSign * 45.0f);
+        targetYaw = MathHelper.wrapAngleTo180_float(backYaw + sideOffset + (float) rng.nextDouble(-1.5, 1.5));
         targetPitch = isDiagonal
-                ? (float) rng.nextDouble(78.6, 79.8)
-                : (float) rng.nextDouble(77.2, 78.4);
+                ? (float) rng.nextDouble(78.4, 79.6)
+                : (float) rng.nextDouble(77.6, 78.8);
 
         moonwalkStrafeDir = rng.nextBoolean() ? 1 : -1;
         moonwalkFlipTicks = rng.nextInt(2, 5);
@@ -66,16 +67,36 @@ public final class BridgeState {
     }
 
     public double computeLateralDrift() {
-        if (mc.thePlayer == null) {
-            return 0.0;
-        }
+        return computeLateralDriftAt(mc.thePlayer.posX, mc.thePlayer.posZ);
+    }
+
+    public double computeLateralDriftAt(double px, double pz) {
         double rad = Math.toRadians(laneYaw);
         double rightX = -Math.cos(rad);
         double rightZ = -Math.sin(rad);
-        return (mc.thePlayer.posX - anchorX) * rightX + (mc.thePlayer.posZ - anchorZ) * rightZ;
+        return (px - anchorX) * rightX + (pz - anchorZ) * rightZ;
     }
 
-    // checks if the block one step ahead along laneYaw at bridgeY is air
+    // checks whether targetPos lies on the forward bridge lane rather than solid ground or random side corners
+    public boolean isInBridgeLane(BlockPos targetPos) {
+        if (mc.thePlayer == null) {
+            return false;
+        }
+        double cx = targetPos.getX() + 0.5;
+        double cz = targetPos.getZ() + 0.5;
+        double lateral = Math.abs(computeLateralDriftAt(cx, cz));
+        double maxLateral = isDiagonal ? 1.35 : 0.80;
+        if (lateral > maxLateral) {
+            return false;
+        }
+        double rad = Math.toRadians(laneYaw);
+        double fwdX = -Math.sin(rad);
+        double fwdZ = Math.cos(rad);
+        double forwardOffset = (cx - mc.thePlayer.posX) * fwdX + (cz - mc.thePlayer.posZ) * fwdZ;
+        return forwardOffset > -0.35;
+    }
+
+    // checks if the block ahead along laneYaw at bridgeY is air
     public boolean isAirAhead(double probeDist) {
         if (mc.thePlayer == null || mc.theWorld == null) {
             return false;
@@ -100,5 +121,47 @@ public final class BridgeState {
             }
         }
         return false;
+    }
+
+    // locates the exposed forward edge block along laneYaw only when approaching an actual air gap
+    public BlockData findEdgeBlock() {
+        if (mc.thePlayer == null || mc.theWorld == null) {
+            return null;
+        }
+        if (!isAirAhead(0.55) && isStandingOnSolid() && mc.thePlayer.onGround) {
+            return null;
+        }
+
+        double rad = Math.toRadians(laneYaw);
+        double fwdX = -Math.sin(rad);
+        double fwdZ = Math.cos(rad);
+        int topY = !mc.thePlayer.onGround ? bridgeY + 1 : bridgeY;
+
+        for (int y = topY; y >= bridgeY - 1; y--) {
+            for (double step = 0.65; step >= -0.85; step -= 0.25) {
+                BlockPos ahead = new BlockPos(
+                        mc.thePlayer.posX + fwdX * step,
+                        y,
+                        mc.thePlayer.posZ + fwdZ * step
+                );
+                if (!(mc.theWorld.getBlockState(ahead).getBlock() instanceof BlockAir)) {
+                    continue;
+                }
+                if (!isInBridgeLane(ahead)) {
+                    continue;
+                }
+                for (EnumFacing face : new EnumFacing[]{EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.EAST, EnumFacing.WEST}) {
+                    BlockPos neighbor = ahead.offset(face);
+                    if (!(mc.theWorld.getBlockState(neighbor).getBlock() instanceof BlockAir)) {
+                        EnumFacing placeFace = face.getOpposite();
+                        double dot = placeFace.getFrontOffsetX() * fwdX + placeFace.getFrontOffsetZ() * fwdZ;
+                        if (dot > 0.15) {
+                            return new BlockData(neighbor, placeFace);
+                        }
+                    }
+                }
+            }
+        }
+        return null;
     }
 }

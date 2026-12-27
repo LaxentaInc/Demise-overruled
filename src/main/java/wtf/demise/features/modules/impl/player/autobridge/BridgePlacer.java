@@ -11,7 +11,7 @@ import wtf.demise.features.modules.impl.player.tellybridge.TellyUtils;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-// places blocks strictly along the active client raycast for moonwalk and user-jump climbing
+// places blocks strictly on active bridge-lane edges at 28-35 cps along the live client raycast
 public final class BridgePlacer {
     private static final Minecraft mc = Minecraft.getMinecraft();
 
@@ -33,8 +33,14 @@ public final class BridgePlacer {
             return;
         }
 
+        // never place while walking across solid flat ground far from an air edge
+        if (mc.thePlayer.onGround && state.isStandingOnSolid() && !state.isAirAhead(0.55)) {
+            return;
+        }
+
         long now = System.currentTimeMillis();
-        long minDelayMs = ThreadLocalRandom.current().nextLong(25L, 45L);
+        // 28 to 35 cps click spacing (28ms to 36ms)
+        long minDelayMs = ThreadLocalRandom.current().nextLong(28L, 36L);
         if (now - state.lastPlaceMs < minDelayMs) {
             return;
         }
@@ -49,6 +55,11 @@ public final class BridgePlacer {
 
         BlockPos targetPos = ray.getBlockPos().offset(ray.sideHit);
         if (!(mc.theWorld.getBlockState(targetPos).getBlock() instanceof BlockAir)) {
+            return;
+        }
+
+        // ignore side corners and off-lane blocks outside the travel rail
+        if (!state.isInBridgeLane(targetPos)) {
             return;
         }
 

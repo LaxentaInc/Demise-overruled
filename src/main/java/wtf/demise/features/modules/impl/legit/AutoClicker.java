@@ -13,6 +13,7 @@ import wtf.demise.events.impl.misc.GameEvent;
 import wtf.demise.events.impl.misc.TickEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
+import wtf.demise.features.modules.impl.player.AutoBridge;
 import wtf.demise.features.modules.impl.player.TellyBridge;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.SliderValue;
@@ -61,7 +62,8 @@ public class AutoClicker extends Module {
             return;
         }
         TellyBridge tb = getModule(TellyBridge.class);
-        if (tb != null && tb.isActive()) {
+        AutoBridge ab = getModule(AutoBridge.class);
+        if ((tb != null && tb.isActive()) || (ab != null && ab.isActive())) {
             return;
         }
 
@@ -117,7 +119,8 @@ public class AutoClicker extends Module {
             return;
         }
         TellyBridge tb = getModule(TellyBridge.class);
-        if (tb != null && tb.isActive()) {
+        AutoBridge ab = getModule(AutoBridge.class);
+        if ((tb != null && tb.isActive()) || (ab != null && ab.isActive())) {
             return;
         }
         if (!right.get()) {
