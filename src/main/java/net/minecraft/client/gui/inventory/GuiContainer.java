@@ -19,8 +19,8 @@ import net.minecraft.util.ResourceLocation;
 import org.lwjglx.input.Keyboard;
 import wtf.demise.Demise;
 import wtf.demise.features.modules.impl.combat.KillAura;
-import wtf.demise.features.modules.impl.player.Manager;
-import wtf.demise.features.modules.impl.player.Stealer;
+import wtf.demise.features.modules.impl.misc.Manager;
+import wtf.demise.features.modules.impl.misc.Stealer;
 
 import java.io.IOException;
 import java.util.Set;
