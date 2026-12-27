@@ -5,12 +5,11 @@ import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.util.MathHelper;
 import org.lwjglx.input.Keyboard;
 import wtf.demise.events.impl.player.MoveInputEvent;
-import wtf.demise.features.modules.impl.player.autobridge.BridgeState.Phase;
 import wtf.demise.features.modules.impl.player.tellybridge.TellyUtils;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-// handles camera-projected a/d/s lane keeping, edge sneaks, and user-controlled jumping
+// no-sneak moonwalk movement matching human s and a/d pacing with lane centering and user jumping
 public final class BridgeMover {
     private static final Minecraft mc = Minecraft.getMinecraft();
 
@@ -20,36 +19,14 @@ public final class BridgeMover {
         }
         state.tickCounter++;
 
-        double edgeDist = state.computeEdgeDistance();
-        boolean airUnder = state.isSupportAirUnderFeet();
-
-        if (mc.thePlayer.onGround && !airUnder) {
+        if (mc.thePlayer.onGround && state.isStandingOnSolid()) {
             state.bridgeY = MathHelper.floor_double(mc.thePlayer.posY) - 1;
         }
 
-        // in moonwalk, only emergency-clutch if actually over air or at the very last pixel (< 0.08)
-        double clutchThreshold = state.phase == Phase.MOONWALK ? 0.08 : 0.22;
-        if (mc.thePlayer.onGround && (airUnder || edgeDist < clutchThreshold)) {
-            state.edgeClutchActive = true;
-            state.sneakTicksRemaining = Math.max(state.sneakTicksRemaining, 2);
-        } else if (edgeDist >= (state.phase == Phase.MOONWALK ? 0.16 : 0.34) && !airUnder) {
-            state.edgeClutchActive = false;
-        }
-
-        if (state.phase == Phase.NINJA && mc.thePlayer.onGround && edgeDist < 0.26) {
-            state.sneakTicksRemaining = Math.max(state.sneakTicksRemaining, ThreadLocalRandom.current().nextInt(1, 3));
-        }
-
-        if (state.sneakTicksRemaining > 0) {
-            state.sneakTicksRemaining--;
-        }
-
-        if (state.phase == Phase.MOONWALK) {
-            state.moonwalkFlipTicks--;
-            if (state.moonwalkFlipTicks <= 0) {
-                state.moonwalkStrafeDir = -state.moonwalkStrafeDir;
-                state.moonwalkFlipTicks = ThreadLocalRandom.current().nextInt(2, 6);
-            }
+        state.moonwalkFlipTicks--;
+        if (state.moonwalkFlipTicks <= 0) {
+            state.moonwalkStrafeDir = -state.moonwalkStrafeDir;
+            state.moonwalkFlipTicks = ThreadLocalRandom.current().nextInt(2, 5);
         }
 
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
@@ -60,30 +37,35 @@ public final class BridgeMover {
             return;
         }
 
+        e.setSneaking(Keyboard.isKeyDown(mc.gameSettings.keyBindSneak.getKeyCode()));
+        e.setJumping(Keyboard.isKeyDown(mc.gameSettings.keyBindJump.getKeyCode()));
+
+        // wait on initial block until camera is mostly aligned so we do not walk off before turning
+        float yawErr = Math.abs(MathHelper.wrapAngleTo180_float(state.targetYaw - mc.thePlayer.rotationYaw));
+        float pitchErr = Math.abs(state.targetPitch - mc.thePlayer.rotationPitch);
+        if (yawErr > 22.0f || pitchErr > 12.0f) {
+            e.setForward(0.0f);
+            e.setStrafe(0.0f);
+            return;
+        }
+
         double rad = Math.toRadians(state.laneYaw);
         double fwdX = -Math.sin(rad);
         double fwdZ = Math.cos(rad);
-        // minecraft right-hand vector for yaw is (-cos, -sin)
         double rightX = -Math.cos(rad);
         double rightZ = -Math.sin(rad);
 
         double drift = state.computeLateralDrift();
-        double lateralCmd = MathHelper.clamp_double(-drift * 1.9, -0.80, 0.80);
+        double lateralCmd = MathHelper.clamp_double(-drift * 1.9, -0.75, 0.75);
 
-        double forwardSpeed = 1.0;
-        double edgeDist = state.computeEdgeDistance();
-        if (state.phase == Phase.MOONWALK && !state.edgeClutchActive) {
-            lateralCmd += state.moonwalkStrafeDir * 0.45;
-            // frantic human micro-taps: occasionally release s for 1 tick while tapping a/d safely away from edge
-            if (edgeDist > 0.26 && Math.abs(drift) < 0.32 && ThreadLocalRandom.current().nextInt(7) == 0) {
-                forwardSpeed = 0.0;
-            }
-        }
+        // pace backward speed like a human moonwalker so we never skip over the 0.12-block raycast window
+        double speedNow = Math.hypot(mc.thePlayer.motionX, mc.thePlayer.motionZ);
+        double forwardScale = (state.isAirAhead(0.18) && speedNow > 0.13) ? 0.35 : 0.90;
+        lateralCmd += state.moonwalkStrafeDir * 0.42;
 
-        double desiredWorldX = fwdX * forwardSpeed + rightX * lateralCmd;
-        double desiredWorldZ = fwdZ * forwardSpeed + rightZ * lateralCmd;
+        double desiredWorldX = fwdX * forwardScale + rightX * lateralCmd;
+        double desiredWorldZ = fwdZ * forwardScale + rightZ * lateralCmd;
 
-        // minecraft strafe=+1 (left / a) moves along (+cos(yaw), +sin(yaw))
         double camRad = Math.toRadians(mc.thePlayer.rotationYaw);
         double camFwdX = -Math.sin(camRad);
         double camFwdZ = Math.cos(camRad);
@@ -94,14 +76,13 @@ public final class BridgeMover {
         float camStrafe = (float) (desiredWorldX * camLeftX + desiredWorldZ * camLeftZ);
 
         float[] discrete = TellyUtils.snapToDiscreteWasd(camForward, camStrafe);
+
+        // occasional 1-tick s release during alternating strafe just like real moonwalk rhythms
+        if (discrete[0] < 0.0f && discrete[1] != 0.0f && (state.tickCounter % 4 == 0) && speedNow > 0.14) {
+            discrete[0] = 0.0f;
+        }
+
         e.setForward(discrete[0]);
         e.setStrafe(discrete[1]);
-
-        boolean sneak = state.edgeClutchActive || state.sneakTicksRemaining > 0;
-        e.setSneaking(sneak);
-
-        // let the user jump themselves whenever they press their jump key
-        boolean userJump = Keyboard.isKeyDown(mc.gameSettings.keyBindJump.getKeyCode());
-        e.setJumping(userJump);
     }
 }

@@ -11,11 +11,11 @@ import wtf.demise.features.modules.impl.player.tellybridge.TellyUtils;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-// places blocks strictly along the active client raycast so c08 packets always match server raytrace checks
+// places blocks strictly along the active client raycast for moonwalk and user-jump climbing
 public final class BridgePlacer {
     private static final Minecraft mc = Minecraft.getMinecraft();
 
-    public void tryPlace(BridgeState state, String mode) {
+    public void tryPlace(BridgeState state) {
         if (mc.thePlayer == null || mc.theWorld == null || mc.playerController == null) {
             return;
         }
@@ -34,7 +34,7 @@ public final class BridgePlacer {
         }
 
         long now = System.currentTimeMillis();
-        long minDelayMs = state.edgeClutchActive ? 35L : ThreadLocalRandom.current().nextLong(48L, 78L);
+        long minDelayMs = ThreadLocalRandom.current().nextLong(25L, 45L);
         if (now - state.lastPlaceMs < minDelayMs) {
             return;
         }
@@ -60,8 +60,10 @@ public final class BridgePlacer {
 
         if (mc.playerController.onPlayerRightClick(mc.thePlayer, mc.theWorld, held, ray.getBlockPos(), ray.sideHit, ray.hitVec)) {
             mc.thePlayer.swingItem();
-            state.onBlockPlaced(targetPos, mode);
-            state.edgeClutchActive = false;
+            state.lastPlaceMs = now;
+            if (y > state.bridgeY && mc.thePlayer.posY >= y + 0.5) {
+                state.bridgeY = y;
+            }
         }
     }
 }
