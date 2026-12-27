@@ -9,9 +9,7 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.MovingObjectPosition;
 import wtf.demise.features.modules.impl.player.tellybridge.TellyUtils;
 
-import java.util.concurrent.ThreadLocalRandom;
-
-// places blocks strictly on active bridge-lane edges at 28-35 cps along the live client raycast
+// places blocks strictly inside the tick loop along the live raycast so c08 always matches c03
 public final class BridgePlacer {
     private static final Minecraft mc = Minecraft.getMinecraft();
 
@@ -38,13 +36,6 @@ public final class BridgePlacer {
             return;
         }
 
-        long now = System.currentTimeMillis();
-        // 28 to 35 cps click spacing (28ms to 36ms)
-        long minDelayMs = ThreadLocalRandom.current().nextLong(28L, 36L);
-        if (now - state.lastPlaceMs < minDelayMs) {
-            return;
-        }
-
         if (mc.entityRenderer != null) {
             mc.entityRenderer.getMouseOver(1.0f);
         }
@@ -58,7 +49,6 @@ public final class BridgePlacer {
             return;
         }
 
-        // ignore side corners and off-lane blocks outside the travel rail
         if (!state.isInBridgeLane(targetPos)) {
             return;
         }
@@ -71,7 +61,7 @@ public final class BridgePlacer {
 
         if (mc.playerController.onPlayerRightClick(mc.thePlayer, mc.theWorld, held, ray.getBlockPos(), ray.sideHit, ray.hitVec)) {
             mc.thePlayer.swingItem();
-            state.lastPlaceMs = now;
+            state.lastPlaceMs = System.currentTimeMillis();
             if (y > state.bridgeY && mc.thePlayer.posY >= y + 0.5) {
                 state.bridgeY = y;
             }
