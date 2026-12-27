@@ -12,7 +12,7 @@ import wtf.demise.events.impl.packet.PacketEvent;
 import wtf.demise.events.impl.render.Render2DEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
-import wtf.demise.features.modules.impl.player.AutoBridge;
+import wtf.demise.features.modules.impl.movement.AutoBridge;
 import wtf.demise.utils.misc.ChatUtils;
 
 import java.awt.Color;
