@@ -66,6 +66,7 @@ public class Cape extends Module {
             }, "Mojang", this, () -> capeMode.is("Minecraft"));
 
     public final BoolValue enchanted = new BoolValue("Enchanted", false, this, () -> capeMode.is("Normal"));
+    public final BoolValue clothPhysics = new BoolValue("Cloth physics", true, this);
     public final BoolValue alternativePhysics = new BoolValue("Alternative cape physics", false, this);
     public final BoolValue tint = new BoolValue("Cape tint", false, this);
     public final ColorValue color = new ColorValue("Tint color", Color.white, this, tint::get);

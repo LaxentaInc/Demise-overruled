@@ -146,7 +146,7 @@ public class CapeGalleryPage implements CosmeticPage {
         RoundedUtils.drawRound(knobX, togR[1] + 1.5f, 8.0f, 8.0f, 4.0f, KNOB);
 
         // quick option pills
-        drawOptionPill(optionRect(x, y, 0), "Physics", cape.alternativePhysics.get(), mouseX, mouseY);
+        drawOptionPill(optionRect(x, y, 0), "Cloth", cape.clothPhysics.get(), mouseX, mouseY);
         drawOptionPill(optionRect(x, y, 1), "Enchanted", cape.enchanted.get(), mouseX, mouseY);
         drawOptionPill(optionRect(x, y, 2), "Tint", cape.tint.get(), mouseX, mouseY);
 
@@ -269,7 +269,7 @@ public class CapeGalleryPage implements CosmeticPage {
 
         float[] p0 = optionRect(x, y, 0);
         if (MouseUtils.isHovered(p0[0], p0[1], p0[2], p0[3], mouseX, mouseY)) {
-            cape.alternativePhysics.toggle();
+            cape.clothPhysics.toggle();
             SoundUtil.playSound("demise.tick");
             return false;
         }

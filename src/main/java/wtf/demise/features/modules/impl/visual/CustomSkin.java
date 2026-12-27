@@ -16,12 +16,12 @@ public class CustomSkin extends Module {
     public String getURL() {
         if (!customUrl.get()) {
             return switch (skinMode.get()) {
-                case "❤" -> "https://s.namemc.com/i/f684b65b81072fb3.png";
-                case "larryngton" -> "https://s.namemc.com/i/afd98273bb9a8b69.png";
-                case "Esound" -> "https://s.namemc.com/i/c6e0ab215c046d63.png";
-                case "izuna" -> "https://s.namemc.com/i/b95cabd61250a94d.png";
-                case "GommeHD" -> "https://s.namemc.com/i/0f1ee89922626929.png";
-                case "Ye" -> "https://s.namemc.com/i/d4099d0f94e33b28.png";
+                case "laxenta" -> "https://s.namemc.com/i/dc30b41fdeade5fb.png";
+                case "onlyfwns" -> "https://s.namemc.com/i/0f9488c80add1569.png";
+                case "kittomi" -> "https://s.namemc.com/i/e41a83f8c213e83f.png";
+                case "male" -> "https://s.namemc.com/i/770067195e33576f.png";
+                case "kissmas" -> "https://s.namemc.com/i/73581fba4a4cc438.png";
+                case "idkadude" -> "https://s.namemc.com/i/e3765ef02a77110f.png";
                 default -> "";
             };
         } else {

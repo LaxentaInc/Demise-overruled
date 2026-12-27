@@ -11,6 +11,7 @@ import org.lwjgl.opengl.GL11;
 import wtf.demise.Demise;
 import wtf.demise.features.modules.impl.visual.Cape;
 import wtf.demise.features.modules.impl.visual.Interface;
+import wtf.demise.utils.render.ClothCapeRenderer;
 
 import java.util.Iterator;
 
@@ -99,10 +100,16 @@ public class LayerCape implements LayerRenderer<AbstractClientPlayer> {
                 GlStateManager.translate(0.0F, 0.142F, -0.0178F);
             }
 
-            GlStateManager.rotate(6.0F + f2 / 2.0F + f1, 1.0F, 0.0F, 0.0F);
-            GlStateManager.rotate(f3 / 2.0F, 0.0F, 0.0F, 1.0F);
-            GlStateManager.rotate(-f3 / 2.0F, 0.0F, 1.0F, 0.0F);
-            GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
+            boolean useCloth = visualTweaks.isEnabled() && visualTweaks.clothPhysics.get();
+            if (useCloth) {
+                GlStateManager.rotate(6.0F + f2 * 0.14F, 1.0F, 0.0F, 0.0F);
+                GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
+            } else {
+                GlStateManager.rotate(6.0F + f2 / 2.0F + f1, 1.0F, 0.0F, 0.0F);
+                GlStateManager.rotate(f3 / 2.0F, 0.0F, 0.0F, 1.0F);
+                GlStateManager.rotate(-f3 / 2.0F, 0.0F, 1.0F, 0.0F);
+                GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
+            }
             boolean auroraSheet = entitylivingbaseIn.getName().equals(Minecraft.getMinecraft().getSession().getUsername())
                     && visualTweaks.isEnabled()
                     && visualTweaks.capeMode.is("Cosmetics")
@@ -118,7 +125,11 @@ public class LayerCape implements LayerRenderer<AbstractClientPlayer> {
                 GlStateManager.matrixMode(GL11.GL_MODELVIEW);
             }
 
-            this.playerRenderer.getMainModel().renderCape(0.0625F);
+            if (useCloth) {
+                ClothCapeRenderer.render(entitylivingbaseIn, f1, f2, f3);
+            } else {
+                this.playerRenderer.getMainModel().renderCape(0.0625F);
+            }
 
             if (auroraSheet) {
                 GlStateManager.matrixMode(GL11.GL_TEXTURE);
