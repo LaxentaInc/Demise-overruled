@@ -1,0 +1,41 @@
+{
+	"format_version": "1.12.0",
+	"minecraft:geometry": [
+		{
+			"description": {
+				"identifier": "geometry.unknown",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 2,
+				"visible_bounds_height": 3.5,
+				"visible_bounds_offset": [0, 1.25, 0]
+			},
+			"bones": [
+				{
+					"name": "bb_main",
+					"pivot": [0, 0, 0]
+				},
+				{
+					"name": "ear_left",
+					"pivot": [-3.29147, 30.01463, -0.12182],
+					"cubes": [
+						{"origin": [-5.29147, 30.51463, -0.12182], "size": [4, 3, 1], "uv": [0, 0]},
+						{"origin": [-5.29147, 33.51463, -0.12182], "size": [3, 1, 1], "uv": [0, 4]},
+						{"origin": [-5.29147, 34.51463, -0.12182], "size": [2, 1, 1], "uv": [0, 8]},
+						{"origin": [-4.29147, 29.51463, -0.12182], "size": [3, 1, 1], "uv": [0, 6]}
+					]
+				},
+				{
+					"name": "ear_right",
+					"pivot": [3.29147, 30.01463, -0.12182],
+					"cubes": [
+						{"origin": [1.29147, 30.51463, -0.12182], "size": [4, 3, 1], "uv": [0, 0], "mirror": true},
+						{"origin": [2.29147, 33.51463, -0.12182], "size": [3, 1, 1], "uv": [0, 4], "mirror": true},
+						{"origin": [1.29147, 29.51463, -0.12182], "size": [3, 1, 1], "uv": [0, 6], "mirror": true},
+						{"origin": [3.29147, 34.51463, -0.12182], "size": [2, 1, 1], "uv": [0, 8], "mirror": true}
+					]
+				}
+			]
+		}
+	]
+}

@@ -1,0 +1,32 @@
+{
+	"format_version": "1.12.0",
+	"minecraft:geometry": [
+		{
+			"description": {
+				"identifier": "geometry.clockwork_hat",
+				"texture_width": 64,
+				"texture_height": 64,
+				"visible_bounds_width": 2,
+				"visible_bounds_height": 4.5,
+				"visible_bounds_offset": [0, 1.75, 0]
+			},
+			"bones": [
+				{
+					"name": "hat",
+					"pivot": [0, 31.375, 0],
+					"rotation": [0, 180, 0],
+					"cubes": [
+						{"origin": [-6, 30.875, -6], "size": [12, 2.025, 12], "pivot": [0, 31.375, 0], "rotation": [5, 0, 0], "uv": [0, 0]},
+						{"origin": [1.2, 31.85622, -1.28016], "size": [6, 5, 0], "pivot": [4.2, 34.35622, -1.28016], "rotation": [5, 0, 22.5], "uv": [30, 31]},
+						{"origin": [-6.2, 36.35622, -2.28016], "size": [6, 5, 0], "pivot": [-3.2, 38.85622, -2.28016], "rotation": [5, 0, -22.5], "uv": [30, 31], "mirror": true},
+						{"origin": [-2, 33.84861, -5.45447], "size": [4, 5, 1], "pivot": [0, 37.34861, -0.45447], "rotation": [5, 0, 0], "uv": [0, 39]},
+						{"origin": [-4, 32.84861, -4.45447], "size": [8, 7, 8], "pivot": [0, 36.34861, -0.45447], "rotation": [5, 0, 0], "uv": [0, 15]},
+						{"origin": [1, 33.29009, 2.65723], "size": [5, 5, 2], "pivot": [3, 35.29009, 3.65723], "rotation": [5, 20, 7.5], "uv": [0, 31]},
+						{"origin": [-6, 33.29009, 2.65723], "size": [5, 5, 2], "pivot": [-3, 35.29009, 3.65723], "rotation": [5, -20, -7.5], "uv": [15, 31]},
+						{"origin": [-2, 34.5, 4.85], "size": [4, 2, 0], "pivot": [0, 33.275, 1], "rotation": [5, 0, 0], "uv": [33, 15]}
+					]
+				}
+			]
+		}
+	]
+}

@@ -82,7 +82,7 @@ public class CapeGalleryPage implements CosmeticPage {
     }
 
     private String formatCapeName(String raw) {
-        String[] parts = raw.replace("winterfest_", "").split("_");
+        String[] parts = raw.replace("winterfest_", "").replace("cape_", "").split("_");
         StringBuilder sb = new StringBuilder();
         for (String p : parts) {
             if (p.isEmpty()) continue;

@@ -1,0 +1,47 @@
+{
+	"format_version": "1.12.0",
+	"minecraft:geometry": [
+		{
+			"description": {
+				"identifier": "geometry.unknown",
+				"texture_width": 16,
+				"texture_height": 16,
+				"visible_bounds_width": 2,
+				"visible_bounds_height": 3.5,
+				"visible_bounds_offset": [0, 1.25, 0]
+			},
+			"bones": [
+				{
+					"name": "bb_main",
+					"pivot": [0, 0, 0]
+				},
+				{
+					"name": "horn_right",
+					"pivot": [4.52231, 32.2891, 0],
+					"rotation": [0, 0, -5],
+					"cubes": [
+						{"origin": [3.39915, 29.66594, -1], "size": [2, 1, 2], "uv": [0, 6]},
+						{"origin": [3.39915, 28.66594, -1], "size": [1, 1, 2], "uv": [8, 6]},
+						{"origin": [3.39915, 30.66594, -1], "size": [1, 1, 2], "uv": [8, 3]},
+						{"origin": [4.39547, 30.66226, -1], "size": [2, 4, 2], "uv": [0, 0]},
+						{"origin": [3.39547, 34.66226, -1], "size": [2, 1, 2], "uv": [8, 0]},
+						{"origin": [3.39915, 30.66594, -1], "size": [1, 1, 2], "uv": [8, 3]}
+					]
+				},
+				{
+					"name": "horn_left",
+					"pivot": [-4.52231, 32.2891, 0],
+					"rotation": [0, 0, 5],
+					"cubes": [
+						{"origin": [-5.39915, 29.66594, -1], "size": [2, 1, 2], "uv": [0, 6], "mirror": true},
+						{"origin": [-4.39915, 30.66594, -1], "size": [1, 1, 2], "uv": [8, 3], "mirror": true},
+						{"origin": [-4.39915, 28.66594, -1], "size": [1, 1, 2], "uv": [8, 6], "mirror": true},
+						{"origin": [-6.39547, 30.66226, -1], "size": [2, 4, 2], "uv": [0, 0], "mirror": true},
+						{"origin": [-5.39547, 34.66226, -1], "size": [2, 1, 2], "uv": [8, 0], "mirror": true},
+						{"origin": [-4.39915, 30.66594, -1], "size": [1, 1, 2], "uv": [8, 3], "mirror": true}
+					]
+				}
+			]
+		}
+	]
+}

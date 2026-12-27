@@ -1,0 +1,91 @@
+{
+	"format_version": "1.12.0",
+	"minecraft:geometry": [
+		{
+			"description": {
+				"identifier": "geometry.axolotl_bucket_hat",
+				"texture_width": 64,
+				"texture_height": 64,
+				"visible_bounds_width": 2,
+				"visible_bounds_height": 4.5,
+				"visible_bounds_offset": [0, 1.75, 0]
+			},
+			"bones": [
+				{
+					"name": "main",
+					"pivot": [0, 28, 0]
+				},
+				{
+					"name": "bucket",
+					"parent": "main",
+					"pivot": [0, 31, 0],
+					"cubes": [
+						{"origin": [-4, 32, -4], "size": [8, 6, 8], "inflate": 0.1, "uv": [0, 0]},
+						{"origin": [-2, 36.5, -3.2], "size": [4, 3, 5], "pivot": [0, 38, -0.7], "rotation": [-12.5, 0, 0], "uv": [23, 15]}
+					]
+				},
+				{
+					"name": "bone2",
+					"parent": "bucket",
+					"pivot": [0, 34, -0.2],
+					"rotation": [45, 0, 0],
+					"cubes": [
+						{"origin": [4, 26, -1.2], "size": [1, 8, 2], "uv": [17, 28]},
+						{"origin": [-5, 26, -1.2], "size": [1, 8, 2], "uv": [24, 28]},
+						{"origin": [-4, 26, -1.2], "size": [8, 1, 2], "uv": [23, 24]}
+					]
+				},
+				{
+					"name": "axolotl_left_arm",
+					"parent": "bucket",
+					"pivot": [2.4, 38.1, -4.1],
+					"rotation": [-12.5, 0, -12.5],
+					"cubes": [
+						{"origin": [0.4, 34.1, -4.1], "size": [4, 4, 0], "uv": [31, 28]}
+					]
+				},
+				{
+					"name": "axolotl_right_arm",
+					"parent": "bucket",
+					"pivot": [-2.4, 38.1, -4.1],
+					"rotation": [-12.5, 0, 12.5],
+					"cubes": [
+						{"origin": [-4.4, 34.1, -4.1], "size": [4, 4, 0], "uv": [33, 0]}
+					]
+				},
+				{
+					"name": "axolotl_head",
+					"parent": "bucket",
+					"pivot": [0, 39, -2],
+					"cubes": [
+						{"origin": [-3, 37, -7], "size": [6, 4, 5], "uv": [0, 15]}
+					]
+				},
+				{
+					"name": "top_gills",
+					"parent": "axolotl_head",
+					"pivot": [0, 41, -5],
+					"cubes": [
+						{"origin": [-4, 41, -5], "size": [8, 3, 0], "uv": [0, 25]}
+					]
+				},
+				{
+					"name": "left_gills",
+					"parent": "axolotl_head",
+					"pivot": [-3, 39, -5],
+					"cubes": [
+						{"origin": [-6, 37, -5], "size": [3, 7, 0], "uv": [0, 29]}
+					]
+				},
+				{
+					"name": "right_gills",
+					"parent": "axolotl_head",
+					"pivot": [3, 39, -5],
+					"cubes": [
+						{"origin": [2, 37, -5], "size": [3, 7, 0], "uv": [7, 29]}
+					]
+				}
+			]
+		}
+	]
+}

@@ -1,0 +1,1 @@
+{"format_version": "1.12.0", "minecraft:geometry": [{"description": {"identifier": "geometry.unknown", "texture_width": 32, "texture_height": 32}, "bones": [{"name": "crown", "pivot": [0, 0, 0], "cubes": [{"origin": [-3, 32, -3], "size": [6, 4, 6], "uv": [0, 0]}]}]}]}
