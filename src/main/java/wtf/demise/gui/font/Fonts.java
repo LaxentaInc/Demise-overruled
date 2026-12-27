@@ -20,7 +20,10 @@ public enum Fonts {
     outfitRegular("outfit/Outfit-Regular"),
     outfitMedium("outfit/Outfit-Medium"),
     // cursive calligraphy font for artistic branding, subtitles, and accents
-    bilbo("bilbo/bilboregular");
+    bilbo("bilbo/bilboregular"),
+    // display heading fonts
+    brokenDetroit("heading/broken_detroit"),
+    faceYourFears("heading/face_your_fears");
 
     private final String file;
     private final Float2ObjectMap<FontRenderer> fontMap = new Float2ObjectArrayMap<>();
