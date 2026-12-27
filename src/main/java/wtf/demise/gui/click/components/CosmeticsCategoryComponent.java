@@ -2,8 +2,11 @@ package wtf.demise.gui.click.components;
 
 import lombok.Getter;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
+import net.minecraft.client.renderer.RenderHelper;
+import net.minecraft.client.renderer.entity.RenderManager;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.util.MathHelper;
 import org.lwjgl.opengl.GL11;
 import org.lwjglx.input.Keyboard;
@@ -61,6 +64,9 @@ public class CosmeticsCategoryComponent implements IComponent {
     private boolean showBack = false;
     private boolean autoSpin = false;
     private float spinYaw = 0.0f;
+    private float dragYaw = 0.0f;
+    private boolean draggingPreview = false;
+    private int lastDragX = 0;
 
     public CosmeticsCategoryComponent() {
         cosmeticModules.addAll(Demise.INSTANCE.getModuleManager().getModulesByCategory(ModuleCategory.Cosmetics));
@@ -193,35 +199,18 @@ public class CosmeticsCategoryComponent implements IComponent {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer != null) {
             float entX = startX + previewW / 2.0f;
-            float entY = startY + totalH * 0.66f;
+            float entY = startY + totalH * 0.68f;
             float scale = Math.min(54.0f, totalH * 0.20f);
 
-            float savedYaw = mc.thePlayer.rotationYaw;
-            float savedPrevYaw = mc.thePlayer.prevRotationYaw;
-            float savedRenderYaw = mc.thePlayer.renderYawOffset;
-            float savedHeadYaw = mc.thePlayer.rotationYawHead;
-
-            if (autoSpin) {
+            if (draggingPreview) {
+                dragYaw += (mouseX - lastDragX) * 1.6f;
+                lastDragX = mouseX;
+            } else if (autoSpin) {
                 spinYaw = (spinYaw + 1.4f) % 360.0f;
             }
-            float yawOffset = (showBack ? 180.0f : 0.0f) + (autoSpin ? spinYaw : 0.0f);
-
-            GlStateManager.pushMatrix();
-            GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
-            mc.thePlayer.renderYawOffset = 180.0f + yawOffset;
-            mc.thePlayer.rotationYaw = 180.0f + yawOffset;
-            mc.thePlayer.prevRotationYaw = 180.0f + yawOffset;
-            mc.thePlayer.rotationYawHead = 180.0f + yawOffset;
-
-            float lookX = autoSpin ? 0.0f : (entX - mouseX) * 0.35f;
-            float lookY = autoSpin ? 0.0f : (entY - 50.0f - mouseY) * 0.35f;
-            GuiInventory.drawEntityOnScreen(entX, entY, scale, lookX, lookY, mc.thePlayer);
-            GlStateManager.popMatrix();
-
-            mc.thePlayer.rotationYaw = savedYaw;
-            mc.thePlayer.prevRotationYaw = savedPrevYaw;
-            mc.thePlayer.renderYawOffset = savedRenderYaw;
-            mc.thePlayer.rotationYawHead = savedHeadYaw;
+            float totalYaw = (showBack ? 180.0f : 0.0f) + dragYaw + (autoSpin ? spinYaw : 0.0f);
+            float lookPitch = MathHelper.clamp_float((entY - 50.0f - mouseY) * 0.15f, -20.0f, 20.0f);
+            drawPreviewPlayer(entX, entY, scale, totalYaw, lookPitch, mc.thePlayer);
         } else {
             Fonts.outfitRegular.get(12.0f).drawCenteredString("Join a world", startX + previewW / 2.0f, startY + totalH * 0.45f, TEXT_MUTED.getRGB());
             Fonts.outfitRegular.get(12.0f).drawCenteredString("for live preview", startX + previewW / 2.0f, startY + totalH * 0.51f, TEXT_MUTED.getRGB());
@@ -229,6 +218,52 @@ public class CosmeticsCategoryComponent implements IComponent {
 
         drawTogglePill(backButtonRect(startX, startY, previewW, totalH), showBack ? "Back" : "Front", showBack, mouseX, mouseY);
         drawTogglePill(spinButtonRect(startX, startY, previewW, totalH), "Spin", autoSpin, mouseX, mouseY);
+    }
+
+    private void drawPreviewPlayer(float posX, float posY, float scale, float yawDeg, float pitchDeg, EntityLivingBase ent) {
+        GlStateManager.enableColorMaterial();
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(posX, posY, 50.0F);
+        GlStateManager.scale(-scale, scale, scale);
+        GlStateManager.rotate(180.0F, 0.0F, 0.0F, 1.0F);
+
+        float savedRenderYaw = ent.renderYawOffset;
+        float savedYaw = ent.rotationYaw;
+        float savedPitch = ent.rotationPitch;
+        float savedPrevHead = ent.prevRotationYawHead;
+        float savedHead = ent.rotationYawHead;
+
+        GlStateManager.rotate(135.0F, 0.0F, 1.0F, 0.0F);
+        RenderHelper.enableStandardItemLighting();
+        GlStateManager.rotate(-135.0F, 0.0F, 1.0F, 0.0F);
+        GlStateManager.rotate(yawDeg, 0.0F, 1.0F, 0.0F);
+        GlStateManager.rotate(-pitchDeg * 0.4F, 1.0F, 0.0F, 0.0F);
+
+        ent.renderYawOffset = 0.0F;
+        ent.rotationYaw = 0.0F;
+        ent.rotationPitch = -pitchDeg;
+        ent.rotationYawHead = 0.0F;
+        ent.prevRotationYawHead = 0.0F;
+
+        GlStateManager.translate(0.0F, 0.0F, 0.0F);
+        RenderManager rm = Minecraft.getMinecraft().getRenderManager();
+        rm.setPlayerViewY(180.0F);
+        rm.setRenderShadow(false);
+        rm.renderEntityWithPosYaw(ent, 0.0D, 0.0D, 0.0D, 0.0F, 1.0F);
+        rm.setRenderShadow(true);
+
+        ent.renderYawOffset = savedRenderYaw;
+        ent.rotationYaw = savedYaw;
+        ent.rotationPitch = savedPitch;
+        ent.prevRotationYawHead = savedPrevHead;
+        ent.rotationYawHead = savedHead;
+
+        GlStateManager.popMatrix();
+        RenderHelper.disableStandardItemLighting();
+        GlStateManager.disableRescaleNormal();
+        GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
+        GlStateManager.disableTexture2D();
+        GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
     }
 
     private void drawTogglePill(float[] r, String label, boolean active, int mouseX, int mouseY) {
@@ -259,6 +294,11 @@ public class CosmeticsCategoryComponent implements IComponent {
             if (MouseUtils.isHovered(spinR[0], spinR[1], spinR[2], spinR[3], mouseX, mouseY)) {
                 autoSpin = !autoSpin;
                 SoundUtil.playSound("demise.tick");
+                return;
+            }
+            if (MouseUtils.isHovered(startX, startY, previewW, totalH, mouseX, mouseY)) {
+                draggingPreview = true;
+                lastDragX = mouseX;
                 return;
             }
         }
@@ -293,6 +333,7 @@ public class CosmeticsCategoryComponent implements IComponent {
 
     @Override
     public void mouseReleased(int mouseX, int mouseY, int state) {
+        draggingPreview = false;
         if (activePage != null) {
             activePage.mouseReleased(mouseX, mouseY, state);
         }
