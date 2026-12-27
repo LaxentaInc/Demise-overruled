@@ -1,0 +1,638 @@
+{
+	"format_version": "1.12.0",
+	"minecraft:geometry": [
+		{
+			"description": {
+				"identifier": "geometry.rune_circle_aura",
+				"texture_width": 64,
+				"texture_height": 64,
+				"visible_bounds_width": 4,
+				"visible_bounds_height": 3.5,
+				"visible_bounds_offset": [
+					0,
+					1.5,
+					0
+				]
+			},
+			"bones": [
+				{
+					"name": "main",
+					"pivot": [
+						0,
+						14,
+						0
+					]
+				},
+				{
+					"name": "outer_ring.glow15",
+					"parent": "main",
+					"pivot": [
+						0,
+						0.5,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-18,
+								0.4,
+								-18
+							],
+							"size": [
+								36,
+								0.1,
+								36
+							],
+							"uv": {
+								"up": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										36,
+										36
+									]
+								},
+								"down": {
+									"uv": [
+										0,
+										0
+									],
+									"uv_size": [
+										36,
+										36
+									]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "inner_ring.glow15",
+					"parent": "main",
+					"pivot": [
+						0,
+						0.7,
+						0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-11,
+								0.7,
+								-11
+							],
+							"size": [
+								22,
+								0.1,
+								22
+							],
+							"uv": {
+								"up": {
+									"uv": [
+										38,
+										0
+									],
+									"uv_size": [
+										22,
+										22
+									]
+								},
+								"down": {
+									"uv": [
+										38,
+										0
+									],
+									"uv_size": [
+										22,
+										22
+									]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "sparks_orbit.glow15",
+					"parent": "main",
+					"pivot": [
+						0,
+						10,
+						0
+					]
+				},
+				{
+					"name": "spark_0.glow15",
+					"parent": "sparks_orbit.glow15",
+					"pivot": [
+						14.5,
+						3.75,
+						0.0
+					],
+					"cubes": [
+						{
+							"origin": [
+								13.75,
+								3.0,
+								-0.75
+							],
+							"size": [
+								1.5,
+								1.5,
+								1.5
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"south": {
+									"uv": [
+										0,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"east": {
+									"uv": [
+										0,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"west": {
+									"uv": [
+										0,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"up": {
+									"uv": [
+										0,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"down": {
+									"uv": [
+										0,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "spark_1.glow15",
+					"parent": "sparks_orbit.glow15",
+					"pivot": [
+						6.25,
+						8.75,
+						10.83
+					],
+					"cubes": [
+						{
+							"origin": [
+								5.5,
+								8.0,
+								10.08
+							],
+							"size": [
+								1.5,
+								1.5,
+								1.5
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										10,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"south": {
+									"uv": [
+										10,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"east": {
+									"uv": [
+										10,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"west": {
+									"uv": [
+										10,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"up": {
+									"uv": [
+										10,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"down": {
+									"uv": [
+										10,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "spark_2.glow15",
+					"parent": "sparks_orbit.glow15",
+					"pivot": [
+						-7.25,
+						13.75,
+						12.56
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8.0,
+								13.0,
+								11.81
+							],
+							"size": [
+								1.5,
+								1.5,
+								1.5
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										20,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"south": {
+									"uv": [
+										20,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"east": {
+									"uv": [
+										20,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"west": {
+									"uv": [
+										20,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"up": {
+									"uv": [
+										20,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"down": {
+									"uv": [
+										20,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "spark_3.glow15",
+					"parent": "sparks_orbit.glow15",
+					"pivot": [
+						-12.5,
+						3.75,
+						0.0
+					],
+					"cubes": [
+						{
+							"origin": [
+								-13.25,
+								3.0,
+								-0.75
+							],
+							"size": [
+								1.5,
+								1.5,
+								1.5
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										0,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"south": {
+									"uv": [
+										0,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"east": {
+									"uv": [
+										0,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"west": {
+									"uv": [
+										0,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"up": {
+									"uv": [
+										0,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"down": {
+									"uv": [
+										0,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "spark_4.glow15",
+					"parent": "sparks_orbit.glow15",
+					"pivot": [
+						-7.25,
+						8.75,
+						-12.56
+					],
+					"cubes": [
+						{
+							"origin": [
+								-8.0,
+								8.0,
+								-13.31
+							],
+							"size": [
+								1.5,
+								1.5,
+								1.5
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										10,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"south": {
+									"uv": [
+										10,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"east": {
+									"uv": [
+										10,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"west": {
+									"uv": [
+										10,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"up": {
+									"uv": [
+										10,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"down": {
+									"uv": [
+										10,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "spark_5.glow15",
+					"parent": "sparks_orbit.glow15",
+					"pivot": [
+						6.25,
+						13.75,
+						-10.83
+					],
+					"cubes": [
+						{
+							"origin": [
+								5.5,
+								13.0,
+								-11.58
+							],
+							"size": [
+								1.5,
+								1.5,
+								1.5
+							],
+							"uv": {
+								"north": {
+									"uv": [
+										20,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"south": {
+									"uv": [
+										20,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"east": {
+									"uv": [
+										20,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"west": {
+									"uv": [
+										20,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"up": {
+									"uv": [
+										20,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								},
+								"down": {
+									"uv": [
+										20,
+										40
+									],
+									"uv_size": [
+										8,
+										8
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		}
+	]
+}
