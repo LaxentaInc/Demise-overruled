@@ -11,13 +11,12 @@ import java.awt.*;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
-import java.io.File;
+import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 
-// lazily loads matching rift icons or rasterizes crisp vector icons per module
+// lazily loads bundled module icons or rasterizes crisp vector icons per module
 public final class ModuleIcons {
-    private static final String RIFT_ICON_DIR = "C:/Users/MY-PC/Documents/Rift/assets/icons";
     private static final Map<String, ResourceLocation> CACHE = new HashMap<>();
     private static final Map<String, String> RIFT_MAP = new HashMap<>();
 
@@ -64,12 +63,10 @@ public final class ModuleIcons {
         if (filename == null) {
             return null;
         }
-        File file = new File(RIFT_ICON_DIR, filename);
-        if (!file.exists()) {
-            return null;
-        }
-        try {
-            BufferedImage src = ImageIO.read(file);
+        try (InputStream stream = Minecraft.getMinecraft().getResourceManager()
+                .getResource(new ResourceLocation("demise/icons/" + filename))
+                .getInputStream()) {
+            BufferedImage src = ImageIO.read(stream);
             if (src == null) {
                 return null;
             }
