@@ -116,7 +116,8 @@ public class CapeGalleryPage implements CosmeticPage {
         float[] backR = backRect(x, y);
         boolean backHover = MouseUtils.isHovered(backR[0], backR[1], backR[2], backR[3], mouseX, mouseY);
         RoundedUtils.drawRoundOutline(backR[0], backR[1], backR[2], backR[3], 4.0f, 0.7f, PILL_BG, backHover ? BORDER_ACCENT : BORDER_DEFAULT);
-        Fonts.outfitMedium.get(12.5f).drawCenteredString("< Back", backR[0] + backR[2] / 2.0f, backR[1] + 5.0f, TEXT_PRIMARY.getRGB());
+        var backFont = Fonts.outfitRegular.get(12.5f);
+        backFont.drawCenteredString("< Back", backR[0] + backR[2] / 2.0f, backR[1] + (backR[3] - backFont.getHeight()) / 2.0f + 0.5f, TEXT_PRIMARY.getRGB());
 
         Fonts.outfitMedium.get(15.5f).drawString("Cape Gallery", x + 56.0f, y + 3.5f, TEXT_PRIMARY.getRGB());
 
@@ -216,7 +217,8 @@ public class CapeGalleryPage implements CosmeticPage {
         boolean hovered = MouseUtils.isHovered(r[0], r[1], r[2], r[3], mouseX, mouseY);
         RoundedUtils.drawRoundOutline(r[0], r[1], r[2], r[3], 4.0f, 0.7f, active ? PILL_ACTIVE : PILL_BG,
                 (active || hovered) ? BORDER_ACCENT : BORDER_DEFAULT);
-        Fonts.outfitMedium.get(11.5f).drawCenteredString(label, r[0] + r[2] / 2.0f, r[1] + 4.5f,
+        var pillFont = Fonts.outfitRegular.get(12.0f);
+        pillFont.drawCenteredString(label, r[0] + r[2] / 2.0f, r[1] + (r[3] - pillFont.getHeight()) / 2.0f + 0.5f,
                 active ? ACCENT.getRGB() : TEXT_PRIMARY.getRGB());
     }
 

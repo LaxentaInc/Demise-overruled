@@ -75,7 +75,8 @@ public class GenericCosmeticPage implements CosmeticPage {
         float[] backR = backRect(x, y);
         boolean backHover = MouseUtils.isHovered(backR[0], backR[1], backR[2], backR[3], mouseX, mouseY);
         RoundedUtils.drawRoundOutline(backR[0], backR[1], backR[2], backR[3], 4.0f, 0.7f, PILL_BG, backHover ? BORDER_ACCENT : BORDER_DEFAULT);
-        Fonts.outfitMedium.get(12.5f).drawCenteredString("< Back", backR[0] + backR[2] / 2.0f, backR[1] + 5.0f, TEXT_PRIMARY.getRGB());
+        var backFont = Fonts.outfitRegular.get(12.5f);
+        backFont.drawCenteredString("< Back", backR[0] + backR[2] / 2.0f, backR[1] + (backR[3] - backFont.getHeight()) / 2.0f + 0.5f, TEXT_PRIMARY.getRGB());
 
         RenderUtils.drawImage(ModuleIcons.get(module, ModuleCategory.Cosmetics), x + 56.0f, y + 3.0f, 14, 14,
                 module.isEnabled() ? ACCENT.getRGB() : TEXT_MUTED.getRGB());

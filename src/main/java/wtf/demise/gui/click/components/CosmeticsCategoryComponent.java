@@ -175,10 +175,14 @@ public class CosmeticsCategoryComponent implements IComponent {
         }
 
         Fonts.outfitMedium.get(14.5f).drawString("Preview", startX + 10.0f, startY + 9.0f, TEXT_PRIMARY.getRGB());
+        var badgeFont = Fonts.outfitMedium.get(11.5f);
         String badge = activeCount + " on";
-        float badgeW = Fonts.outfitRegular.get(11.5f).getStringWidth(badge) + 10.0f;
-        RoundedUtils.drawRound(startX + previewW - badgeW - 8.0f, startY + 8.0f, badgeW, 14.0f, 4.0f, PILL_ACTIVE);
-        Fonts.outfitMedium.get(11.5f).drawString(badge, startX + previewW - badgeW - 3.0f, startY + 10.5f, ACCENT.getRGB());
+        float badgeW = badgeFont.getStringWidth(badge) + 12.0f;
+        float badgeH = 14.0f;
+        float badgeX = startX + previewW - badgeW - 8.0f;
+        float badgeY = startY + 8.0f;
+        RoundedUtils.drawRound(badgeX, badgeY, badgeW, badgeH, 4.0f, PILL_ACTIVE);
+        badgeFont.drawCenteredString(badge, badgeX + badgeW / 2.0f, badgeY + (badgeH - badgeFont.getHeight()) / 2.0f + 0.5f, ACCENT.getRGB());
 
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer != null) {
