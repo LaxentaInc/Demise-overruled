@@ -10,6 +10,7 @@ import wtf.demise.features.values.impl.*;
 import wtf.demise.gui.click.CategoryIcons;
 import wtf.demise.gui.click.Component;
 import wtf.demise.gui.click.IComponent;
+import wtf.demise.gui.click.ModuleIcons;
 import wtf.demise.gui.click.PanelGui;
 import wtf.demise.gui.click.components.impl.*;
 import wtf.demise.gui.font.Fonts;
@@ -29,7 +30,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class ModuleComponent implements IComponent {
     private Module module;
     private ModuleCategory category;
-    private float x, y, width = 180.0f, height = 26.0f;
+    private float x, y, width = 180.0f, height = 34.0f;
     private boolean isHovered;
     public boolean visible = true;
     private boolean expanded = false;
@@ -38,15 +39,18 @@ public class ModuleComponent implements IComponent {
     // smooth animation for the master toggle switch
     private final SmoothStepAnimation toggleAnimation = new SmoothStepAnimation(180, 1);
 
-    // warm editorial vellum card palette matching PanelGui paper theme
-    private static final Color COLOR_CARD_BG = new Color(250, 247, 241, 255);
-    private static final Color COLOR_CARD_HEADER = new Color(242, 236, 224, 255);
-    private static final Color COLOR_CARD_BORDER = new Color(220, 211, 194, 255);
-    private static final Color COLOR_CARD_BORDER_HOVER = new Color(185, 56, 41, 140);
-    private static final Color COLOR_TRACK_OFF = new Color(214, 205, 189, 255);
-    private static final Color COLOR_TRACK_ON = new Color(185, 56, 41, 255);
-    private static final Color COLOR_KNOB = new Color(252, 250, 246, 255);
+    // translucent warm editorial vellum card palette matching PanelGui paper theme
+    private static final Color COLOR_CARD_BG = new Color(250, 247, 241, 170);
+    private static final Color COLOR_CARD_HEADER = new Color(242, 236, 224, 185);
+    private static final Color COLOR_CARD_BORDER = new Color(214, 204, 186, 165);
+    private static final Color COLOR_CARD_BORDER_HOVER = new Color(185, 56, 41, 190);
+    private static final Color COLOR_TRACK_OFF = new Color(200, 190, 174, 180);
+    private static final Color COLOR_TRACK_ON = new Color(185, 56, 41, 240);
+    private static final Color COLOR_KNOB = new Color(252, 250, 246, 245);
     private static final Color COLOR_TITLE = new Color(28, 25, 23, 255);
+    private static final Color COLOR_DESC = new Color(96, 89, 82, 225);
+    private static final Color COLOR_ICON_MUTED = new Color(120, 113, 108, 220);
+    private static final float HEADER_HEIGHT = 34.0f;
 
     public ModuleComponent(Module module, ModuleCategory category) {
         this.category = category;
@@ -83,10 +87,10 @@ public class ModuleComponent implements IComponent {
     // calculates total card height from header strip plus settings if expanded
     public float computeCardHeight() {
         if (!expanded || settings.isEmpty()) {
-            return 26.0f;
+            return HEADER_HEIGHT;
         }
 
-        float h = 26.0f;
+        float h = HEADER_HEIGHT;
         for (Component setting : settings) {
             if (setting.isVisible()) {
                 h += setting.getHeight();
@@ -106,35 +110,53 @@ public class ModuleComponent implements IComponent {
         this.isHovered = MouseUtils.isHovered(x, y, width, height, mouseX, mouseY);
         this.toggleAnimation.setDirection(module.isEnabled() ? Direction.FORWARDS : Direction.BACKWARDS);
 
-        // draw card body container with clear background and crisp visible border
+        // draw translucent card body container with crisp visible border
         RoundedUtils.drawRoundOutline(x, y, width, height, 5.0f, 0.8f, COLOR_CARD_BG, isHovered ? COLOR_CARD_BORDER_HOVER : COLOR_CARD_BORDER);
 
         // draw header bar
-        RoundedUtils.drawRound(x + 1.0f, y + 1.0f, width - 2.0f, 24.0f, 4.0f, COLOR_CARD_HEADER);
+        RoundedUtils.drawRound(x + 1.0f, y + 1.0f, width - 2.0f, HEADER_HEIGHT - 2.0f, 4.0f, COLOR_CARD_HEADER);
         if (expanded && !settings.isEmpty()) {
-            RenderUtils.drawRect(x + 1.0f, y + 25.0f, width - 2.0f, 1.0f, COLOR_CARD_BORDER.getRGB());
+            RenderUtils.drawRect(x + 1.0f, y + HEADER_HEIGHT - 1.0f, width - 2.0f, 1.0f, COLOR_CARD_BORDER.getRGB());
         }
 
-        // module title in bolder outfit medium typography, vertically centered in the 26px header
-        var titleFont = Fonts.outfitMedium.get(16.5f);
-        float titleY = y + (26.0f - titleFont.getHeight()) / 2.0f + 0.5f;
-        titleFont.drawString(module.getName(), x + 9.0f, titleY, COLOR_TITLE.getRGB());
+        // module vector icon on left
+        float modIconSize = 14.0f;
+        float modIconX = x + 8.0f;
+        float modIconY = y + (HEADER_HEIGHT - modIconSize) / 2.0f;
+        int modIconColor = module.isEnabled() ? COLOR_TRACK_ON.getRGB() : COLOR_ICON_MUTED.getRGB();
+        RenderUtils.drawImage(ModuleIcons.get(module, category), modIconX, modIconY, (int) modIconSize, (int) modIconSize, modIconColor);
 
-        // downward vector svg chevron in terracotta accent so configurable modules stand out clearly
+        // module title + compact description stacked cleanly
+        float textX = modIconX + modIconSize + 7.0f;
+        var titleFont = Fonts.outfitMedium.get(15.5f);
+        float titleY = y + 5.5f;
+        titleFont.drawString(module.getName(), textX, titleY, COLOR_TITLE.getRGB());
+
+        // downward vector chevron next to title for configurable modules
         if (!settings.isEmpty()) {
-            float iconSize = 9.0f;
-            float chevronX = x + 9.0f + titleFont.getStringWidth(module.getName()) + 5.0f;
-            float chevronY = y + (26.0f - iconSize) / 2.0f;
+            float iconSize = 8.5f;
+            float chevronX = textX + titleFont.getStringWidth(module.getName()) + 4.5f;
+            float chevronY = titleY + (titleFont.getHeight() - iconSize) / 2.0f;
             int chevronColor = new Color(185, 56, 41, expanded ? 255 : 210).getRGB();
             RenderUtils.drawImage(CategoryIcons.get(expanded ? "chevron_up" : "chevron_down"), chevronX, chevronY, (int) iconSize, (int) iconSize, chevronColor);
         }
 
-        // master toggle switch on top right of the card header (omitted for freelook)
+        // module description subtitle trimmed to fit before the toggle switch
+        var descFont = Fonts.outfitRegular.get(11.5f);
+        String desc = module.getDescription();
+        if (desc == null || desc.trim().isEmpty()) {
+            desc = "No description.";
+        }
+        float maxDescW = Math.max(40.0f, width - (textX - x) - 34.0f);
+        desc = trimToWidth(desc, descFont, maxDescW);
+        descFont.drawString(desc, textX, y + 19.0f, COLOR_DESC.getRGB());
+
+        // master toggle switch on right of the card header (omitted for freelook)
         if (!(module instanceof Freelook)) {
             float switchW = 20.0f;
             float switchH = 11.0f;
             float switchX = x + width - switchW - 8.0f;
-            float switchY = y + 7.5f;
+            float switchY = y + (HEADER_HEIGHT - switchH) / 2.0f;
 
             float anim = (float) toggleAnimation.getOutput();
             Color trackBg = ColorUtils.interpolateColorC(COLOR_TRACK_OFF, COLOR_TRACK_ON, anim);
@@ -151,7 +173,7 @@ public class ModuleComponent implements IComponent {
 
         // only draw settings if card is expanded
         if (expanded && !settings.isEmpty()) {
-            float settingY = y + 28.0f;
+            float settingY = y + HEADER_HEIGHT + 2.0f;
             for (Component setting : settings) {
                 if (setting.isVisible()) {
                     setting.setX(x + 4.0f);
@@ -162,6 +184,18 @@ public class ModuleComponent implements IComponent {
                 }
             }
         }
+    }
+
+    private String trimToWidth(String text, wtf.demise.gui.font.FontRenderer font, float maxWidth) {
+        if (font.getStringWidth(text) <= maxWidth) {
+            return text;
+        }
+        String suffix = "...";
+        int end = text.length();
+        while (end > 0 && font.getStringWidth(text.substring(0, end) + suffix) > maxWidth) {
+            end--;
+        }
+        return text.substring(0, end).trim() + suffix;
     }
 
     @Override
@@ -177,11 +211,11 @@ public class ModuleComponent implements IComponent {
         float switchW = 22.0f;
         float switchH = 14.0f;
         float switchX = x + width - switchW - 5.0f;
-        float switchY = y + 5.0f;
+        float switchY = y + (HEADER_HEIGHT - switchH) / 2.0f;
         boolean switchClicked = MouseUtils.isHovered(switchX, switchY, switchW, switchH, mouseX, mouseY);
 
         // header click zone
-        boolean headerClicked = MouseUtils.isHovered(x, y, width, 23.0f, mouseX, mouseY);
+        boolean headerClicked = MouseUtils.isHovered(x, y, width, HEADER_HEIGHT, mouseX, mouseY);
 
         if (module instanceof Freelook) {
             // freelook is always active; clicking header folds or unfolds settings

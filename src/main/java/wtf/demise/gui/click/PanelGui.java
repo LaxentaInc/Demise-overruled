@@ -79,24 +79,24 @@ public class PanelGui extends GuiScreen {
     private static final String CLIENT_BUILD = "#0001";
     private static final String CLIENT_BUILD_DATE = "2026-10-31";
 
-    // ---- warm old-paper editorial palette ----
-    private static final Color BG_WINDOW = new Color(246, 242, 234, 255);
-    private static final Color BG_SIDEBAR = new Color(237, 230, 216, 255);
-    private static final Color BORDER_WINDOW = new Color(216, 206, 188, 255);
+    // ---- translucent warm old-paper editorial palette ----
+    private static final Color BG_WINDOW = new Color(246, 242, 234, 185);
+    private static final Color BG_SIDEBAR = new Color(237, 230, 216, 195);
+    private static final Color BORDER_WINDOW = new Color(216, 206, 188, 170);
     private static final Color ACCENT_BLUE = new Color(185, 56, 41, 255);
     private static final Color ACCENT_CYAN = new Color(185, 56, 41, 255);
-    private static final Color PILL_ACTIVE_BG = new Color(185, 56, 41, 20);
+    private static final Color PILL_ACTIVE_BG = new Color(185, 56, 41, 26);
     private static final Color PILL_ACTIVE_BORDER = new Color(185, 56, 41, 170);
-    private static final Color BUTTON_BG = new Color(250, 247, 241, 255);
-    private static final Color BUTTON_BG_HOVER = new Color(241, 235, 223, 255);
-    private static final Color BUTTON_BORDER = new Color(214, 204, 186, 255);
-    private static final Color BUTTON_BORDER_HOVER = new Color(185, 56, 41, 160);
+    private static final Color BUTTON_BG = new Color(250, 247, 241, 175);
+    private static final Color BUTTON_BG_HOVER = new Color(241, 235, 223, 205);
+    private static final Color BUTTON_BORDER = new Color(214, 204, 186, 165);
+    private static final Color BUTTON_BORDER_HOVER = new Color(185, 56, 41, 170);
     private static final Color TEXT_PRIMARY = new Color(28, 25, 23, 255);
     private static final Color TEXT_BODY = new Color(63, 58, 54, 255);
     private static final Color TEXT_MUTED = new Color(120, 113, 108, 255);
     private static final Color TEXT_FAINT = new Color(164, 156, 146, 255);
     private static final Color STATUS_GREEN = new Color(47, 125, 78, 255);
-    private static final Color DIVIDER = new Color(218, 208, 190, 220);
+    private static final Color DIVIDER = new Color(214, 204, 186, 145);
 
     // ---- sidebar navigation ----
     private static class NavItem {
@@ -130,9 +130,7 @@ public class PanelGui extends GuiScreen {
         navItems.add(new NavItem("Combat", ModuleCategory.Combat, false));
         navItems.add(new NavItem("Legit", ModuleCategory.Legit, false));
         navItems.add(new NavItem("Movement", ModuleCategory.Movement, false));
-        navItems.add(new NavItem("Player", ModuleCategory.Player, false));
         navItems.add(new NavItem("Render", ModuleCategory.Visual, false));
-        navItems.add(new NavItem("Exploit", ModuleCategory.Exploit, false));
         navItems.add(new NavItem("Misc", ModuleCategory.Misc, false));
         navItems.add(new NavItem("Config", null, true));
 
@@ -223,7 +221,7 @@ public class PanelGui extends GuiScreen {
         RenderUtils.scaleStart(sr.getScaledWidth() / 2.0f, sr.getScaledHeight() / 2.0f, interpolatedScale);
 
         // ---- window frame ----
-        RoundedUtils.drawRound(posX - 3.0f, posY - 3.0f, width + 6.0f, height + 6.0f, 10.0f, new Color(0, 0, 0, 90));
+        RoundedUtils.drawRound(posX - 3.0f, posY - 3.0f, width + 6.0f, height + 6.0f, 10.0f, new Color(0, 0, 0, 55));
         RoundedUtils.drawRound(posX, posY, width, height, 10.0f, BG_WINDOW);
 
         // ---- sidebar ----

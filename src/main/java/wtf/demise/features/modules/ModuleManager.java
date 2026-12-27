@@ -27,32 +27,28 @@ public class ModuleManager {
     );
 
     private static final Set<Class<? extends Module>> LEGIT_MODULES = Set.of(
-            AimAssist.class, AutoClicker.class, AutoHeal.class, AutoRod.class, AutoWeapon.class, BackTrack.class,
-            BowAssist.class, CombatHelper.class, HitBox.class, HitSelect.class, JumpReset.class, LegitScaffold.class,
-            NoHitDelay.class, Reach.class, SprintReset.class, LegitStrafe.class, Freelook.class
+            AimAssist.class, AutoClicker.class, AutoHeal.class, AutoRod.class, AutoTool.class, AutoWeapon.class,
+            BackTrack.class, BowAssist.class, CombatHelper.class, FastBow.class, FastPlace.class, Freelook.class,
+            HitBox.class, HitSelect.class, JumpReset.class, LegitScaffold.class, LegitStrafe.class, NoHitDelay.class,
+            Reach.class, SprintReset.class
     );
 
     private static final Set<Class<? extends Module>> MOVEMENT_MODULES = Set.of(
-            AutoWalk.class, Fly.class, Freeze.class, InvMove.class, Jesus.class, JumpDelay.class, LongJump.class,
-            MotionModifier.class, NoSlow.class, Phase.class, SafeWalk.class, Sneak.class, Speed.class, Sprint.class,
-            Step.class, Strafe.class, TargetStrafe.class, WallClimb.class, NoWeb.class, ClutchTimer.class
-    );
-
-    private static final Set<Class<? extends Module>> PLAYER_MODULES = Set.of(
-            AntiVoid.class, AutoBridge.class, AutoTool.class, BedBreaker.class, FastBow.class, FastBreak.class, FastPlace.class,
-            FastUse.class, Manager.class, NoFall.class, Scaffold.class, Stealer.class, TellyBridge.class
+            AntiVoid.class, AutoBridge.class, AutoWalk.class, ClutchTimer.class, Fly.class, Freeze.class, InvMove.class,
+            Jesus.class, JumpDelay.class, LongJump.class, MotionModifier.class, NoFall.class, NoSlow.class, NoWeb.class,
+            Phase.class, SafeWalk.class, Scaffold.class, Sneak.class, Speed.class, Sprint.class, Step.class, Strafe.class,
+            TargetStrafe.class, TellyBridge.class, WallClimb.class
     );
 
     private static final Set<Class<? extends Module>> MISC_MODULES = Set.of(
-            AnnoyUtils.class, AutoQueue.class, AutoRegister.class, ExplosionBlock.class, FlagDetector.class,
-            InventorySync.class, MurderMystery.class, RenderProfiler.class, Test.class, Twerk.class, BloxdPhysics.class, Gambling.class,
-            AutoMeow.class, CheatDetector.class, Translator.class, Spammer.class, InputFix.class, RealLag.class,
-            KillInsults.class, SlowMo.class, BridgeRecorder.class, TellyRecorder.class, CombatRecorder.class, AimRecorder.class, JumpResetRecorder.class
-    );
-
-    private static final Set<Class<? extends Module>> EXPLOIT_MODULES = Set.of(
-            AutoBan.class, Blink.class, ClientSpoofer.class, ComboOneHit.class, Disabler.class, NoGuiClose.class,
-            Regen.class, ResetVL.class, Timer.class, PingSpoof.class, InfAura.class, AntiFlag.class, Crasher.class
+            AimRecorder.class, AnnoyUtils.class, AntiFlag.class, AutoBan.class, AutoMeow.class, AutoQueue.class,
+            AutoRegister.class, BedBreaker.class, Blink.class, BloxdPhysics.class, BridgeRecorder.class,
+            CheatDetector.class, ClientSpoofer.class, CombatRecorder.class, ComboOneHit.class, Crasher.class,
+            Disabler.class, ExplosionBlock.class, FastBreak.class, FastUse.class, FlagDetector.class, Gambling.class,
+            InfAura.class, InputFix.class, InventorySync.class, JumpResetRecorder.class, KillInsults.class,
+            Manager.class, MurderMystery.class, NoGuiClose.class, PingSpoof.class, RealLag.class, Regen.class,
+            RenderProfiler.class, ResetVL.class, Spammer.class, Stealer.class, TellyRecorder.class, Test.class,
+            Timer.class, Translator.class, Twerk.class
     );
 
     private static final Set<Class<? extends Module>> VISUAL_MODULES = Set.of(
@@ -82,9 +78,7 @@ public class ModuleManager {
         initializeCategoryModules(COMBAT_MODULES, ModuleCategory.Combat);
         initializeCategoryModules(LEGIT_MODULES, ModuleCategory.Legit);
         initializeCategoryModules(MOVEMENT_MODULES, ModuleCategory.Movement);
-        initializeCategoryModules(PLAYER_MODULES, ModuleCategory.Player);
         initializeCategoryModules(MISC_MODULES, ModuleCategory.Misc);
-        initializeCategoryModules(EXPLOIT_MODULES, ModuleCategory.Exploit);
         initializeCategoryModules(VISUAL_MODULES, ModuleCategory.Visual);
     }
 
