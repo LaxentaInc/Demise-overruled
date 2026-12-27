@@ -13,14 +13,14 @@ public final class BridgeRotator {
             return;
         }
 
-        // steady moonwalk pitch (~79.2) hits the side face cleanly without triggering edge-snap heuristics
+        // steady moonwalk pitch (~79.6) keeps the side-face window centered at [0.21, 0.35] past edge
         float desiredYaw = state.targetYaw;
-        float desiredPitch = state.isDiagonal ? 79.2f : 79.1f;
+        float desiredPitch = state.isDiagonal ? 79.6f : 79.6f;
 
         float yawErr = MathHelper.wrapAngleTo180_float(desiredYaw - mc.thePlayer.rotationYaw);
         float pitchErr = desiredPitch - mc.thePlayer.rotationPitch;
 
-        if (Math.abs(yawErr) <= 1.2f && Math.abs(pitchErr) <= 0.8f) {
+        if (Math.abs(yawErr) <= 1.2f && Math.abs(pitchErr) <= 0.45f) {
             return;
         }
 

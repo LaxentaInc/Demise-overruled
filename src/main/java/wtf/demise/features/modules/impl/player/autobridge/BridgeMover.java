@@ -33,10 +33,9 @@ public final class BridgeMover {
         e.setJumping(Keyboard.isKeyDown(mc.gameSettings.keyBindJump.getKeyCode()));
 
         float yawErr = Math.abs(MathHelper.wrapAngleTo180_float(state.targetYaw - mc.thePlayer.rotationYaw));
-        float pitchErr = Math.abs(79.1f - mc.thePlayer.rotationPitch);
+        float pitchErr = Math.abs(79.6f - mc.thePlayer.rotationPitch);
         if (yawErr > 22.0f || pitchErr > 12.0f) {
-            e.setForward(0.0f);
-            e.setStrafe(0.0f);
+            applyPhysicalWasd(0.0f, 0.0f, e);
             return;
         }
 
@@ -53,7 +52,7 @@ public final class BridgeMover {
         double camLeftX = Math.cos(camRad);
         double camLeftZ = Math.sin(camRad);
 
-        // allow natural human wander inside +-0.26 before pulling back toward center
+        // allow natural human wander inside +-0.24 before pulling back toward center
         double lateralBias = Math.abs(drift) > 0.24
                 ? MathHelper.clamp_double(-drift * 1.3, -0.55, 0.55)
                 : 0.0;
@@ -64,17 +63,25 @@ public final class BridgeMover {
         float camStrafe = (float) (desiredWorldX * camLeftX + desiredWorldZ * camLeftZ);
         float[] ideal = TellyUtils.snapToDiscreteWasd(camForward, camStrafe);
 
-        // break up long s+a/s+d holds with organic single-axis ticks and edge-safety ticks
+        // ease 1 tick earlier (0.34 ahead) so momentum drops below 0.14 blk/tick inside the edge window
         double speedNow = Math.hypot(mc.thePlayer.motionX, mc.thePlayer.motionZ);
-        boolean easeEdgeTick = state.isAirAhead(0.22) && speedNow > 0.175;
-        boolean organicTap = (state.tickCounter % 4 == 0);
+        boolean easeEdgeTick = state.isAirAhead(0.34) && speedNow > 0.155;
+        boolean organicTap = (state.tickCounter % 5 == 0);
         if (ideal[0] != 0.0f && ideal[1] != 0.0f && (easeEdgeTick || organicTap)) {
             boolean useFwd = ((state.tickCounter / 2) & 1) == 0;
-            e.setForward(useFwd ? ideal[0] : 0.0f);
-            e.setStrafe(useFwd ? 0.0f : ideal[1]);
+            applyPhysicalWasd(useFwd ? ideal[0] : 0.0f, useFwd ? 0.0f : ideal[1], e);
         } else {
-            e.setForward(ideal[0]);
-            e.setStrafe(ideal[1]);
+            applyPhysicalWasd(ideal[0], ideal[1], e);
         }
+    }
+
+    // drives real minecraft wasd keybindings alongside moveinputevent so keyboard state is 100% consistent
+    private void applyPhysicalWasd(float forward, float strafe, MoveInputEvent e) {
+        e.setForward(forward);
+        e.setStrafe(strafe);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), forward > 0.0f);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), forward < 0.0f);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindLeft.getKeyCode(), strafe > 0.0f);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindRight.getKeyCode(), strafe < 0.0f);
     }
 }
