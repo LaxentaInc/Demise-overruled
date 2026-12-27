@@ -103,7 +103,28 @@ public class LayerCape implements LayerRenderer<AbstractClientPlayer> {
             GlStateManager.rotate(f3 / 2.0F, 0.0F, 0.0F, 1.0F);
             GlStateManager.rotate(-f3 / 2.0F, 0.0F, 1.0F, 0.0F);
             GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
+            boolean auroraSheet = entitylivingbaseIn.getName().equals(Minecraft.getMinecraft().getSession().getUsername())
+                    && visualTweaks.isEnabled()
+                    && visualTweaks.capeMode.is("Cosmetics")
+                    && visualTweaks.cosmeticsMode.is("winterfest_aurora");
+            if (auroraSheet) {
+                int frame = (int) ((System.currentTimeMillis() / 80L) % 24);
+                int colIdx = frame % 4;
+                int rowIdx = frame / 4;
+                GlStateManager.matrixMode(GL11.GL_TEXTURE);
+                GlStateManager.pushMatrix();
+                GlStateManager.translate(colIdx * 0.25F, rowIdx / 6.0F, 0.0F);
+                GlStateManager.scale(0.25F, 1.0F / 6.0F, 1.0F);
+                GlStateManager.matrixMode(GL11.GL_MODELVIEW);
+            }
+
             this.playerRenderer.getMainModel().renderCape(0.0625F);
+
+            if (auroraSheet) {
+                GlStateManager.matrixMode(GL11.GL_TEXTURE);
+                GlStateManager.popMatrix();
+                GlStateManager.matrixMode(GL11.GL_MODELVIEW);
+            }
 
             if (entitylivingbaseIn.getName().equals(Minecraft.getMinecraft().getSession().getUsername()) && visualTweaks.isEnabled() && visualTweaks.capeMode.is("Normal")) {
                 this.playerRenderer.bindTexture(new ResourceLocation("demise/texture/cape/overlay.png"));

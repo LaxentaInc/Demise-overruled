@@ -28,6 +28,7 @@ public class RenderPlayer extends RendererLivingEntity<AbstractClientPlayer> {
         this.addLayer(new LayerArrow(this));
         this.addLayer(new LayerDeadmau5Head(this));
         this.addLayer(new LayerCape(this));
+        this.addLayer(new LayerBedrockCosmetics(this));
         this.addLayer(new LayerCustomHead(this.getMainModel().bipedHead));
     }
 

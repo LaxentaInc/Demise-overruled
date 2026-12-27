@@ -12,11 +12,13 @@ import wtf.demise.Demise;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleCategory;
 import wtf.demise.features.modules.impl.visual.Cape;
+import wtf.demise.features.modules.impl.visual.Cosmetics3D;
 import wtf.demise.gui.click.IComponent;
 import wtf.demise.gui.click.ModuleIcons;
 import wtf.demise.gui.click.PanelGui;
 import wtf.demise.gui.click.components.cosmetics.CapeGalleryPage;
 import wtf.demise.gui.click.components.cosmetics.CosmeticPage;
+import wtf.demise.gui.click.components.cosmetics.Cosmetics3DGalleryPage;
 import wtf.demise.gui.click.components.cosmetics.GenericCosmeticPage;
 import wtf.demise.gui.font.Fonts;
 import wtf.demise.utils.math.MathUtils;
@@ -72,6 +74,9 @@ public class CosmeticsCategoryComponent implements IComponent {
         return pageCache.computeIfAbsent(module, m -> {
             if (m instanceof Cape cape) {
                 return new CapeGalleryPage(cape);
+            }
+            if (m instanceof Cosmetics3D c3d) {
+                return new Cosmetics3DGalleryPage(c3d);
             }
             return new GenericCosmeticPage(m);
         });
@@ -157,7 +162,8 @@ public class CosmeticsCategoryComponent implements IComponent {
         Fonts.outfitRegular.get(11.5f).drawString(sub, textX, y + 21.0f, TEXT_MUTED.getRGB());
 
         // open page hint + master toggle switch
-        Fonts.outfitRegular.get(11.5f).drawString(">", x + w - 42.0f, y + 14.0f, ACCENT.getRGB());
+        var arrowFont = Fonts.outfitRegular.get(12.5f);
+        arrowFont.drawString(">", x + w - 42.0f, y + (CARD_H - arrowFont.getHeight()) / 2.0f + 0.5f, ACCENT.getRGB());
 
         float switchX = x + w - 28.0f;
         float switchY = y + (CARD_H - 11.0f) / 2.0f;

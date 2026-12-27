@@ -50,7 +50,7 @@ public class ModuleManager {
     );
 
     private static final Set<Class<? extends Module>> COSMETICS_MODULES = Set.of(
-            Animations.class, Breadcrumbs.class, Cape.class, ChinaHat.class, CustomSkin.class,
+            Animations.class, Breadcrumbs.class, Cape.class, ChinaHat.class, Cosmetics3D.class, CustomSkin.class,
             ForceDinnerbone.class, ItemPhysics.class
     );
 
