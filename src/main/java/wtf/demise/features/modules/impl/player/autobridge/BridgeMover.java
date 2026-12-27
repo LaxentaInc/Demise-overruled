@@ -27,11 +27,12 @@ public final class BridgeMover {
             state.bridgeY = MathHelper.floor_double(mc.thePlayer.posY) - 1;
         }
 
-        // safety net: if player nears an unbridged edge on ground, trigger a legit sneak clutch
-        if (mc.thePlayer.onGround && (airUnder || edgeDist < 0.22)) {
+        // in moonwalk, only emergency-clutch if actually over air or at the very last pixel (< 0.08)
+        double clutchThreshold = state.phase == Phase.MOONWALK ? 0.08 : 0.22;
+        if (mc.thePlayer.onGround && (airUnder || edgeDist < clutchThreshold)) {
             state.edgeClutchActive = true;
             state.sneakTicksRemaining = Math.max(state.sneakTicksRemaining, 2);
-        } else if (edgeDist >= 0.34 && !airUnder) {
+        } else if (edgeDist >= (state.phase == Phase.MOONWALK ? 0.16 : 0.34) && !airUnder) {
             state.edgeClutchActive = false;
         }
 
@@ -47,7 +48,7 @@ public final class BridgeMover {
             state.moonwalkFlipTicks--;
             if (state.moonwalkFlipTicks <= 0) {
                 state.moonwalkStrafeDir = -state.moonwalkStrafeDir;
-                state.moonwalkFlipTicks = ThreadLocalRandom.current().nextInt(2, 5);
+                state.moonwalkFlipTicks = ThreadLocalRandom.current().nextInt(2, 6);
             }
         }
 
@@ -67,14 +68,20 @@ public final class BridgeMover {
         double rightZ = -Math.sin(rad);
 
         double drift = state.computeLateralDrift();
-        double lateralCmd = MathHelper.clamp_double(-drift * 1.8, -0.75, 0.75);
+        double lateralCmd = MathHelper.clamp_double(-drift * 1.9, -0.80, 0.80);
 
+        double forwardSpeed = 1.0;
+        double edgeDist = state.computeEdgeDistance();
         if (state.phase == Phase.MOONWALK && !state.edgeClutchActive) {
-            lateralCmd += state.moonwalkStrafeDir * 0.40;
+            lateralCmd += state.moonwalkStrafeDir * 0.45;
+            // frantic human micro-taps: occasionally release s for 1 tick while tapping a/d safely away from edge
+            if (edgeDist > 0.26 && Math.abs(drift) < 0.32 && ThreadLocalRandom.current().nextInt(7) == 0) {
+                forwardSpeed = 0.0;
+            }
         }
 
-        double desiredWorldX = fwdX + rightX * lateralCmd;
-        double desiredWorldZ = fwdZ + rightZ * lateralCmd;
+        double desiredWorldX = fwdX * forwardSpeed + rightX * lateralCmd;
+        double desiredWorldZ = fwdZ * forwardSpeed + rightZ * lateralCmd;
 
         // minecraft strafe=+1 (left / a) moves along (+cos(yaw), +sin(yaw))
         double camRad = Math.toRadians(mc.thePlayer.rotationYaw);

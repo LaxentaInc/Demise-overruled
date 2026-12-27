@@ -38,23 +38,18 @@ public final class BridgeRotator {
             }
         }
 
-        // organic multi-frequency hand wander prevents glued pixel locks and statistical flatness
-        double time = System.currentTimeMillis() * 0.0065;
-        targetYaw += (float) (Math.sin(time) * 1.15 + Math.sin(time * 2.3) * 0.45);
-        targetPitch += (float) (Math.cos(time * 1.4) * 0.75 + Math.sin(time * 0.7) * 0.35);
-        targetPitch = MathHelper.clamp_float(targetPitch, 70.5f, 84.5f);
-
+        // sparse human micro-adjustments instead of continuous sine-wave wobble
         float yawErr = MathHelper.wrapAngleTo180_float(targetYaw - mc.thePlayer.rotationYaw);
         float pitchErr = targetPitch - mc.thePlayer.rotationPitch;
 
         float maxYawDegPerSec = state.edgeClutchActive ? 980.0f : 720.0f;
         float maxPitchDegPerSec = state.edgeClutchActive ? 740.0f : 520.0f;
 
-        // soft proportional interpolation so camera glides naturally without snapping
         float yawStep = MathHelper.clamp_float(yawErr * 0.19f, -maxYawDegPerSec * dtSec, maxYawDegPerSec * dtSec);
         float pitchStep = MathHelper.clamp_float(pitchErr * 0.18f, -maxPitchDegPerSec * dtSec, maxPitchDegPerSec * dtSec);
 
-        if (Math.abs(yawErr) > 0.12f || Math.abs(pitchErr) > 0.12f) {
+        // leave small deadzone so mouse rests naturally like a human hand between nudges
+        if (Math.abs(yawErr) > 1.15f || Math.abs(pitchErr) > 0.85f) {
             TellyUtils.applyGcdMouseStep(yawStep, pitchStep);
         }
     }
@@ -75,6 +70,6 @@ public final class BridgeRotator {
         if (!mc.thePlayer.onGround) {
             return 74.5f + state.pitchBiasDeg;
         }
-        return (state.phase == Phase.MOONWALK ? 79.2f : 77.6f) + state.pitchBiasDeg;
+        return (state.phase == Phase.MOONWALK ? 80.2f : 77.6f) + state.pitchBiasDeg;
     }
 }
