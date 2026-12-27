@@ -10,4 +10,8 @@ public class CustomWidgetsModule extends Module {
     public final BoolValue scoreboard = new BoolValue("Scoreboard", true, this);
     public final BoolValue chat = new BoolValue("Chat", true, this);
     public final BoolValue inventory = new BoolValue("Inventory", false, this);
+
+    public CustomWidgetsModule() {
+        setDefaultEnabled();
+    }
 }

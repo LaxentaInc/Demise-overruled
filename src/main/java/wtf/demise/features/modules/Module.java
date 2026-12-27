@@ -101,6 +101,16 @@ public abstract class Module implements InstanceAccess {
         }
     }
 
+    // enables module quietly at construction before notificationManager is ready
+    protected void setDefaultEnabled() {
+        if (!this.state) {
+            this.state = true;
+            if (Demise.INSTANCE.getEventManager() != null) {
+                Demise.INSTANCE.getEventManager().register(this);
+            }
+        }
+    }
+
     private void enable() {
         Demise.INSTANCE.getEventManager().register(this);
         try {
