@@ -12,13 +12,13 @@ import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.SliderValue;
 import wtf.demise.utils.math.MathUtils;
-import wtf.demise.utils.math.TimerUtils;
 
-@ModuleInfo(name = "JumpReset", description = "Automatically jump resets on the velocity tick to reduce knockback.")
+@ModuleInfo(name = "JumpReset", description = "Automatically jump resets on velocity ticks to reduce knockback safely.")
 public class JumpReset extends Module {
-    private final SliderValue chance = new SliderValue("Chance", 90, 1, 100, 1, this);
-    private final SliderValue cooldownTicks = new SliderValue("Cooldown (Ticks)", 6, 2, 20, 1, this);
-    private final BoolValue hurtTimeFallback = new BoolValue("HurtTime fallback", true, this);
+    private final SliderValue chance = new SliderValue("Chance", 55, 1, 100, 1, this);
+    private final SliderValue cooldownTicks = new SliderValue("Cooldown (Ticks)", 12, 4, 25, 1, this);
+    private final BoolValue onlyForward = new BoolValue("Only moving forward", true, this);
+    private final BoolValue hurtTimeFallback = new BoolValue("HurtTime fallback", false, this);
     private final BoolValue comboJumps = new BoolValue("Combo jumps", false, this);
 
     // public telemetry fields for jumpresetrecorder
@@ -29,9 +29,7 @@ public class JumpReset extends Module {
     private boolean velocityReceivedThisTick = false;
     private boolean pendingJump = false;
     private boolean pendingComboJump = false;
-    private int hitCount = 0;
     private int lastHurtTime = 0;
-    private final TimerUtils combatTimer = new TimerUtils();
 
     private boolean inComboMode = false;
     private int ticksSinceLastAttack = 999;
@@ -40,7 +38,6 @@ public class JumpReset extends Module {
     public void onDisable() {
         pendingJump = false;
         pendingComboJump = false;
-        hitCount = 0;
         lastHurtTime = 0;
         velocityReceivedThisTick = false;
         ticksSinceLastReset = 999;
@@ -83,16 +80,12 @@ public class JumpReset extends Module {
 
     @EventTarget
     public void onUpdate(UpdateEvent e) {
-        setTag((int) cooldownTicks.get() + "t");
+        setTag((int) chance.get() + "%");
         jumpedThisTick = false;
         lastVelocityReceived = velocityReceivedThisTick;
         velocityReceivedThisTick = false;
         ticksSinceLastReset++;
         ticksSinceLastAttack++;
-
-        if (combatTimer.hasTimeElapsed(5000)) {
-            hitCount = 0;
-        }
 
         if (ticksSinceLastAttack > 20) {
             inComboMode = false;
@@ -102,7 +95,6 @@ public class JumpReset extends Module {
             return;
         }
 
-        // fallback on hurtTime rising edge in case s12 arrived on a previous tick boundary
         int hurtTime = mc.thePlayer.hurtTime;
         if (hurtTimeFallback.get() && hurtTime == 9 && lastHurtTime < 9) {
             queueJumpIfEligible();
@@ -125,7 +117,7 @@ public class JumpReset extends Module {
         }
 
         if (pendingJump) {
-            if (mc.thePlayer.onGround) {
+            if (mc.thePlayer.onGround && (!onlyForward.get() || e.getForward() > 0.0f)) {
                 e.setJumping(true);
                 jumpedThisTick = true;
                 ticksSinceLastReset = 0;
@@ -145,12 +137,12 @@ public class JumpReset extends Module {
         if (mc.thePlayer == null || !mc.thePlayer.onGround || pendingJump) {
             return;
         }
-        combatTimer.reset();
-        hitCount++;
+        if (onlyForward.get() && mc.thePlayer.moveForward <= 0.0f) {
+            return;
+        }
 
         if (ticksSinceLastReset >= (int) cooldownTicks.get()) {
-            int effectiveChance = (hitCount <= 3) ? 100 : (int) chance.get();
-            if (MathUtils.randomizeInt(1, 100) <= effectiveChance) {
+            if (MathUtils.randomizeInt(1, 100) <= (int) chance.get()) {
                 pendingJump = true;
             }
         }
