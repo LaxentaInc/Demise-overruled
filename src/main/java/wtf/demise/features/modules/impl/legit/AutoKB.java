@@ -10,6 +10,7 @@ import net.minecraft.util.MovingObjectPosition;
 import org.lwjglx.input.Mouse;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.misc.TickEvent;
+import wtf.demise.events.impl.player.AttackEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.values.impl.BoolValue;
@@ -18,29 +19,67 @@ import wtf.demise.utils.player.InventoryUtils;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-@ModuleInfo(name = "AutoKB", description = "Switches to your knockback stick when an enemy is near an edge or void.")
+@ModuleInfo(name = "AutoKB", description = "Switches to your knockback stick every few hits and holds until the hit registers.")
 public class AutoKB extends Module {
-    private final BoolValue edgeOnly = new BoolValue("Near edge/void only", true, this);
-    private final SliderValue switchDelayMin = new SliderValue("Switch delay min (ms)", 55.0f, 0.0f, 200.0f, 5.0f, this);
-    private final SliderValue switchDelayMax = new SliderValue("Switch delay max (ms)", 110.0f, 0.0f, 250.0f, 5.0f, this);
-    private final SliderValue holdMinMs = new SliderValue("Min hold (ms)", 380.0f, 150.0f, 1000.0f, 20.0f, this);
-    private final SliderValue cooldownMs = new SliderValue("Cooldown (ms)", 1800.0f, 500.0f, 5000.0f, 100.0f, this);
+    private final SliderValue hitsMin = new SliderValue("Hits before KB (min)", 2.0f, 1.0f, 6.0f, 1.0f, this);
+    private final SliderValue hitsMax = new SliderValue("Hits before KB (max)", 3.0f, 1.0f, 8.0f, 1.0f, this);
+    private final SliderValue switchDelayMin = new SliderValue("Switch delay min (ms)", 45.0f, 0.0f, 200.0f, 5.0f, this);
+    private final SliderValue switchDelayMax = new SliderValue("Switch delay max (ms)", 85.0f, 0.0f, 250.0f, 5.0f, this);
+    private final SliderValue postHitHoldMin = new SliderValue("Post-hit hold min (ms)", 160.0f, 60.0f, 400.0f, 10.0f, this);
+    private final SliderValue postHitHoldMax = new SliderValue("Post-hit hold max (ms)", 240.0f, 80.0f, 500.0f, 10.0f, this);
+    private final SliderValue maxHoldMs = new SliderValue("Max hold timeout (ms)", 1200.0f, 400.0f, 2500.0f, 50.0f, this);
+    private final BoolValue edgeOnly = new BoolValue("Near edge/void only", false, this);
     private final BoolValue switchBack = new BoolValue("Switch back", true, this);
 
     private int previousSlot = -1;
     private int pendingSlot = -1;
     private long pendingAt = 0L;
-    private long holdingKbUntil = 0L;
-    private long nextTriggerAt = 0L;
+
+    private int swordHits = 0;
+    private int nextTriggerHits = 2;
     private boolean holdingKb = false;
+    private long kbSwitchedAt = 0L;
+    private boolean kbHitLanded = false;
+    private long kbReturnAt = 0L;
 
     public boolean isHoldingKb() {
         return isEnabled() && holdingKb;
     }
 
     @Override
+    public void onEnable() {
+        resetState();
+        nextTriggerHits = pickTriggerHits();
+    }
+
+    @Override
     public void onDisable() {
         resetState();
+    }
+
+    @EventTarget
+    public void onAttack(AttackEvent e) {
+        if (mc.thePlayer == null || mc.theWorld == null || !(e.getTargetEntity() instanceof EntityLivingBase)) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        ItemStack held = mc.thePlayer.getHeldItem();
+        int heldKb = held != null ? InventoryUtils.getEnchantment(held, Enchantment.knockback) : 0;
+
+        if (holdingKb) {
+            if (heldKb > 0 && !kbHitLanded) {
+                // wait a full post-hit registration window before returning to weapon
+                kbHitLanded = true;
+                kbReturnAt = now + sampleDelay(postHitHoldMin.get(), postHitHoldMax.get());
+            }
+            return;
+        }
+
+        // count normal hits until it is time to pull out the kb stick
+        if (heldKb == 0) {
+            swordHits++;
+        }
     }
 
     @EventTarget
@@ -52,25 +91,29 @@ public class AutoKB extends Module {
 
         long now = System.currentTimeMillis();
 
-        // finish holding kb stick for a natural duration before considering switching back
         if (holdingKb) {
-            if (now >= holdingKbUntil) {
+            boolean doneWaitingHit = kbHitLanded && now >= kbReturnAt;
+            boolean timedOut = now - kbSwitchedAt >= (long) maxHoldMs.get();
+            if (doneWaitingHit || timedOut) {
                 if (switchBack.get() && previousSlot != -1 && mc.thePlayer.inventory.currentItem != previousSlot) {
                     mc.thePlayer.inventory.currentItem = previousSlot;
                 }
                 holdingKb = false;
+                kbHitLanded = false;
                 previousSlot = -1;
+                swordHits = 0;
+                nextTriggerHits = pickTriggerHits();
             }
             return;
         }
 
-        if (!Mouse.isButtonDown(0)) {
+        if (swordHits < nextTriggerHits || !Mouse.isButtonDown(0)) {
             pendingSlot = -1;
             return;
         }
 
         EntityLivingBase target = getAimedTarget();
-        if (target == null || target.hurtTime > 2 || now < nextTriggerAt) {
+        if (target == null || target.hurtTime > 3) {
             pendingSlot = -1;
             return;
         }
@@ -93,8 +136,9 @@ public class AutoKB extends Module {
             previousSlot = mc.thePlayer.inventory.currentItem;
             mc.thePlayer.inventory.currentItem = kbSlot;
             holdingKb = true;
-            holdingKbUntil = now + (long) holdMinMs.get() + ThreadLocalRandom.current().nextLong(0L, 180L);
-            nextTriggerAt = now + (long) cooldownMs.get() + ThreadLocalRandom.current().nextLong(0L, 600L);
+            kbSwitchedAt = now;
+            kbHitLanded = false;
+            kbReturnAt = 0L;
             pendingSlot = -1;
         }
     }
@@ -121,7 +165,6 @@ public class AutoKB extends Module {
         dx /= len;
         dz /= len;
 
-        // probe 1.5 to 3.5 blocks behind the target along knockback direction
         for (double dist = 1.5; dist <= 3.5; dist += 1.0) {
             double checkX = target.posX + dx * dist;
             double checkZ = target.posZ + dz * dist;
@@ -165,6 +208,15 @@ public class AutoKB extends Module {
         return bestSlot;
     }
 
+    private int pickTriggerHits() {
+        int lo = (int) Math.min(hitsMin.get(), hitsMax.get());
+        int hi = (int) Math.max(hitsMin.get(), hitsMax.get());
+        if (hi <= lo) {
+            return lo;
+        }
+        return ThreadLocalRandom.current().nextInt(lo, hi + 1);
+    }
+
     private long sampleDelay(float minVal, float maxVal) {
         long lo = (long) Math.min(minVal, maxVal);
         long hi = (long) Math.max(minVal, maxVal);
@@ -178,8 +230,10 @@ public class AutoKB extends Module {
         previousSlot = -1;
         pendingSlot = -1;
         pendingAt = 0L;
-        holdingKbUntil = 0L;
-        nextTriggerAt = 0L;
+        swordHits = 0;
         holdingKb = false;
+        kbSwitchedAt = 0L;
+        kbHitLanded = false;
+        kbReturnAt = 0L;
     }
 }
