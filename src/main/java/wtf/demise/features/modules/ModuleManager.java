@@ -24,11 +24,11 @@ public class ModuleManager {
             Velocity.class, TrapBlock.class);
 
     private static final Set<Class<? extends Module>> LEGIT_MODULES = Set.of(
-            AimAssist.class, AutoClicker.class, AutoClutch.class, AutoHeal.class, AutoKB.class, AutoRod.class,
-            AutoTool.class, AutoWeapon.class, BackTrack.class, BowAssist.class, ClutchTimer.class,
-            CombatHelper.class, FastBow.class, FastPlace.class, Freelook.class, HitBox.class, HitSelect.class,
-            JumpReset.class, LegitScaffold.class, LegitStrafe.class, NoHitDelay.class, Reach.class,
-            SprintReset.class, ToggleSprint.class);
+            AimAssist.class, AutoBlock.class, AutoClicker.class, AutoClutch.class, AutoHeal.class, AutoKB.class,
+            AutoRod.class, AutoTool.class, AutoWeapon.class, BackTrack.class, BowAssist.class, ClutchTimer.class,
+            FastBow.class, FastPlace.class, Freelook.class, HitBox.class, HitSelect.class, JumpReset.class,
+            LegitScaffold.class, LegitStrafe.class, NoHitDelay.class, Reach.class, SprintReset.class,
+            ToggleSprint.class);
 
     private static final Set<Class<? extends Module>> MOVEMENT_MODULES = Set.of(
             AntiVoid.class, AutoBridge.class, AutoWalk.class, Fly.class, Freeze.class, InvMove.class,
