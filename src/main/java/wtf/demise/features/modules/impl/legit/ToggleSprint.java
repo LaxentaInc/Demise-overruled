@@ -10,6 +10,10 @@ import wtf.demise.features.modules.impl.movement.Scaffold;
 
 @ModuleInfo(name = "ToggleSprint", description = "Automatically holds the sprint key for you.")
 public class ToggleSprint extends Module {
+    public ToggleSprint() {
+        setDefaultEnabled();
+    }
+
     @EventTarget
     public void onUpdate(UpdateEvent e) {
         if (mc.thePlayer == null || mc.gameSettings == null || mc.currentScreen != null) {
