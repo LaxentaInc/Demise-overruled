@@ -1,5 +1,6 @@
 package wtf.demise.features.modules.impl.legit;
 
+import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.item.ItemBow;
 import net.minecraft.item.ItemBucketMilk;
@@ -9,6 +10,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemSword;
 import net.minecraft.util.MovingObjectPosition;
 import org.lwjglx.input.Mouse;
+import wtf.demise.Demise;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.misc.TickEvent;
 import wtf.demise.features.modules.Module;
@@ -18,6 +20,7 @@ import wtf.demise.features.modules.impl.movement.TellyBridge;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.SliderValue;
 
+import java.io.IOException;
 import java.util.concurrent.ThreadLocalRandom;
 
 @ModuleInfo(name = "AutoClicker", description = "Automatically clicks with humanized sub-tick timing.")
@@ -30,6 +33,7 @@ public class AutoClicker extends Module {
     private final BoolValue right = new BoolValue("Right click", true, this);
     private final SliderValue rightMinCps = new SliderValue("Right min CPS", 12.0f, 1.0f, 25.0f, 0.5f, this, right::get);
     private final SliderValue rightMaxCps = new SliderValue("Right max CPS", 16.0f, 1.0f, 25.0f, 0.5f, this, right::get);
+    private final BoolValue inventoryClick = new BoolValue("Inventory click", true, this);
 
     private long nextLeftClickMs = 0L;
     private long nextRightClickMs = 0L;
@@ -56,21 +60,36 @@ public class AutoClicker extends Module {
 
     @EventTarget
     public void onTick(TickEvent e) {
-        if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null || !mc.inGameHasFocus) {
+        if (mc.thePlayer == null || mc.theWorld == null) {
             wasLeftDown = false;
             wasRightDown = false;
             return;
         }
 
-        TellyBridge tb = getModule(TellyBridge.class);
-        AutoBridge ab = getModule(AutoBridge.class);
-        if ((tb != null && tb.isActive()) || (ab != null && ab.isActive())) {
+        long now = System.currentTimeMillis();
+
+        if (mc.currentScreen != null) {
+            if (inventoryClick.get() && mc.currentScreen instanceof GuiContainer) {
+                handleContainerClick(now, (GuiContainer) mc.currentScreen);
+            } else {
+                wasLeftDown = false;
+                wasRightDown = false;
+            }
             return;
         }
 
-        long now = System.currentTimeMillis();
+        if (!mc.inGameHasFocus) {
+            wasLeftDown = false;
+            wasRightDown = false;
+            return;
+        }
 
         if (left.get()) {
+            TellyBridge tb = getModule(TellyBridge.class);
+            AutoBridge ab = getModule(AutoBridge.class);
+            if ((tb != null && tb.isActive()) || (ab != null && ab.isActive())) {
+                return;
+            }
             handleLeftClick(now);
         } else {
             wasLeftDown = false;
@@ -221,6 +240,69 @@ public class AutoClicker extends Module {
 
         long interval = Math.round(baseMs + jitter);
         return Math.max(Math.round(minMs), Math.min(Math.round(maxMs), interval));
+    }
+
+    private void handleContainerClick(long now, GuiContainer container) {
+        int mouseX = Mouse.getX() * container.width / Math.max(1, mc.displayWidth);
+        int mouseY = container.height - Mouse.getY() * container.height / Math.max(1, mc.displayHeight) - 1;
+
+        if (left.get() && Mouse.isButtonDown(0)) {
+            if (!wasLeftDown) {
+                wasLeftDown = true;
+                leftDriftCps = pickCenterCps(leftMinCps.get(), leftMaxCps.get());
+                nextLeftDriftMs = now + ThreadLocalRandom.current().nextLong(450L, 1100L);
+                nextLeftClickMs = now + sampleHumanIntervalMs(leftMinCps.get(), leftMaxCps.get(), true);
+            } else {
+                if (now >= nextLeftDriftMs) {
+                    leftDriftCps = pickCenterCps(leftMinCps.get(), leftMaxCps.get());
+                    nextLeftDriftMs = now + ThreadLocalRandom.current().nextLong(450L, 1100L);
+                }
+                int clicks = 0;
+                while (now >= nextLeftClickMs && clicks < 2) {
+                    dispatchContainerMouseClick(container, mouseX, mouseY, 0);
+                    clicks++;
+                    nextLeftClickMs += sampleHumanIntervalMs(leftMinCps.get(), leftMaxCps.get(), true);
+                }
+                if (nextLeftClickMs < now - 100L) {
+                    nextLeftClickMs = now + sampleHumanIntervalMs(leftMinCps.get(), leftMaxCps.get(), true);
+                }
+            }
+        } else {
+            wasLeftDown = false;
+        }
+
+        if (right.get() && Mouse.isButtonDown(1)) {
+            if (!wasRightDown) {
+                wasRightDown = true;
+                rightDriftCps = pickCenterCps(rightMinCps.get(), rightMaxCps.get());
+                nextRightDriftMs = now + ThreadLocalRandom.current().nextLong(450L, 1100L);
+                nextRightClickMs = now + sampleHumanIntervalMs(rightMinCps.get(), rightMaxCps.get(), false);
+            } else {
+                if (now >= nextRightDriftMs) {
+                    rightDriftCps = pickCenterCps(rightMinCps.get(), rightMaxCps.get());
+                    nextRightDriftMs = now + ThreadLocalRandom.current().nextLong(450L, 1100L);
+                }
+                int clicks = 0;
+                while (now >= nextRightClickMs && clicks < 2) {
+                    dispatchContainerMouseClick(container, mouseX, mouseY, 1);
+                    clicks++;
+                    nextRightClickMs += sampleHumanIntervalMs(rightMinCps.get(), rightMaxCps.get(), false);
+                }
+                if (nextRightClickMs < now - 100L) {
+                    nextRightClickMs = now + sampleHumanIntervalMs(rightMinCps.get(), rightMaxCps.get(), false);
+                }
+            }
+        } else {
+            wasRightDown = false;
+        }
+    }
+
+    private void dispatchContainerMouseClick(GuiContainer container, int mouseX, int mouseY, int button) {
+        try {
+            container.mouseClicked(mouseX, mouseY, button);
+        } catch (IOException ex) {
+            Demise.LOGGER.error("failed to dispatch inventory click in autoclicker", ex);
+        }
     }
 
     private void resetState() {

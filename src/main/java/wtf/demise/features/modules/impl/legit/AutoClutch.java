@@ -23,12 +23,12 @@ import wtf.demise.utils.player.rotation.RotationUtils;
 
 @ModuleInfo(name = "AutoClutch", description = "Smoothly snaps to nearby blocks and clutches when falling over the void.")
 public class AutoClutch extends Module {
-    private final SliderValue turnSpeed = new SliderValue("Turn speed", 40.0f, 10.0f, 90.0f, 2.0f, this);
-    private final SliderValue reach = new SliderValue("Reach", 4.2f, 3.0f, 4.5f, 0.1f, this);
-    private final SliderValue minFallDistance = new SliderValue("Min fall distance", 0.35f, 0.1f, 2.5f, 0.05f, this);
+    private final SliderValue turnSpeed = new SliderValue("Turn speed", 58.0f, 15.0f, 95.0f, 2.0f, this);
+    private final SliderValue reach = new SliderValue("Reach", 4.3f, 3.0f, 4.5f, 0.1f, this);
+    private final SliderValue minFallDistance = new SliderValue("Min fall distance", 0.2f, 0.05f, 2.5f, 0.05f, this);
     private final SliderValue minDrop = new SliderValue("Min drop distance", 2.5f, 1.5f, 8.0f, 0.5f, this);
-    private final SliderValue maxBlocks = new SliderValue("Max blocks", 2.0f, 1.0f, 5.0f, 1.0f, this);
-    private final SliderValue placeDelayMs = new SliderValue("Place delay (ms)", 65.0f, 0.0f, 200.0f, 5.0f, this);
+    private final SliderValue maxBlocks = new SliderValue("Max blocks", 3.0f, 1.0f, 6.0f, 1.0f, this);
+    private final SliderValue placeDelayMs = new SliderValue("Place delay (ms)", 35.0f, 0.0f, 200.0f, 5.0f, this);
     private final BoolValue voidOnly = new BoolValue("Void only", true, this);
     private final BoolValue autoSwitch = new BoolValue("Auto switch", true, this);
     private final BoolValue switchBack = new BoolValue("Switch back", true, this, autoSwitch::get);
