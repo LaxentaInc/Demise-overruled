@@ -27,7 +27,7 @@ public class ModuleManager {
             AimAssist.class, AutoClicker.class, AutoClutch.class, AutoHeal.class, AutoRod.class, AutoTool.class,
             AutoWeapon.class, BackTrack.class, BowAssist.class, ClutchTimer.class, CombatHelper.class, FastBow.class,
             FastPlace.class, Freelook.class, HitBox.class, HitSelect.class, JumpReset.class, LegitScaffold.class,
-            LegitStrafe.class, NoHitDelay.class, Reach.class, SprintReset.class);
+            LegitStrafe.class, NoHitDelay.class, Reach.class, SprintReset.class, ToggleSprint.class);
 
     private static final Set<Class<? extends Module>> MOVEMENT_MODULES = Set.of(
             AntiVoid.class, AutoBridge.class, AutoWalk.class, Fly.class, Freeze.class, InvMove.class,
