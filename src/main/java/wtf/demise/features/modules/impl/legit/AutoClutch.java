@@ -21,19 +21,20 @@ import wtf.demise.utils.player.InventoryUtils;
 import wtf.demise.utils.player.PlayerUtils;
 import wtf.demise.utils.player.rotation.RotationUtils;
 
-@ModuleInfo(name = "AutoClutch", description = "Smoothly snaps to nearby blocks and clutches when falling over the void.")
+@ModuleInfo(name = "AutoClutch", description = "Clutches on nearby blocks when falling over the void without hijacking your movement.")
 public class AutoClutch extends Module {
-    private final SliderValue turnSpeed = new SliderValue("Turn speed", 58.0f, 15.0f, 95.0f, 2.0f, this);
-    private final SliderValue reach = new SliderValue("Reach", 4.3f, 3.0f, 4.5f, 0.1f, this);
+    private final SliderValue turnSpeed = new SliderValue("Turn speed", 75.0f, 20.0f, 180.0f, 5.0f, this);
+    private final SliderValue reach = new SliderValue("Reach", 4.4f, 3.0f, 4.5f, 0.1f, this);
     private final SliderValue minFallDistance = new SliderValue("Min fall distance", 0.2f, 0.05f, 2.5f, 0.05f, this);
     private final SliderValue minDrop = new SliderValue("Min drop distance", 2.5f, 1.5f, 8.0f, 0.5f, this);
     private final SliderValue maxBlocks = new SliderValue("Max blocks", 3.0f, 1.0f, 6.0f, 1.0f, this);
-    private final SliderValue placeDelayMs = new SliderValue("Place delay (ms)", 35.0f, 0.0f, 200.0f, 5.0f, this);
+    private final SliderValue placeDelayMs = new SliderValue("Place delay (ms)", 30.0f, 0.0f, 200.0f, 5.0f, this);
     private final BoolValue voidOnly = new BoolValue("Void only", true, this);
     private final BoolValue autoSwitch = new BoolValue("Auto switch", true, this);
     private final BoolValue switchBack = new BoolValue("Switch back", true, this, autoSwitch::get);
     private final BoolValue gcdFix = new BoolValue("Mouse GCD fix", true, this);
 
+    private ClutchTarget lockedTarget = null;
     private int savedSlot = -1;
     private int placedThisFall = 0;
     private long lastPlaceTime = 0L;
@@ -60,21 +61,18 @@ public class AutoClutch extends Module {
             return;
         }
 
-        // release control immediately as soon as the player is safe on ground, ladder, liquid, or flying
         if (mc.thePlayer.onGround || mc.thePlayer.isOnLadder() || mc.thePlayer.isInWater()
                 || mc.thePlayer.isInLava() || mc.thePlayer.capabilities.isFlying) {
             resetClutchState();
             return;
         }
 
-        // stop clutching once we already placed enough blocks or have solid ground directly beneath feet
         if (placedThisFall >= (int) maxBlocks.get() || (clutching && hasSupportUnderFeet())) {
             finishClutchAndLeave();
             return;
         }
 
-        // only engage when actually descending past the fall threshold
-        if (mc.thePlayer.motionY >= -0.08 || mc.thePlayer.fallDistance < minFallDistance.get()) {
+        if (mc.thePlayer.motionY >= -0.06 || mc.thePlayer.fallDistance < minFallDistance.get()) {
             if (clutching) {
                 finishClutchAndLeave();
             }
@@ -91,48 +89,41 @@ public class AutoClutch extends Module {
         }
 
         int blockSlot = findHotbarBlockSlot();
-        if (blockSlot < 0) {
+        if (blockSlot < 0 || (!autoSwitch.get() && mc.thePlayer.inventory.currentItem != blockSlot)) {
             finishClutchAndLeave();
             return;
         }
 
-        if (!autoSwitch.get() && mc.thePlayer.inventory.currentItem != blockSlot) {
-            finishClutchAndLeave();
+        // keep the locked target while it is still valid so the camera never thrashes between blocks
+        if (lockedTarget != null && !isTargetStillValid(lockedTarget)) {
+            lockedTarget = null;
+        }
+        if (lockedTarget == null) {
+            lockedTarget = findBestClutchTarget();
+        }
+        if (lockedTarget == null) {
             return;
         }
 
-        ClutchTarget target = findBestClutchTarget();
-        if (target == null) {
-            return;
-        }
-
+        // refresh aim angles to the locked block face as the player falls
+        float[] targetRot = RotationUtils.getRotations(RotationUtils.getVec3(lockedTarget.supportPos, lockedTarget.face));
         clutching = true;
 
-        // smooth ease-out camera snap toward the target block face without touching movement keys
-        applySmoothCameraSnap(target.yaw, target.pitch);
+        applySmoothCameraSnap(targetRot[0], targetRot[1]);
 
-        // verify live raycast along current camera angles before placing
-        if (System.currentTimeMillis() - lastPlaceTime < (long) placeDelayMs.get()) {
+        if (lastPlaceTime != 0L && System.currentTimeMillis() - lastPlaceTime < (long) placeDelayMs.get()) {
             return;
         }
 
-        MovingObjectPosition ray = RotationUtils.rayTraceSafe(
-                new float[]{mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch},
-                reach.get(),
-                1.0f
-        );
+        float[] activeRot = new float[]{mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch};
 
+        MovingObjectPosition ray = RotationUtils.rayTraceSafe(activeRot, reach.get(), 1.0f);
         if (ray == null || ray.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK || ray.sideHit == EnumFacing.DOWN) {
             return;
         }
 
-        // allow placing on the aimed face if it places a valid catching block near the player
         BlockPos placedPos = ray.getBlockPos().offset(ray.sideHit);
-        if (!(mc.theWorld.getBlockState(placedPos).getBlock() instanceof BlockAir)) {
-            return;
-        }
-
-        if (intersectsPlayer(placedPos)) {
+        if (!(mc.theWorld.getBlockState(placedPos).getBlock() instanceof BlockAir) || intersectsPlayer(placedPos)) {
             return;
         }
 
@@ -152,7 +143,29 @@ public class AutoClutch extends Module {
             mc.thePlayer.swingItem();
             placedThisFall++;
             lastPlaceTime = System.currentTimeMillis();
+            // clear lock after placing so the next block (if needed) picks the newly placed support
+            lockedTarget = null;
         }
+    }
+
+    private boolean isTargetStillValid(ClutchTarget target) {
+        if (!(mc.theWorld.getBlockState(target.placePos).getBlock() instanceof BlockAir) || intersectsPlayer(target.placePos)) {
+            return false;
+        }
+        Block supportBlock = mc.theWorld.getBlockState(target.supportPos).getBlock();
+        if (supportBlock instanceof BlockAir || supportBlock.getMaterial().isReplaceable() || !supportBlock.isCollidable()) {
+            return false;
+        }
+        Vec3 hitVec = RotationUtils.getVec3(target.supportPos, target.face);
+        if (mc.thePlayer.getPositionEyes(1.0f).distanceTo(hitVec) > reach.get()) {
+            return false;
+        }
+        float[] rot = RotationUtils.getRotations(hitVec);
+        MovingObjectPosition ray = RotationUtils.rayTraceSafe(rot, reach.get(), 1.0f);
+        return ray != null
+                && ray.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
+                && ray.getBlockPos().equals(target.supportPos)
+                && ray.sideHit == target.face;
     }
 
     private ClutchTarget findBestClutchTarget() {
@@ -170,8 +183,8 @@ public class AutoClutch extends Module {
         ClutchTarget best = null;
         double bestScore = Double.MAX_VALUE;
 
-        // scan a compact 3x3x3 region around and below feet for a solid support face
-        for (int dy = -2; dy <= 0; dy++) {
+        // scan a compact region around and below feet (down to 3 blocks) so thin strips below are caught
+        for (int dy = -3; dy <= 0; dy++) {
             for (int dx = -2; dx <= 2; dx++) {
                 for (int dz = -2; dz <= 2; dz++) {
                     BlockPos placePos = new BlockPos(baseX + dx, baseY + dy, baseZ + dz);
@@ -183,7 +196,6 @@ public class AutoClutch extends Module {
                     }
 
                     for (EnumFacing face : EnumFacing.values()) {
-                        // avoid placing off undersides of blocks at eye level
                         if (face == EnumFacing.DOWN && placePos.getY() >= baseY) {
                             continue;
                         }
@@ -206,18 +218,15 @@ public class AutoClutch extends Module {
                             continue;
                         }
 
-                        // score combines distance to predicted landing spot and angular turn cost
-                        double distToFeet = Math.hypot(placePos.getX() + 0.5 - predX, placePos.getZ() + 0.5 - predZ)
-                                + Math.abs((placePos.getY() + 1.0) - predY) * 0.85;
-                        float angleCost = RotationUtils.getRotationDifference(
-                                new float[]{mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch},
-                                rot
-                        );
-                        double score = distToFeet * 25.0 + angleCost * 0.35;
+                        double horizDist = Math.hypot(placePos.getX() + 0.5 - predX, placePos.getZ() + 0.5 - predZ);
+                        double vertDist = Math.abs((placePos.getY() + 1.0) - predY);
+                        float[] baseRot = new float[]{mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch};
+                        float angleCost = RotationUtils.getRotationDifference(baseRot, rot);
 
+                        double score = horizDist * 30.0 + vertDist * 20.0 + angleCost * 0.25;
                         if (score < bestScore) {
                             bestScore = score;
-                            best = new ClutchTarget(rot[0], rot[1]);
+                            best = new ClutchTarget(placePos, supportPos, face);
                         }
                     }
                 }
@@ -232,16 +241,12 @@ public class AutoClutch extends Module {
         float pitchDiff = targetPitch - mc.thePlayer.rotationPitch;
         float totalDiff = (float) Math.hypot(yawDiff, pitchDiff);
 
-        if (totalDiff < 0.2f) {
+        if (totalDiff < 0.25f) {
             return;
         }
 
-        // ease-out factor: brisk flick when far off-target, gentle settle near the face
-        float maxStep = turnSpeed.get();
-        float ease = MathHelper.clamp_float(totalDiff / 45.0f, 0.35f, 1.0f);
-        float stepLimit = maxStep * ease;
-
-        float scale = Math.min(1.0f, stepLimit / totalDiff);
+        float stepLimit = Math.min(totalDiff, turnSpeed.get());
+        float scale = stepLimit / totalDiff;
         float yawStep = yawDiff * scale;
         float pitchStep = pitchDiff * scale;
 
@@ -300,6 +305,7 @@ public class AutoClutch extends Module {
 
     private void finishClutchAndLeave() {
         clutching = false;
+        lockedTarget = null;
         if (savedSlot != -1 && switchBack.get() && mc.thePlayer != null) {
             mc.thePlayer.inventory.currentItem = savedSlot;
             savedSlot = -1;
@@ -313,12 +319,14 @@ public class AutoClutch extends Module {
     }
 
     private static final class ClutchTarget {
-        private final float yaw;
-        private final float pitch;
+        private final BlockPos placePos;
+        private final BlockPos supportPos;
+        private final EnumFacing face;
 
-        private ClutchTarget(float yaw, float pitch) {
-            this.yaw = yaw;
-            this.pitch = pitch;
+        private ClutchTarget(BlockPos placePos, BlockPos supportPos, EnumFacing face) {
+            this.placePos = placePos;
+            this.supportPos = supportPos;
+            this.face = face;
         }
     }
 }

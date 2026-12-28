@@ -23,23 +23,25 @@ import java.util.concurrent.ThreadLocalRandom;
 
 @ModuleInfo(name = "AutoWeapon", description = "Humanized weapon switching with smart knockback stick support.")
 public class AutoWeapon extends Module {
-    private final SliderValue switchDelayMin = new SliderValue("Switch delay min (ms)", 45.0f, 0.0f, 200.0f, 5.0f, this);
-    private final SliderValue switchDelayMax = new SliderValue("Switch delay max (ms)", 95.0f, 0.0f, 250.0f, 5.0f, this);
+    private final SliderValue switchDelayMin = new SliderValue("Switch delay min (ms)", 35.0f, 0.0f, 200.0f, 5.0f, this);
+    private final SliderValue switchDelayMax = new SliderValue("Switch delay max (ms)", 75.0f, 0.0f, 250.0f, 5.0f, this);
     private final BoolValue switchBack = new BoolValue("Switch back", false, this);
-    private final SliderValue switchBackDelay = new SliderValue("Switch back delay (ms)", 240.0f, 50.0f, 600.0f, 10.0f, this, switchBack::get);
+    private final SliderValue switchBackDelay = new SliderValue("Switch back delay (ms)", 220.0f, 50.0f, 600.0f, 10.0f, this, switchBack::get);
 
     private final BoolValue kbStick = new BoolValue("KB stick", true, this);
     private final BoolValue edgeCheck = new BoolValue("Prefer near edge/void", true, this, kbStick::get);
-    private final SliderValue kbChance = new SliderValue("Random KB chance (%)", 20.0f, 0.0f, 100.0f, 5.0f, this, kbStick::get);
-    private final SliderValue kbCooldownMs = new SliderValue("KB cooldown (ms)", 1600.0f, 400.0f, 5000.0f, 100.0f, this, kbStick::get);
+    private final SliderValue kbChance = new SliderValue("Random KB chance (%)", 15.0f, 0.0f, 100.0f, 5.0f, this, kbStick::get);
+    private final SliderValue kbCooldownMs = new SliderValue("KB cooldown (ms)", 1500.0f, 400.0f, 5000.0f, 100.0f, this, kbStick::get);
 
     private int oldSlot = -1;
     private int pendingSlot = -1;
     private long switchReadyAt = 0L;
     private long lastCombatTime = 0L;
-    private long kbActiveUntil = 0L;
-    private long nextKbAllowedAt = 0L;
+
+    private boolean kbActive = false;
     private int kbHitsLeft = 0;
+    private long kbWindowEnd = 0L;
+    private long nextKbRollAt = 0L;
 
     @Override
     public void onDisable() {
@@ -54,12 +56,18 @@ public class AutoWeapon extends Module {
         lastCombatTime = System.currentTimeMillis();
 
         Entity target = e.getTargetEntity();
-        if (target instanceof EntityLivingBase && kbHitsLeft > 0) {
-            int heldKb = getKnockbackLevel(mc.thePlayer.getHeldItem());
-            if (heldKb > 0) {
+        if (target instanceof EntityLivingBase && kbActive) {
+            if (InventoryUtils.getEnchantment(mc.thePlayer.getHeldItem(), Enchantment.knockback) > 0) {
                 kbHitsLeft--;
                 if (kbHitsLeft <= 0) {
-                    kbActiveUntil = 0L;
+                    kbActive = false;
+                    kbWindowEnd = 0L;
+                    // schedule smooth swap back to sword after landing the kb hit
+                    int swordSlot = findBestSwordSlot();
+                    if (swordSlot != -1 && swordSlot != mc.thePlayer.inventory.currentItem) {
+                        pendingSlot = swordSlot;
+                        switchReadyAt = lastCombatTime + sampleDelay(switchDelayMin.get(), switchDelayMax.get());
+                    }
                 }
             }
         }
@@ -74,13 +82,18 @@ public class AutoWeapon extends Module {
 
         long now = System.currentTimeMillis();
         EntityLivingBase target = getAimedTarget();
-        boolean attacking = Mouse.isButtonDown(0) && target != null;
+        boolean engaged = Mouse.isButtonDown(0) && target != null;
 
         if (target != null) {
             lastCombatTime = now;
         }
 
-        if (attacking) {
+        if (kbActive && now >= kbWindowEnd) {
+            kbActive = false;
+            kbHitsLeft = 0;
+        }
+
+        if (engaged) {
             int desiredSlot = pickDesiredSlot(target, now);
             if (desiredSlot != -1 && desiredSlot != mc.thePlayer.inventory.currentItem) {
                 if (pendingSlot != desiredSlot) {
@@ -100,6 +113,8 @@ public class AutoWeapon extends Module {
         }
 
         pendingSlot = -1;
+        kbActive = false;
+        kbHitsLeft = 0;
 
         if (switchBack.get() && oldSlot != -1 && now - lastCombatTime >= (long) switchBackDelay.get()) {
             mc.thePlayer.inventory.currentItem = oldSlot;
@@ -118,25 +133,24 @@ public class AutoWeapon extends Module {
             return swordSlot;
         }
 
-        // keep the kb stick selected briefly for the planned hit window
-        if (kbHitsLeft > 0 && now < kbActiveUntil) {
+        if (kbActive && kbHitsLeft > 0 && now < kbWindowEnd) {
             return kbSlot;
         }
 
-        // only consider switching to kb stick when target can actually receive knockback
-        if (now >= nextKbAllowedAt && target.hurtTime <= 2) {
+        if (now >= nextKbRollAt && target.hurtTime <= 2) {
             boolean nearDrop = edgeCheck.get() && isTargetNearDrop(target);
-            double triggerChance = nearDrop ? Math.max(0.75, kbChance.get() / 100.0) : (kbChance.get() / 100.0);
+            double triggerChance = nearDrop ? 0.85 : (kbChance.get() / 100.0);
 
             if (ThreadLocalRandom.current().nextDouble() < triggerChance) {
-                kbHitsLeft = nearDrop ? 2 : 1;
-                kbActiveUntil = now + ThreadLocalRandom.current().nextLong(260L, 460L);
-                nextKbAllowedAt = now + (long) kbCooldownMs.get() + ThreadLocalRandom.current().nextLong(0L, 600L);
+                kbActive = true;
+                kbHitsLeft = 1;
+                kbWindowEnd = now + 650L;
+                nextKbRollAt = now + (long) kbCooldownMs.get() + ThreadLocalRandom.current().nextLong(0L, 500L);
                 return kbSlot;
             }
 
-            // small backoff so we don't re-roll every single tick
-            nextKbAllowedAt = now + ThreadLocalRandom.current().nextLong(180L, 350L);
+            // wait before rolling again so we don't spam rolls every tick
+            nextKbRollAt = now + 450L;
         }
 
         return swordSlot;
@@ -164,7 +178,6 @@ public class AutoWeapon extends Module {
         dx /= len;
         dz /= len;
 
-        // probe 1.5 to 3.5 blocks behind the target along the knockback direction
         for (double dist = 1.5; dist <= 3.5; dist += 1.0) {
             double checkX = target.posX + dx * dist;
             double checkZ = target.posZ + dz * dist;
@@ -213,9 +226,11 @@ public class AutoWeapon extends Module {
 
         for (int i = 0; i <= 8; i++) {
             ItemStack stack = mc.thePlayer.inventory.getStackInSlot(i);
-            int kb = getKnockbackLevel(stack);
+            if (stack == null) {
+                continue;
+            }
+            int kb = InventoryUtils.getEnchantment(stack, Enchantment.knockback);
             if (kb > 0) {
-                // prefer dedicated kb sticks (non-sword) over swords, or higher kb level
                 int score = kb * 10 + (stack.getItem() instanceof ItemSword ? 0 : 5);
                 if (score > bestScore) {
                     bestScore = score;
@@ -225,13 +240,6 @@ public class AutoWeapon extends Module {
         }
 
         return bestSlot;
-    }
-
-    private int getKnockbackLevel(ItemStack stack) {
-        if (stack == null) {
-            return 0;
-        }
-        return InventoryUtils.getEnchantment(stack, Enchantment.knockback);
     }
 
     private long sampleDelay(float minVal, float maxVal) {
@@ -248,8 +256,9 @@ public class AutoWeapon extends Module {
         pendingSlot = -1;
         switchReadyAt = 0L;
         lastCombatTime = 0L;
-        kbActiveUntil = 0L;
-        nextKbAllowedAt = 0L;
+        kbActive = false;
         kbHitsLeft = 0;
+        kbWindowEnd = 0L;
+        nextKbRollAt = 0L;
     }
 }
