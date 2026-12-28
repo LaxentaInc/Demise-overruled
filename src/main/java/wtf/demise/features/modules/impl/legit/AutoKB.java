@@ -1,11 +1,13 @@
 package wtf.demise.features.modules.impl.legit;
 
 import net.minecraft.block.BlockAir;
+import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemSword;
 import net.minecraft.util.BlockPos;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
 import org.lwjglx.input.Mouse;
 import wtf.demise.events.annotations.EventTarget;
@@ -28,6 +30,7 @@ public class AutoKB extends Module {
     private final SliderValue postHitHoldMin = new SliderValue("Post-hit hold min (ms)", 160.0f, 60.0f, 400.0f, 10.0f, this);
     private final SliderValue postHitHoldMax = new SliderValue("Post-hit hold max (ms)", 240.0f, 80.0f, 500.0f, 10.0f, this);
     private final SliderValue maxHoldMs = new SliderValue("Max hold timeout (ms)", 1200.0f, 400.0f, 2500.0f, 50.0f, this);
+    private final BoolValue pingBasedHold = new BoolValue("Ping-based hold", true, this);
     private final BoolValue edgeOnly = new BoolValue("Near edge/void only", false, this);
     private final BoolValue switchBack = new BoolValue("Switch back", true, this);
 
@@ -69,9 +72,13 @@ public class AutoKB extends Module {
 
         if (holdingKb) {
             if (heldKb > 0 && !kbHitLanded) {
-                // wait a full post-hit registration window before returning to weapon
+                // wait a full post-hit registration window (scaled by ping if enabled) before returning
                 kbHitLanded = true;
-                kbReturnAt = now + sampleDelay(postHitHoldMin.get(), postHitHoldMax.get());
+                long baseHold = sampleDelay(postHitHoldMin.get(), postHitHoldMax.get());
+                long pingHold = pingBasedHold.get()
+                        ? getPlayerPingMs() + ThreadLocalRandom.current().nextLong(60L, 120L)
+                        : 0L;
+                kbReturnAt = now + Math.max(baseHold, pingHold);
             }
             return;
         }
@@ -224,6 +231,17 @@ public class AutoKB extends Module {
             return lo;
         }
         return ThreadLocalRandom.current().nextLong(lo, hi + 1L);
+    }
+
+    private long getPlayerPingMs() {
+        if (mc.getNetHandler() == null || mc.thePlayer == null) {
+            return 0L;
+        }
+        NetworkPlayerInfo info = mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID());
+        if (info == null) {
+            return 0L;
+        }
+        return MathHelper.clamp_int(info.getResponseTime(), 0, 500);
     }
 
     private void resetState() {
