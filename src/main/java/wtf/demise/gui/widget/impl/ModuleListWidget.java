@@ -20,6 +20,8 @@ public class ModuleListWidget extends Widget {
     private static final int yPadding = 5;
     public static float currX;
     public static float currY;
+    private static final List<Module> cachedEnabled = new ArrayList<>();
+    private static long lastSortMs = 0L;
 
     public ModuleListWidget() {
         super("ModuleList");
@@ -85,17 +87,26 @@ public class ModuleListWidget extends Widget {
     }
 
     public static List<Module> getEnabledModules() {
-        // retrieves currently active modules sorted by rendered text width for clean descending layout
-        List<Module> enabledModules = new ArrayList<>();
+        // cache sorted module list for 100ms to avoid O(n log n) string width work every frame
+        long now = System.currentTimeMillis();
+        if (now - lastSortMs < 100L && !cachedEnabled.isEmpty()) {
+            return cachedEnabled;
+        }
+        lastSortMs = now;
+        cachedEnabled.clear();
+        boolean hideVisual = setting.hideRender.get();
+        List<Module> visualModules = hideVisual ? Demise.INSTANCE.getModuleManager().getModulesByCategory().get(ModuleCategory.Visual) : null;
         for (Module module : INSTANCE.getModuleManager().getModules()) {
-            if (module.isHidden() || (setting.hideRender.get() && Demise.INSTANCE.getModuleManager().getModulesByCategory().get(ModuleCategory.Visual).contains(module))) {
+            if (!module.isEnabled() || module.isHidden()) {
                 continue;
             }
-            if (!module.isEnabled()) continue;
-            enabledModules.add(module);
+            if (visualModules != null && visualModules.contains(module)) {
+                continue;
+            }
+            cachedEnabled.add(module);
         }
-        enabledModules.sort(Comparator.comparing(ModuleListWidget::getModuleWidth).reversed());
-        return enabledModules;
+        cachedEnabled.sort(Comparator.comparingInt(ModuleListWidget::getModuleWidth).reversed());
+        return cachedEnabled;
     }
 
     private static int getModuleWidth(Module module) {

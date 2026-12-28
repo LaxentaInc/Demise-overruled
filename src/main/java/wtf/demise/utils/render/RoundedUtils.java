@@ -17,6 +17,18 @@ public class RoundedUtils implements InstanceAccess {
     public static ShaderUtils roundedOutlineShader;
     private static ShaderUtils roundedGradientShader;
 
+    // precomputed cos/sin lookup for 15-degree corner arc steps (0..360)
+    private static final double[] ARC_COS = new double[25];
+    private static final double[] ARC_SIN = new double[25];
+
+    static {
+        for (int i = 0; i <= 24; i++) {
+            double rad = Math.toRadians(i * 15);
+            ARC_COS[i] = Math.cos(rad);
+            ARC_SIN[i] = Math.sin(rad);
+        }
+    }
+
     public static void drawRound(float x, float y, float width, float height, float radius, Color color) {
         drawRound(x, y, width, height, radius, false, color);
     }
@@ -71,27 +83,23 @@ public class RoundedUtils implements InstanceAccess {
             glVertex2f(x + width, y);
             glEnd();
         } else {
-            // direct native 2d tessellated gradient with smooth corner vertices
+            // direct native 2d tessellated gradient with precomputed corner vertices
             glBegin(GL_POLYGON);
             glColor4f(topLeft.getRed() / 255f, topLeft.getGreen() / 255f, topLeft.getBlue() / 255f, topLeft.getAlpha() / 255f);
-            for (int i = 180; i <= 270; i += 15) {
-                double rad = Math.toRadians(i);
-                glVertex2d(x + radius + Math.cos(rad) * radius, y + radius + Math.sin(rad) * radius);
+            for (int i = 12; i <= 18; i++) {
+                glVertex2d(x + radius + ARC_COS[i] * radius, y + radius + ARC_SIN[i] * radius);
             }
             glColor4f(topRight.getRed() / 255f, topRight.getGreen() / 255f, topRight.getBlue() / 255f, topRight.getAlpha() / 255f);
-            for (int i = 270; i <= 360; i += 15) {
-                double rad = Math.toRadians(i);
-                glVertex2d(x + width - radius + Math.cos(rad) * radius, y + radius + Math.sin(rad) * radius);
+            for (int i = 18; i <= 24; i++) {
+                glVertex2d(x + width - radius + ARC_COS[i] * radius, y + radius + ARC_SIN[i] * radius);
             }
             glColor4f(bottomRight.getRed() / 255f, bottomRight.getGreen() / 255f, bottomRight.getBlue() / 255f, bottomRight.getAlpha() / 255f);
-            for (int i = 0; i <= 90; i += 15) {
-                double rad = Math.toRadians(i);
-                glVertex2d(x + width - radius + Math.cos(rad) * radius, y + height - radius + Math.sin(rad) * radius);
+            for (int i = 0; i <= 6; i++) {
+                glVertex2d(x + width - radius + ARC_COS[i] * radius, y + height - radius + ARC_SIN[i] * radius);
             }
             glColor4f(bottomLeft.getRed() / 255f, bottomLeft.getGreen() / 255f, bottomLeft.getBlue() / 255f, bottomLeft.getAlpha() / 255f);
-            for (int i = 90; i <= 180; i += 15) {
-                double rad = Math.toRadians(i);
-                glVertex2d(x + radius + Math.cos(rad) * radius, y + height - radius + Math.sin(rad) * radius);
+            for (int i = 6; i <= 12; i++) {
+                glVertex2d(x + radius + ARC_COS[i] * radius, y + height - radius + ARC_SIN[i] * radius);
             }
             glEnd();
         }
@@ -118,31 +126,24 @@ public class RoundedUtils implements InstanceAccess {
         GlStateManager.enableBlend();
         GlStateManager.disableTexture2D();
         GlStateManager.tryBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-        GL11.glEnable(GL11.GL_LINE_SMOOTH);
         GlStateManager.color(color.getRed() / 255.0f, color.getGreen() / 255.0f, color.getBlue() / 255.0f, color.getAlpha() / 255.0f);
-        RenderUtils.color(color.getRed() / 255.0, color.getGreen() / 255.0, color.getBlue() / 255.0, color.getAlpha() / 255.0);
 
         // native opengl polygon drawing for rounded rectangle geometry
         glBegin(GL_POLYGON);
-        for (int i = 180; i <= 270; i += 15) {
-            double rad = Math.toRadians(i);
-            glVertex2d(x + radius + Math.cos(rad) * radius, y + radius + Math.sin(rad) * radius);
+        for (int i = 12; i <= 18; i++) {
+            glVertex2d(x + radius + ARC_COS[i] * radius, y + radius + ARC_SIN[i] * radius);
         }
-        for (int i = 270; i <= 360; i += 15) {
-            double rad = Math.toRadians(i);
-            glVertex2d(x + width - radius + Math.cos(rad) * radius, y + radius + Math.sin(rad) * radius);
+        for (int i = 18; i <= 24; i++) {
+            glVertex2d(x + width - radius + ARC_COS[i] * radius, y + radius + ARC_SIN[i] * radius);
         }
-        for (int i = 0; i <= 90; i += 15) {
-            double rad = Math.toRadians(i);
-            glVertex2d(x + width - radius + Math.cos(rad) * radius, y + height - radius + Math.sin(rad) * radius);
+        for (int i = 0; i <= 6; i++) {
+            glVertex2d(x + width - radius + ARC_COS[i] * radius, y + height - radius + ARC_SIN[i] * radius);
         }
-        for (int i = 90; i <= 180; i += 15) {
-            double rad = Math.toRadians(i);
-            glVertex2d(x + radius + Math.cos(rad) * radius, y + height - radius + Math.sin(rad) * radius);
+        for (int i = 6; i <= 12; i++) {
+            glVertex2d(x + radius + ARC_COS[i] * radius, y + height - radius + ARC_SIN[i] * radius);
         }
         glEnd();
 
-        GL11.glDisable(GL11.GL_LINE_SMOOTH);
         GlStateManager.enableTexture2D();
         GlStateManager.disableBlend();
         GlStateManager.enableCull();

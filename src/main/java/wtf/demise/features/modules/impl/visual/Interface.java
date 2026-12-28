@@ -46,6 +46,13 @@ public class Interface extends Module {
     public final BoolValue funy = new BoolValue("funy", false, this);
 
     private ScaledResolution sr;
+    private String cachedMode = "";
+    private Color cachedColor1 = Color.white;
+    private Color cachedColor2 = Color.white;
+    private static final int BG_TRANSPARENT = new Color(0, 0, 0, 120).getRGB();
+    private static final int BG_OPAQUE = new Color(21, 21, 21, 204).getRGB();
+    private static final int WATERMARK_MAIN = new Color(255, 255, 255, 208).getRGB();
+    private static final int WATERMARK_SUB = new Color(245, 245, 245, 208).getRGB();
 
     @EventTarget
     public void onRender2D(Render2DEvent event) {
@@ -54,8 +61,11 @@ public class Interface extends Module {
         if (elements.isEnabled("Watermark")) {
             switch (watermarkMode.get()) {
                 case "Text":
-                    Fonts.urbanist.get(38).drawString(Demise.INSTANCE.getClientName(), 10, 10, new Color(255, 255, 255, 208).getRGB());
-                    Fonts.urbanist.get(27).drawString(Demise.INSTANCE.getVersion(), Fonts.urbanist.get(38).getStringWidth(Demise.INSTANCE.getClientName()) + 11.5f, Fonts.urbanist.get(38).getHeight() + 10 - Fonts.urbanist.get(27).getHeight() * 1.1f, new Color(245, 245, 245, 208).getRGB());
+                    FontRenderer titleFont = Fonts.urbanist.get(38);
+                    FontRenderer verFont = Fonts.urbanist.get(27);
+                    String clientName = Demise.INSTANCE.getClientName();
+                    titleFont.drawString(clientName, 10, 10, WATERMARK_MAIN);
+                    verFont.drawString(Demise.INSTANCE.getVersion(), titleFont.getStringWidth(clientName) + 11.5f, titleFont.getHeight() + 10 - verFont.getHeight() * 1.1f, WATERMARK_SUB);
                     break;
                 case "Blue archive":
                     RenderUtils.drawImage(new ResourceLocation("demise/img/BAlogo/BA-base.png"), 0, 0, (int) (424 * 0.3f), (int) (250 * 0.3f));
@@ -108,27 +118,7 @@ public class Interface extends Module {
             }
         }
 
-        if (elements.isEnabled("Armor") && e.getShaderType() != ShaderEvent.ShaderType.GLOW) {
-            ArrayList<ItemStack> stuff = new ArrayList<>();
-            boolean onWater = mc.thePlayer.isEntityAlive() && mc.thePlayer.isInsideOfMaterial(Material.water);
-            int split = -3;
-            for (int index = 3; index >= 0; --index) {
-                ItemStack armor = mc.thePlayer.inventory.armorInventory[index];
-                if (armor == null) continue;
-                stuff.add(armor);
-            }
-
-            if (SpoofSlotUtils.getSpoofedStack() != null) {
-                stuff.add(SpoofSlotUtils.getSpoofedStack());
-            }
-
-            for (ItemStack everything : stuff) {
-                split += 16;
-
-                RenderUtils.renderItemStack(everything, split + (double) sr.getScaledWidth() / 2 - 4, sr.getScaledHeight() - (onWater ? 67 : 57) + (mc.thePlayer.capabilities.isCreativeMode ? 10 : 0), 1, false, 0.5f);
-            }
-        }
-
+        // skip heavy 3d armor item rendering inside 2d shader passes to save gpu fillrate
         if (elements.isEnabled("Notification")) {
             Demise.INSTANCE.getNotificationManager().publish(true, e.getShaderType() == ShaderEvent.ShaderType.GLOW);
         }
@@ -143,47 +133,47 @@ public class Interface extends Module {
     }
 
     public int color(int counter, int alpha) {
-        Color color1;
-        Color color2;
+        String mode = colorMode.get();
+        if (!mode.equals(cachedMode)) {
+            cachedMode = mode;
+            switch (mode) {
+                case "Blend":
+                    cachedColor1 = new Color(71, 148, 253);
+                    cachedColor2 = new Color(71, 253, 160);
+                    break;
+                case "Mango":
+                    cachedColor1 = new Color(255, 200, 75);
+                    cachedColor2 = new Color(255, 83, 73);
+                    break;
+                case "Snowy sky":
+                    cachedColor1 = new Color(1, 171, 179);
+                    cachedColor2 = new Color(234, 234, 234);
+                    break;
+                case "Miko":
+                    cachedColor1 = new Color(255, 100, 100);
+                    cachedColor2 = new Color(255, 255, 255);
+                    break;
+                case "Satin":
+                    cachedColor1 = new Color(215, 60, 67);
+                    cachedColor2 = new Color(140, 23, 39);
+                    break;
+                case "Gothic":
+                    cachedColor1 = new Color(31, 30, 30);
+                    cachedColor2 = new Color(196, 190, 190);
+                    break;
+                case "Cotton candy":
+                    cachedColor1 = new Color(202, 153, 221);
+                    cachedColor2 = new Color(103, 244, 253);
+                    break;
+                default:
+                    cachedColor1 = Color.white;
+                    cachedColor2 = Color.white;
+                    break;
+            }
+        }
 
-        color2 = switch (colorMode.get()) {
-            case "Blend" -> {
-                color1 = new Color(71, 148, 253);
-                yield new Color(71, 253, 160);
-            }
-            case "Mango" -> {
-                color1 = new Color(255, 200, 75);
-                yield new Color(255, 83, 73);
-            }
-            case "Snowy sky" -> {
-                color1 = new Color(1, 171, 179);
-                yield new Color(234, 234, 234);
-            }
-            // ofc I had to add her
-            // and ik that Miko is a real name
-            case "Miko" -> {
-                color1 = new Color(255, 100, 100);
-                yield new Color(255, 255, 255);
-            }
-            case "Satin" -> {
-                color1 = new Color(215, 60, 67);
-                yield new Color(140, 23, 39);
-            }
-            case "Gothic" -> {
-                color1 = new Color(31, 30, 30);
-                yield new Color(196, 190, 190);
-            }
-            case "Cotton candy" -> {
-                color1 = new Color(202, 153, 221);
-                yield new Color(103, 244, 253);
-            }
-            default -> {
-                color1 = Color.white;
-                yield Color.white;
-            }
-        };
-
-        return ColorUtils.swapAlpha((ColorUtils.colorSwitch(color1, color2, 2000.0F, counter, 75L, fadeSpeed.get()).getRGB()), alpha);
+        int rgb = ColorUtils.colorSwitch(cachedColor1, cachedColor2, 2000.0F, counter, 75L, fadeSpeed.get()).getRGB();
+        return (rgb & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
     }
 
     public int color(int counter) {
@@ -192,9 +182,9 @@ public class Interface extends Module {
 
     public int bgColor() {
         return switch (bgStyle.get()) {
-            case "Transparent" -> new Color(0, 0, 0, 120).getRGB();
-            case "Opaque" -> new Color(21, 21, 21, 204).getRGB();
-            case "Custom" -> new Color(bgColor.get().getRGB(), true).getRGB();
+            case "Transparent" -> BG_TRANSPARENT;
+            case "Opaque" -> BG_OPAQUE;
+            case "Custom" -> bgColor.get().getRGB();
             default -> -1;
         };
     }

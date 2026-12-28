@@ -61,15 +61,17 @@ public class InfoWidget extends Widget {
         float x2 = x1 + width1 + 5;
 
         if (!shader) {
-            RoundedUtils.drawRound(x, renderY, width3, height, 3, new Color(setting.bgColor(), true));
-            Fonts.interRegular.get(15).drawGradient(cpsText, x + 3, textY, (index) -> new Color(setting.color(index)));
+            Color bg = new Color(setting.bgColor(), true);
+            int textColor = setting.color(0);
+            RoundedUtils.drawRound(x, renderY, width3, height, 3, bg);
+            Fonts.interRegular.get(15).drawString(cpsText, x + 3, textY, textColor);
 
-            RoundedUtils.drawRound(x1, renderY, width1, height, 3, new Color(setting.bgColor(), true));
-            Fonts.interRegular.get(15).drawGradient(str1, x1 + 3, textY, (index) -> new Color(setting.color(index)));
+            RoundedUtils.drawRound(x1, renderY, width1, height, 3, bg);
+            Fonts.interRegular.get(15).drawString(str1, x1 + 3, textY, textColor);
 
-            RoundedUtils.drawRound(x2, renderY, width2, height, 3, new Color(setting.bgColor(), true));
+            RoundedUtils.drawRound(x2, renderY, width2, height, 3, bg);
             RenderUtils.renderPlayerHead(mc.thePlayer, x2 + 2, (renderY + height / 2) - 5, 10, 10);
-            Fonts.interRegular.get(15).drawGradient(mc.thePlayer.getName(), x2 + 14, textY, (index) -> new Color(setting.color(index)));
+            Fonts.interRegular.get(15).drawString(mc.thePlayer.getName(), x2 + 14, textY, textColor);
         } else {
             if (!isGlow) {
                 RoundedUtils.drawShaderRound(x, renderY, width3, height, 3, Color.black);
