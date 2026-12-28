@@ -1,4 +1,4 @@
-package wtf.demise.features.modules.impl.movement;
+package wtf.demise.features.modules.impl.legit;
 
 import net.minecraft.block.BlockAir;
 import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement;

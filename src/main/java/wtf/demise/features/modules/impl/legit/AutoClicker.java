@@ -7,9 +7,9 @@ import net.minecraft.item.ItemFood;
 import net.minecraft.item.ItemPotion;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemSword;
+import net.minecraft.util.MovingObjectPosition;
 import org.lwjglx.input.Mouse;
 import wtf.demise.events.annotations.EventTarget;
-import wtf.demise.events.impl.misc.GameEvent;
 import wtf.demise.events.impl.misc.TickEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
@@ -17,38 +17,37 @@ import wtf.demise.features.modules.impl.movement.AutoBridge;
 import wtf.demise.features.modules.impl.movement.TellyBridge;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.SliderValue;
-import wtf.demise.utils.math.TimerUtils;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-@ModuleInfo(name = "AutoClicker", description = "Automatically clicks.")
+@ModuleInfo(name = "AutoClicker", description = "Automatically clicks with humanized sub-tick timing.")
 public class AutoClicker extends Module {
     private final BoolValue left = new BoolValue("Left click", true, this);
-    private final SliderValue leftDelay = new SliderValue("Click delay (ms)", 33.0f, 10.0f, 100.0f, 1.0f, this, left::get);
-    private final SliderValue leftRandom = new SliderValue("Random delay (ms)", 11.0f, 0.0f, 50.0f, 1.0f, this, left::get);
+    private final SliderValue leftMinCps = new SliderValue("Left min CPS", 10.0f, 1.0f, 25.0f, 0.5f, this, left::get);
+    private final SliderValue leftMaxCps = new SliderValue("Left max CPS", 14.0f, 1.0f, 25.0f, 0.5f, this, left::get);
     private final BoolValue breakBlocks = new BoolValue("Break blocks (left)", true, this, left::get);
 
     private final BoolValue right = new BoolValue("Right click", true, this);
-    private final SliderValue rightDelay = new SliderValue("Right delay (ms)", 33.0f, 10.0f, 100.0f, 1.0f, this, right::get);
-    private final SliderValue rightRandom = new SliderValue("Right random (ms)", 11.0f, 0.0f, 50.0f, 1.0f, this, right::get);
+    private final SliderValue rightMinCps = new SliderValue("Right min CPS", 12.0f, 1.0f, 25.0f, 0.5f, this, right::get);
+    private final SliderValue rightMaxCps = new SliderValue("Right max CPS", 16.0f, 1.0f, 25.0f, 0.5f, this, right::get);
 
-    private final TimerUtils leftTimer = new TimerUtils();
-    private final TimerUtils rightTimer = new TimerUtils();
-
-    private long nextLeftDelay = 33;
-    private long nextRightDelay = 33;
+    private long nextLeftClickMs = 0L;
+    private long nextRightClickMs = 0L;
+    private double leftDriftCps = 0.0;
+    private double rightDriftCps = 0.0;
+    private long nextLeftDriftMs = 0L;
+    private long nextRightDriftMs = 0L;
+    private boolean wasLeftDown = false;
+    private boolean wasRightDown = false;
 
     @Override
     public void onEnable() {
-        leftTimer.reset();
-        rightTimer.reset();
-        nextLeftDelay = calculateDelay(leftDelay.get(), leftRandom.get());
-        nextRightDelay = calculateDelay(rightDelay.get(), rightRandom.get());
+        resetState();
     }
 
     @Override
     public void onDisable() {
-        // ensure attack and use keybindings are released cleanly when module is toggled off
+        resetState();
         if (mc.gameSettings != null) {
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
@@ -56,79 +55,99 @@ public class AutoClicker extends Module {
     }
 
     @EventTarget
-    public void onGame(GameEvent e) {
-        // guard against click simulation while inside inventory menus, chat, or when window lost focus
-        if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null || !mc.inGameHasFocus) {
-            return;
-        }
-        TellyBridge tb = getModule(TellyBridge.class);
-        AutoBridge ab = getModule(AutoBridge.class);
-        if ((tb != null && tb.isActive()) || (ab != null && ab.isActive())) {
-            return;
-        }
-
-        if (left.get()) {
-            // poll physical left mouse button directly via lwjgl
-            boolean isPhysicalLeftDown = Mouse.isButtonDown(0);
-
-            if (isPhysicalLeftDown) {
-                // allow block breaking to continue uninterrupted only when actively destroying a block
-                boolean activelyMining = breakBlocks.get() && mc.playerController != null && mc.playerController.getIsHittingBlock();
-
-                if (activelyMining) {
-                    // maintain attack key state so mining progress is not reset by click pulses
-                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), true);
-                } else {
-                    // permit clicks while sword blocking but pause when eating food, drinking potions, or drawing bow
-                    boolean isUsingNonSword = mc.thePlayer.isUsingItem() &&
-                            (mc.thePlayer.getItemInUse() == null || !(mc.thePlayer.getItemInUse().getItem() instanceof ItemSword));
-
-                    if (!isUsingNonSword) {
-                        // ensure attack key state is ungrabbed when not actively mining so block hitting is not triggered
-                        KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
-
-                        if (leftTimer.hasTimeElapsed(nextLeftDelay)) {
-                            // zero out counter before and after click to bypass native 10-tick air swing lockout
-                            mc.leftClickCounter = 0;
-
-                            // execute immediate attack through client click handler
-                            mc.clickMouse();
-
-                            // ensure counter remains clear to prevent miss penalty from stalling subsequent clicks
-                            mc.leftClickCounter = 0;
-
-                            leftTimer.reset();
-                            nextLeftDelay = calculateDelay(leftDelay.get(), leftRandom.get());
-                        }
-                    }
-                }
-            } else {
-                // ensure attack key is released when physical button is not depressed and not actively mining
-                if (mc.gameSettings != null && mc.playerController != null && !mc.playerController.getIsHittingBlock()) {
-                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
-                }
-            }
-        }
-
-        // right-click placement is handled in onTick so it enters runTick at the exact vanilla input phase
-    }
-
-    @EventTarget
     public void onTick(TickEvent e) {
         if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null || !mc.inGameHasFocus) {
+            wasLeftDown = false;
+            wasRightDown = false;
             return;
         }
+
         TellyBridge tb = getModule(TellyBridge.class);
         AutoBridge ab = getModule(AutoBridge.class);
         if ((tb != null && tb.isActive()) || (ab != null && ab.isActive())) {
             return;
         }
-        if (!right.get()) {
+
+        long now = System.currentTimeMillis();
+
+        if (left.get()) {
+            handleLeftClick(now);
+        } else {
+            wasLeftDown = false;
+        }
+
+        if (right.get()) {
+            handleRightClick(now);
+        } else {
+            wasRightDown = false;
+        }
+    }
+
+    private void handleLeftClick(long now) {
+        int attackKey = mc.gameSettings.keyBindAttack.getKeyCode();
+        boolean physicalDown = Mouse.isButtonDown(0);
+
+        if (!physicalDown) {
+            wasLeftDown = false;
+            if (mc.playerController != null && !mc.playerController.getIsHittingBlock()) {
+                KeyBinding.setKeyBindState(attackKey, false);
+            }
             return;
         }
 
+        // keep vanilla attack key held while mining blocks so break progress never resets
+        boolean lookingAtBlock = mc.objectMouseOver != null
+                && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK;
+        boolean activelyMining = breakBlocks.get()
+                && ((mc.playerController != null && mc.playerController.getIsHittingBlock()) || lookingAtBlock);
+
+        if (activelyMining) {
+            KeyBinding.setKeyBindState(attackKey, true);
+            wasLeftDown = false;
+            return;
+        }
+
+        // pause left clicks while eating, drinking, or drawing a bow, but allow sword blocking
+        boolean usingNonSword = mc.thePlayer.isUsingItem()
+                && (mc.thePlayer.getItemInUse() == null || !(mc.thePlayer.getItemInUse().getItem() instanceof ItemSword));
+        if (usingNonSword) {
+            wasLeftDown = false;
+            return;
+        }
+
+        // release held attack state so runTick only executes our queued pressTime clicks
+        KeyBinding.setKeyBindState(attackKey, false);
+
+        if (!wasLeftDown) {
+            wasLeftDown = true;
+            leftDriftCps = pickCenterCps(leftMinCps.get(), leftMaxCps.get());
+            nextLeftDriftMs = now + ThreadLocalRandom.current().nextLong(450L, 1100L);
+            // wait one natural interval from the initial physical press before auto-clicking
+            nextLeftClickMs = now + sampleHumanIntervalMs(leftMinCps.get(), leftMaxCps.get(), true);
+            return;
+        }
+
+        if (now >= nextLeftDriftMs) {
+            leftDriftCps = pickCenterCps(leftMinCps.get(), leftMaxCps.get());
+            nextLeftDriftMs = now + ThreadLocalRandom.current().nextLong(450L, 1100L);
+        }
+
+        // queue clicks at runTick start so mouseover and c02/c0a stay tick-aligned like a real mouse
+        int clicksThisTick = 0;
+        while (now >= nextLeftClickMs && clicksThisTick < 2) {
+            KeyBinding.onTick(attackKey);
+            clicksThisTick++;
+            nextLeftClickMs += sampleHumanIntervalMs(leftMinCps.get(), leftMaxCps.get(), true);
+        }
+        if (nextLeftClickMs < now - 100L) {
+            nextLeftClickMs = now + sampleHumanIntervalMs(leftMinCps.get(), leftMaxCps.get(), true);
+        }
+    }
+
+    private void handleRightClick(long now) {
         int useKey = mc.gameSettings.keyBindUseItem.getKeyCode();
-        boolean isPhysicalRightDown = Mouse.isButtonDown(1);
+        boolean physicalDown = Mouse.isButtonDown(1);
+
         ItemStack held = mc.thePlayer.getHeldItem();
         boolean holdUseItem = held != null && (held.getItem() instanceof ItemSword
                 || held.getItem() instanceof ItemBow
@@ -136,29 +155,80 @@ public class AutoClicker extends Module {
                 || held.getItem() instanceof ItemPotion
                 || held.getItem() instanceof ItemBucketMilk);
 
-        if (isPhysicalRightDown && !holdUseItem) {
-            if (!mc.thePlayer.isUsingItem()) {
-                // clear held state so vanilla runTick line 1595 does not double-fire alongside pressTime
+        if (!physicalDown || holdUseItem || mc.thePlayer.isUsingItem()) {
+            wasRightDown = false;
+            if (!physicalDown) {
                 KeyBinding.setKeyBindState(useKey, false);
-
-                if (rightTimer.hasTimeElapsed(nextRightDelay)) {
-                    // queue a single pressTime click just like an external os clicker so runTick executes rightClickMouse naturally
-                    KeyBinding.onTick(useKey);
-                    rightTimer.reset();
-                    nextRightDelay = calculateDelay(rightDelay.get(), rightRandom.get());
-                }
             }
-        } else if (!isPhysicalRightDown) {
-            KeyBinding.setKeyBindState(useKey, false);
+            return;
+        }
+
+        KeyBinding.setKeyBindState(useKey, false);
+
+        if (!wasRightDown) {
+            wasRightDown = true;
+            rightDriftCps = pickCenterCps(rightMinCps.get(), rightMaxCps.get());
+            nextRightDriftMs = now + ThreadLocalRandom.current().nextLong(450L, 1100L);
+            nextRightClickMs = now + sampleHumanIntervalMs(rightMinCps.get(), rightMaxCps.get(), false);
+            return;
+        }
+
+        if (now >= nextRightDriftMs) {
+            rightDriftCps = pickCenterCps(rightMinCps.get(), rightMaxCps.get());
+            nextRightDriftMs = now + ThreadLocalRandom.current().nextLong(450L, 1100L);
+        }
+
+        int clicksThisTick = 0;
+        while (now >= nextRightClickMs && clicksThisTick < 2) {
+            KeyBinding.onTick(useKey);
+            clicksThisTick++;
+            nextRightClickMs += sampleHumanIntervalMs(rightMinCps.get(), rightMaxCps.get(), false);
+        }
+        if (nextRightClickMs < now - 100L) {
+            nextRightClickMs = now + sampleHumanIntervalMs(rightMinCps.get(), rightMaxCps.get(), false);
         }
     }
 
-    private long calculateDelay(float baseDelay, float randomDelay) {
-        long base = (long) baseDelay;
-        long rand = (long) randomDelay;
-        if (rand <= 0) {
-            return base;
+    private double pickCenterCps(float minVal, float maxVal) {
+        double lo = Math.min(minVal, maxVal);
+        double hi = Math.max(minVal, maxVal);
+        if (hi - lo < 0.05) {
+            return lo;
         }
-        return base + ThreadLocalRandom.current().nextLong(rand + 1);
+        return ThreadLocalRandom.current().nextDouble(lo, hi);
+    }
+
+    private long sampleHumanIntervalMs(float minVal, float maxVal, boolean isLeft) {
+        double lo = Math.max(1.0, Math.min(minVal, maxVal));
+        double hi = Math.max(lo, Math.max(minVal, maxVal));
+        double centerCps = isLeft ? leftDriftCps : rightDriftCps;
+        if (centerCps < lo || centerCps > hi) {
+            centerCps = (lo + hi) * 0.5;
+        }
+
+        double baseMs = 1000.0 / centerCps;
+        double minMs = 1000.0 / (hi + 1.5);
+        double maxMs = 1000.0 / Math.max(1.0, lo - 1.0);
+
+        // gaussian jitter around the drifting cps target avoids flat uniform click distributions
+        double gauss = ThreadLocalRandom.current().nextGaussian();
+        double jitter = gauss * (baseMs * 0.14);
+
+        // occasional slight hesitation mimics natural finger fatigue
+        if (ThreadLocalRandom.current().nextDouble() < 0.06) {
+            jitter += ThreadLocalRandom.current().nextDouble(12.0, 28.0);
+        }
+
+        long interval = Math.round(baseMs + jitter);
+        return Math.max(Math.round(minMs), Math.min(Math.round(maxMs), interval));
+    }
+
+    private void resetState() {
+        nextLeftClickMs = 0L;
+        nextRightClickMs = 0L;
+        nextLeftDriftMs = 0L;
+        nextRightDriftMs = 0L;
+        wasLeftDown = false;
+        wasRightDown = false;
     }
 }

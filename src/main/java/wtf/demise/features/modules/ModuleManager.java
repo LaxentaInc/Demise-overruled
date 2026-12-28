@@ -21,22 +21,20 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ModuleManager {
     private static final Set<Class<? extends Module>> COMBAT_MODULES = Set.of(
             AntiBot.class, Criticals.class, FakeLag.class, KeepSprint.class, KillAura.class, TickBase.class,
-            Velocity.class, TrapBlock.class
-    );
+            Velocity.class, TrapBlock.class);
 
     private static final Set<Class<? extends Module>> LEGIT_MODULES = Set.of(
-            AimAssist.class, AutoClicker.class, AutoHeal.class, AutoRod.class, AutoTool.class, AutoWeapon.class,
-            BackTrack.class, BowAssist.class, CombatHelper.class, FastBow.class, FastPlace.class, Freelook.class,
-            HitBox.class, HitSelect.class, JumpReset.class, LegitScaffold.class, LegitStrafe.class, NoHitDelay.class,
-            Reach.class, SprintReset.class
-    );
+            AimAssist.class, AutoClicker.class, AutoClutch.class, AutoHeal.class, AutoRod.class, AutoTool.class,
+            AutoWeapon.class, BackTrack.class, BowAssist.class, ClutchTimer.class, CombatHelper.class, FastBow.class,
+            FastPlace.class, Freelook.class, HitBox.class, HitSelect.class, JumpReset.class, LegitScaffold.class,
+            LegitStrafe.class, NoHitDelay.class, Reach.class, SprintReset.class);
 
     private static final Set<Class<? extends Module>> MOVEMENT_MODULES = Set.of(
-            AntiVoid.class, AutoBridge.class, AutoWalk.class, ClutchTimer.class, Fly.class, Freeze.class, InvMove.class,
+            AntiVoid.class, AutoBridge.class, AutoWalk.class, Fly.class, Freeze.class, InvMove.class,
             Jesus.class, JumpDelay.class, LongJump.class, MotionModifier.class, NoFall.class, NoSlow.class, NoWeb.class,
-            Phase.class, SafeWalk.class, Scaffold.class, Sneak.class, Speed.class, Sprint.class, Step.class, Strafe.class,
-            TargetStrafe.class, TellyBridge.class, WallClimb.class
-    );
+            Phase.class, SafeWalk.class, Scaffold.class, Sneak.class, Speed.class, Sprint.class, Step.class,
+            Strafe.class,
+            TargetStrafe.class, TellyBridge.class, WallClimb.class);
 
     private static final Set<Class<? extends Module>> MISC_MODULES = Set.of(
             AimRecorder.class, AnnoyUtils.class, AntiFlag.class, AutoBan.class, AutoMeow.class, AutoQueue.class,
@@ -46,21 +44,18 @@ public class ModuleManager {
             InfAura.class, InputFix.class, InventorySync.class, JumpResetRecorder.class, KillInsults.class,
             Manager.class, MurderMystery.class, NoGuiClose.class, PingSpoof.class, RealLag.class, Regen.class,
             RenderProfiler.class, ResetVL.class, Spammer.class, Stealer.class, TellyRecorder.class, Test.class,
-            Timer.class, Translator.class, Twerk.class
-    );
+            Timer.class, Translator.class, Twerk.class);
 
     private static final Set<Class<? extends Module>> COSMETICS_MODULES = Set.of(
             Animations.class, Breadcrumbs.class, Cape.class, ChinaHat.class, Cosmetics3D.class, CustomSkin.class,
-            ForceDinnerbone.class, ItemPhysics.class
-    );
+            ForceDinnerbone.class, ItemPhysics.class);
 
     private static final Set<Class<? extends Module>> VISUAL_MODULES = Set.of(
             Atmosphere.class, BlockOverlay.class, BreakProgress.class, ChestESP.class, ClickGUI.class,
             CustomWidgetsModule.class, NameTags.class, FullBright.class, Interface.class, ItemESP.class,
             PlayerESP.class, MainMenuOptions.class, MotionBlur.class, NoHurtCam.class, NoRenderOffsetReset.class,
             Rotation.class, Shaders.class, ThirdPersonDistance.class, Trajectories.class, ViewBobbing.class,
-            VisualAimPoint.class, TargetHud.class, RealPos.class, FreeCam.class
-    );
+            VisualAimPoint.class, TargetHud.class, RealPos.class, FreeCam.class);
 
     private final Map<ModuleCategory, List<Module>> modulesByCategory;
     private final List<Module> allModules;
@@ -149,7 +144,8 @@ public class ModuleManager {
         for (Module module : getModules()) {
             Animation moduleAnimation = module.getAnimation();
             moduleAnimation.setDirection(module.isEnabled() ? Direction.FORWARDS : Direction.BACKWARDS);
-            if (!module.isEnabled() && moduleAnimation.finished(Direction.BACKWARDS)) continue;
+            if (!module.isEnabled() && moduleAnimation.finished(Direction.BACKWARDS))
+                continue;
             enabledModules.add(module);
         }
         return enabledModules;
