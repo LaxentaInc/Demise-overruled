@@ -121,12 +121,17 @@ public class RoundedUtils implements InstanceAccess {
             return;
         }
 
-        // disable culling to guarantee opengl polygon is not culled by minecraft face state
         GlStateManager.disableCull();
         GlStateManager.enableBlend();
         GlStateManager.disableTexture2D();
         GlStateManager.tryBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-        GlStateManager.color(color.getRed() / 255.0f, color.getGreen() / 255.0f, color.getBlue() / 255.0f, color.getAlpha() / 255.0f);
+        // set gl11 color directly so stale GlStateManager colorState never leaves it white
+        float r = color.getRed() / 255.0f;
+        float g = color.getGreen() / 255.0f;
+        float b = color.getBlue() / 255.0f;
+        float a = color.getAlpha() / 255.0f;
+        GlStateManager.color(r, g, b, a);
+        GL11.glColor4f(r, g, b, a);
 
         // native opengl polygon drawing for rounded rectangle geometry
         glBegin(GL_POLYGON);
