@@ -68,7 +68,7 @@ public class CustomWidgets implements InstanceAccess {
 
     @EventTarget
     public void onRender2D(Render2DEvent e) {
-        if (!customWidgetsModule.isEnabled() || sr == null) {
+        if (customWidgetsModule == null || !customWidgetsModule.isEnabled() || sr == null || mc.thePlayer == null || mc.theWorld == null) {
             return;
         }
 
@@ -375,7 +375,10 @@ public class CustomWidgets implements InstanceAccess {
             return;
         }
 
-        Scoreboard scoreboard = objective.getScoreboard();
+        Scoreboard scoreboard = objective != null ? objective.getScoreboard() : null;
+        if (scoreboard == null) {
+            return;
+        }
         Collection<Score> collection = scoreboard.getSortedScores(objective);
         List<Score> list = Lists.newArrayList(Iterables.filter(collection, p_apply_1_ -> p_apply_1_.getPlayerName() != null && !p_apply_1_.getPlayerName().startsWith("#")));
 
@@ -411,7 +414,7 @@ public class CustomWidgets implements InstanceAccess {
 
         Interface anInterface = getModule(Interface.class);
 
-        if (anInterface.elements.isEnabled("Module list")) {
+        if (anInterface != null && anInterface.isEnabled() && anInterface.elements.isEnabled("Module list")) {
             while (ModuleListWidget.currY + ModuleListWidget.getEnabledModules().size() * ModuleListWidget.getModuleHeight() > bgY - 15 && ModuleListWidget.currX > x - width - 25) {
                 y++;
                 bgY++;
