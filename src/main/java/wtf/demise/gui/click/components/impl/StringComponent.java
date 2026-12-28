@@ -43,7 +43,11 @@ public class StringComponent extends Component {
     public void mouseClicked(int mouseX, int mouseY, int mouseButton) {
         if (MouseUtils.isHovered(getX(), getY() + Fonts.urbanist.get(15.0f).getHeight() + 4.0f, getWidth(), Fonts.urbanist.get(14.0f).getHeight() + 4.0f, mouseX, mouseY) && mouseButton == 0) {
             inputting = !inputting;
+            wtf.demise.gui.click.PanelGui.stringInputting = inputting;
         } else {
+            if (inputting) {
+                wtf.demise.gui.click.PanelGui.stringInputting = false;
+            }
             inputting = false;
         }
         super.mouseClicked(mouseX, mouseY, mouseButton);

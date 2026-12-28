@@ -38,6 +38,7 @@ public class PanelGui extends GuiScreen {
     public static Category previousCategory;
     public static ConfigCategoryComponent selectedConfigCategory;
     public static SearchCategory selectedSearchCategory;
+    public static boolean stringInputting = false;
     public static ModuleComponent focusedModule = null;
     public static boolean bindingListening = false;
     public static boolean dragging;
@@ -566,6 +567,21 @@ public class PanelGui extends GuiScreen {
         }
 
         if (closing) return;
+
+        // instant type-to-search: typing any printable character or ctrl+f opens search immediately
+        boolean ctrlF = GuiScreen.isCtrlKeyDown() && keyCode == Keyboard.KEY_F;
+        boolean printable = typedChar >= 32 && typedChar != 127 && !GuiScreen.isCtrlKeyDown();
+        if (selectedSearchCategory == null && !bindingListening && !stringInputting && (ctrlF || (printable && selectedConfigCategory == null))) {
+            previousCategory = selectedCategory;
+            selectedSearchCategory = searchCategoryComponent;
+            searchCategoryComponent.initCategory();
+            searchCategoryComponent.setInputting(true);
+            searchCategoryComponent.clearFilter();
+            if (!ctrlF) {
+                searchCategoryComponent.keyTyped(typedChar, keyCode);
+            }
+            return;
+        }
 
         if (selectedSearchCategory != null) {
             selectedSearchCategory.keyTyped(typedChar, keyCode);
