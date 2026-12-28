@@ -40,6 +40,10 @@ public class AutoClutch extends Module {
     private long lastPlaceTime = 0L;
     private boolean clutching = false;
 
+    public boolean isClutching() {
+        return isEnabled() && clutching;
+    }
+
     @Override
     public void onDisable() {
         resetClutchState();
@@ -108,6 +112,11 @@ public class AutoClutch extends Module {
         // refresh aim angles to the locked block face as the player falls
         float[] targetRot = RotationUtils.getRotations(RotationUtils.getVec3(lockedTarget.supportPos, lockedTarget.face));
         clutching = true;
+
+        // wait for clutchtimer to restore 1.0x tick rate before rotating or placing
+        if (mc.timer.timerSpeed < 0.99f) {
+            return;
+        }
 
         applySmoothCameraSnap(targetRot[0], targetRot[1]);
 

@@ -62,6 +62,13 @@ public class ClutchTimer extends Module {
             return;
         }
 
+        // if autoclutch is actively clutching, keep vanilla 1.0 tick rate so rotations and c08 never desync
+        AutoClutch autoClutch = getModule(AutoClutch.class);
+        if (autoClutch != null && autoClutch.isClutching()) {
+            resetTimer();
+            return;
+        }
+
         // handle right click interaction state and delay timer bypass
         boolean isRightClicking = mc.gameSettings.keyBindUseItem.isKeyDown() || Mouse.isButtonDown(1);
         if (isRightClicking && fastPlace.get()) {
