@@ -6,48 +6,107 @@ import wtf.demise.events.impl.misc.TickEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.values.impl.BoolValue;
+import wtf.demise.features.values.impl.SliderValue;
 import wtf.demise.utils.misc.SpoofSlotUtils;
 import wtf.demise.utils.player.PlayerUtils;
 
-@ModuleInfo(name = "AutoTool", description = "Automatically switches to the best tool when digging.")
+import java.util.concurrent.ThreadLocalRandom;
+
+@ModuleInfo(name = "AutoTool", description = "Automatically switches to the best tool when digging with humanized delays.")
 public class AutoTool extends Module {
     private final BoolValue spoof = new BoolValue("Spoof", false, this);
-    private final BoolValue switchBack = new BoolValue("Switch Back", true, this, () -> !spoof.get());
+    private final BoolValue switchBack = new BoolValue("Switch back", true, this, () -> !spoof.get());
+    private final SliderValue switchDelay = new SliderValue("Switch delay (ms)", 55.0f, 0.0f, 200.0f, 5.0f, this);
+    private final SliderValue switchBackDelay = new SliderValue("Switch back delay (ms)", 130.0f, 0.0f, 400.0f, 10.0f, this, () -> switchBack.get() || spoof.get());
 
-    private int oldSlot;
-    private boolean wasDigging;
+    private int oldSlot = -1;
+    private boolean wasDigging = false;
+    private long digStartTime = 0L;
+    private long digStopTime = 0L;
+    private long currentSwitchWait = 0L;
+    private long currentBackWait = 0L;
 
     @Override
     public void onDisable() {
-        if (wasDigging && mc.thePlayer != null) {
+        if (wasDigging && oldSlot != -1 && mc.thePlayer != null) {
             mc.thePlayer.inventory.currentItem = oldSlot;
-            wasDigging = false;
         }
-        wasDigging = false;
+        resetState();
         SpoofSlotUtils.stopSpoofing();
     }
 
     @EventTarget
     public void onTick(TickEvent e) {
-        if (mc.thePlayer == null || mc.theWorld == null) {
-            wasDigging = false;
+        if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null) {
+            if (wasDigging) {
+                resetState();
+                SpoofSlotUtils.stopSpoofing();
+            }
             return;
         }
-        if (mc.gameSettings.keyBindAttack.isKeyDown() && mc.objectMouseOver != null && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK && PlayerUtils.findTool(mc.objectMouseOver.getBlockPos()) != -1) {
-            if (!wasDigging) {
+
+        long now = System.currentTimeMillis();
+        boolean pointingAtBlock = mc.gameSettings.keyBindAttack.isKeyDown()
+                && mc.objectMouseOver != null
+                && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK;
+
+        int toolSlot = pointingAtBlock ? PlayerUtils.findTool(mc.objectMouseOver.getBlockPos()) : -1;
+
+        if (pointingAtBlock && toolSlot != -1) {
+            digStopTime = 0L;
+
+            if (!wasDigging && digStartTime == 0L) {
+                digStartTime = now;
+                currentSwitchWait = jitterDelay(switchDelay.get());
                 oldSlot = mc.thePlayer.inventory.currentItem;
-                if (spoof.get()) {
+            }
+
+            if (now - digStartTime >= currentSwitchWait) {
+                if (!wasDigging && spoof.get() && oldSlot != -1) {
                     SpoofSlotUtils.startSpoofing(oldSlot);
                 }
+                if (mc.thePlayer.inventory.currentItem != toolSlot) {
+                    mc.thePlayer.inventory.currentItem = toolSlot;
+                }
+                wasDigging = true;
             }
-            mc.thePlayer.inventory.currentItem = PlayerUtils.findTool(mc.objectMouseOver.getBlockPos());
-            wasDigging = true;
         } else if (wasDigging && (switchBack.get() || spoof.get())) {
-            mc.thePlayer.inventory.currentItem = oldSlot;
-            SpoofSlotUtils.stopSpoofing();
-            wasDigging = false;
+            digStartTime = 0L;
+            if (digStopTime == 0L) {
+                digStopTime = now;
+                currentBackWait = jitterDelay(switchBackDelay.get());
+            }
+
+            if (now - digStopTime >= currentBackWait) {
+                if (oldSlot != -1) {
+                    mc.thePlayer.inventory.currentItem = oldSlot;
+                }
+                SpoofSlotUtils.stopSpoofing();
+                resetState();
+            }
         } else {
-            oldSlot = mc.thePlayer.inventory.currentItem;
+            digStartTime = 0L;
+            digStopTime = 0L;
+            if (!wasDigging) {
+                oldSlot = mc.thePlayer.inventory.currentItem;
+            }
         }
+    }
+
+    private long jitterDelay(float baseMs) {
+        if (baseMs <= 0.0f) {
+            return 0L;
+        }
+        double factor = ThreadLocalRandom.current().nextDouble(0.8, 1.2);
+        return Math.round(baseMs * factor);
+    }
+
+    private void resetState() {
+        oldSlot = -1;
+        wasDigging = false;
+        digStartTime = 0L;
+        digStopTime = 0L;
+        currentSwitchWait = 0L;
+        currentBackWait = 0L;
     }
 }
