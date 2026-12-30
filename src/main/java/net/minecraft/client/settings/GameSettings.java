@@ -84,7 +84,7 @@ public class GameSettings {
     public float chatOpacity = 1.0F;
     public boolean snooperEnabled = true;
     public boolean fullScreen;
-    public boolean enableVsync = true;
+    public boolean enableVsync = false;
     public boolean useVbo = true;
     public boolean allowBlockAlternatives = true;
     public boolean reducedDebugInfo = false;
@@ -115,7 +115,7 @@ public class GameSettings {
     public int streamChatUserFilter = 0;
     public int streamMicToggleBehavior = 0;
     public boolean useNativeTransport = false;
-    public boolean entityShadows = true;
+    public boolean entityShadows = false;
     public boolean realmsNotifications = true;
     public final KeyBinding keyBindForward = new KeyBinding("key.forward", 17, "key.categories.movement");
     public final KeyBinding keyBindLeft = new KeyBinding("key.left", 30, "key.categories.movement");
@@ -161,7 +161,7 @@ public class GameSettings {
     public int particleSetting;
     public String language;
     public boolean forceUnicodeFont;
-    public int ofFogType = 3;
+    public int ofFogType = 1;
     public float ofFogStart = 0.8F;
     public int ofMipmapType = 0;
     public boolean ofOcclusionFancy = false;
@@ -176,7 +176,7 @@ public class GameSettings {
     public int ofClouds = 3;
     public float ofCloudsHeight = 0.0F;
     public int ofTrees = 1;
-    public int ofRain = 1;
+    public int ofRain = 3;
     public int ofDroppedItems = 1;
     public int ofBetterGrass = 3;
     public int ofAutoSaveTicks = 4000;
@@ -184,7 +184,7 @@ public class GameSettings {
     public boolean ofProfiler = false;
     public boolean ofShowFps = false;
     public boolean ofWeather = true;
-    public boolean ofSky = true;
+    public boolean ofSky = false;
     public boolean ofStars = false;
     public boolean ofSunMoon = false;
     public int ofVignette = 1;
@@ -196,7 +196,7 @@ public class GameSettings {
     public String ofFullscreenMode = "Default";
     public boolean ofSwampColors = true;
     public boolean ofRandomEntities = true;
-    public boolean ofSmoothBiomes = true;
+    public boolean ofSmoothBiomes = false;
     public boolean ofCustomFonts = true;
     public boolean ofCustomColors = true;
     public boolean ofCustomSky = true;

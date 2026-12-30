@@ -89,7 +89,11 @@ public class TileEntityRendererDispatcher {
     }
 
     public void renderTileEntity(TileEntity tileentityIn, float partialTicks, int destroyStage) {
-        if (tileentityIn.getDistanceSq(this.entityX, this.entityY, this.entityZ) < tileentityIn.getMaxRenderDistanceSquared()) {
+        double maxDistSq = tileentityIn.getMaxRenderDistanceSquared();
+        if (wtf.demise.features.modules.impl.misc.FPSBoost.active && wtf.demise.features.modules.impl.misc.FPSBoost.tileCullEnabled) {
+            maxDistSq = Math.min(maxDistSq, wtf.demise.features.modules.impl.misc.FPSBoost.tileMaxDistSq);
+        }
+        if (tileentityIn.getDistanceSq(this.entityX, this.entityY, this.entityZ) < maxDistSq) {
             boolean flag = true;
 
             if (Reflector.ForgeTileEntity_hasFastRenderer.exists()) {
