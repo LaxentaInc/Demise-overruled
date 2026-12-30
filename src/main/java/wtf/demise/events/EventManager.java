@@ -100,7 +100,7 @@ public class EventManager {
 
         List<Method> methods = priorityMethodMap.get(eventClass);
         if (methods != null) {
-            boolean profileListeners = FrameProfiler.isActive() && (event instanceof Render2DEvent || event instanceof Render3DEvent);
+            boolean profileListeners = FrameProfiler.isActive();
             for (Method method : methods) {
                 Object obj = methodObjectMap.get(method);
                 long t0 = profileListeners ? System.nanoTime() : 0L;
