@@ -152,6 +152,7 @@ public class HeadBadge extends Module {
         GlStateManager.depthMask(false);
         GlStateManager.disableDepth();
         GlStateManager.enableBlend();
+        GlStateManager.enableTexture2D();
         GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
 
         int left = -totalW / 2;
@@ -173,11 +174,14 @@ public class HeadBadge extends Module {
 
         mc.fontRendererObj.drawStringWithShadow(label, left + padX + iconSize + 3, -4.0f, -1);
 
+        // keep lighting disabled and texture/blend/color clean so 2d hud and chat text render normally
+        GlStateManager.disableLighting();
         GlStateManager.enableDepth();
         GlStateManager.depthMask(true);
-        GlStateManager.enableLighting();
-        GlStateManager.disableBlend();
+        GlStateManager.enableTexture2D();
+        GlStateManager.enableBlend();
         GlStateManager.enableCull();
+        GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
         GlStateManager.popMatrix();
     }
 
