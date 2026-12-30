@@ -15,18 +15,24 @@ import java.util.Map;
 // throttled tactical callouts with strict deferring for invisibility, strength, and fireballs
 public class TacticalMonitor {
     private static final long PLAYER_ALERT_COOLDOWN_MS = 45000L;
+    private static final long GROUP_ALERT_COOLDOWN_MS = 25000L;
     private static final long GLOBAL_ALERT_GAP_MS = 10000L;
+    private static final int HIDDEN_ESP_COLOR = new java.awt.Color(255, 75, 75, 115).getRGB();
 
     private final Minecraft mc = Minecraft.getMinecraft();
     private final Map<Integer, ThreatMemory> memory = new HashMap<>();
+    private final java.util.List<EntityPlayer> hiddenHostiles = new java.util.ArrayList<>();
 
     private int scanTickCounter = 0;
     private long lastGlobalAlertAt = 0L;
+    private long lastGroupAlertAt = 0L;
 
     public void reset() {
         memory.clear();
+        hiddenHostiles.clear();
         scanTickCounter = 0;
         lastGlobalAlertAt = 0L;
+        lastGroupAlertAt = 0L;
     }
 
     public void onEntityEffect(S1DPacketEntityEffect pkt, SpeakerAudioPlayer player) {
@@ -81,6 +87,36 @@ public class TacticalMonitor {
             }
         }
 
+        hiddenHostiles.clear();
+        int nearbyCount = 0;
+
+        for (EntityPlayer other : mc.theWorld.playerEntities) {
+            if (!SpeakerContext.isValidHostile(other)) {
+                continue;
+            }
+
+            double distSq = mc.thePlayer.getDistanceSqToEntity(other);
+            if (distSq > 26.0 * 26.0) {
+                continue;
+            }
+
+            if (distSq <= 16.0 * 16.0) {
+                nearbyCount++;
+            }
+
+            if (distSq <= 24.0 * 24.0 && (other.isInvisible() || !mc.thePlayer.canEntityBeSeen(other))) {
+                hiddenHostiles.add(other);
+            }
+        }
+
+        // warn once for a group of nearby hostiles instead of repeating per player
+        if (nearbyCount >= 2 && canAnnounce(lastGroupAlertAt, now) && (now - lastGroupAlertAt >= GROUP_ALERT_COOLDOWN_MS)) {
+            lastGroupAlertAt = now;
+            lastGlobalAlertAt = now;
+            player.enqueue("alerts/multiple_hostiles.wav", false);
+            return;
+        }
+
         for (EntityPlayer other : mc.theWorld.playerEntities) {
             if (!SpeakerContext.isValidHostile(other)) {
                 continue;
@@ -115,6 +151,31 @@ public class TacticalMonitor {
                 player.enqueue("alerts/fireball.wav", false);
                 return;
             }
+        }
+    }
+
+    public void renderHiddenHostilesESP(float partialTicks) {
+        if (hiddenHostiles.isEmpty() || mc.thePlayer == null || mc.theWorld == null) {
+            return;
+        }
+        double vx = mc.getRenderManager().viewerPosX;
+        double vy = mc.getRenderManager().viewerPosY;
+        double vz = mc.getRenderManager().viewerPosZ;
+
+        for (int i = 0; i < hiddenHostiles.size(); i++) {
+            EntityPlayer p = hiddenHostiles.get(i);
+            if (p == null || p.isDead) {
+                continue;
+            }
+            double ix = p.lastTickPosX + (p.posX - p.lastTickPosX) * partialTicks;
+            double iy = p.lastTickPosY + (p.posY - p.lastTickPosY) * partialTicks;
+            double iz = p.lastTickPosZ + (p.posZ - p.lastTickPosZ) * partialTicks;
+            double hw = p.width * 0.5;
+            net.minecraft.util.AxisAlignedBB box = new net.minecraft.util.AxisAlignedBB(
+                    ix - hw - vx, iy - vy, iz - hw - vz,
+                    ix + hw - vx, iy + p.height - vy, iz + hw - vz
+            );
+            wtf.demise.utils.render.RenderUtils.drawAxisAlignedBB(box, true, true, HIDDEN_ESP_COLOR);
         }
     }
 

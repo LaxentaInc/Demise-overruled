@@ -111,5 +111,8 @@ public class Speaker extends Module {
         if (bedwarsAlerts.get() && hiddenIntruderEsp.get()) {
             bedwarsMonitor.renderHiddenIntruderESP(e.partialTicks());
         }
+        if (tacticalAlerts.get() && hiddenIntruderEsp.get()) {
+            tacticalMonitor.renderHiddenHostilesESP(e.partialTicks());
+        }
     }
 }
