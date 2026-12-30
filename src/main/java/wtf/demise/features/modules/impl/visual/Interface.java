@@ -1,12 +1,23 @@
 package wtf.demise.features.modules.impl.visual;
 
 import net.minecraft.block.material.Material;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.network.NetworkPlayerInfo;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement;
+import net.minecraft.network.play.client.C0APacketAnimation;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
+import org.lwjgl.opengl.GL11;
 import wtf.demise.Demise;
 import wtf.demise.events.annotations.EventTarget;
+import wtf.demise.events.impl.packet.PacketEvent;
 import wtf.demise.events.impl.render.Render2DEvent;
+import wtf.demise.events.impl.render.Render3DEvent;
 import wtf.demise.events.impl.render.ShaderEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
@@ -25,17 +36,19 @@ import java.util.Arrays;
 public class Interface extends Module {
     public final MultiBoolValue elements = new MultiBoolValue("Elements", Arrays.asList(
             new BoolValue("Watermark", true),
+            new BoolValue("Stats pill", true),
+            new BoolValue("Head badge", true),
             new BoolValue("Module list", true),
             new BoolValue("Armor", true),
-            new BoolValue("Potion HUD", true),
+            new BoolValue("Potion HUD", false),
             new BoolValue("Notification", true),
-            new BoolValue("Keystrokes", true),
-            new BoolValue("Info", true),
+            new BoolValue("Keystrokes", false),
+            new BoolValue("Info", false),
             new BoolValue("Motion graph", false),
             new BoolValue("Radar", false)
     ), this);
 
-    public final ModeValue watermarkMode = new ModeValue("Watermark mode", new String[]{"Text", "Blue archive", "Bivir"}, "Text", this, () -> elements.isEnabled("Watermark"));
+    public final ModeValue watermarkMode = new ModeValue("Watermark mode", new String[]{"Pill", "Text", "Blue archive", "Bivir"}, "Pill", this, () -> elements.isEnabled("Watermark"));
     public final BoolValue hideRender = new BoolValue("Hide render", true, this, () -> elements.isEnabled("Module list"));
     public final BoolValue notificationSounds = new BoolValue("Notification sounds", true, this, () -> elements.isEnabled("Notification"));
     private final ModeValue colorMode = new ModeValue("Color mode", new String[]{"Winter", "Blend", "Mango", "Snowy sky", "Miko", "Satin", "Gothic", "Cotton candy"}, "Winter", this);
@@ -53,6 +66,27 @@ public class Interface extends Module {
     private static final int BG_OPAQUE = new Color(21, 21, 21, 204).getRGB();
     private static final int WATERMARK_MAIN = new Color(255, 255, 255, 208).getRGB();
     private static final int WATERMARK_SUB = new Color(245, 245, 245, 208).getRGB();
+    private static final int PILL_BG = new Color(18, 18, 22, 130).getRGB();
+    private static final int PILL_BORDER = new Color(255, 255, 255, 32).getRGB();
+    private static final int BADGE_ACCENT = new Color(214, 58, 58, 235).getRGB();
+
+    private final ArrayList<Long> leftClicks = new ArrayList<>();
+    private final ArrayList<Long> rightClicks = new ArrayList<>();
+    private String cachedStatsText = "";
+    private float cachedStatsWidth = 0.0f;
+    private long lastStatsUpdateMs = 0L;
+
+    @EventTarget
+    public void onPacket(PacketEvent e) {
+        if (e.getState() != PacketEvent.State.OUTGOING) {
+            return;
+        }
+        if (e.getPacket() instanceof C0APacketAnimation) {
+            leftClicks.add(System.currentTimeMillis());
+        } else if (e.getPacket() instanceof C08PacketPlayerBlockPlacement) {
+            rightClicks.add(System.currentTimeMillis());
+        }
+    }
 
     @EventTarget
     public void onRender2D(Render2DEvent event) {
@@ -60,6 +94,9 @@ public class Interface extends Module {
 
         if (elements.isEnabled("Watermark")) {
             switch (watermarkMode.get()) {
+                case "Pill":
+                    drawFastPillWatermark();
+                    break;
                 case "Text":
                     FontRenderer titleFont = Fonts.urbanist.get(38);
                     FontRenderer verFont = Fonts.urbanist.get(27);
@@ -101,6 +138,89 @@ public class Interface extends Module {
         if (elements.isEnabled("Notification")) {
             Demise.INSTANCE.getNotificationManager().publish(false, false);
         }
+    }
+
+    @EventTarget
+    public void onRender3D(Render3DEvent e) {
+        if (!elements.isEnabled("Head badge") || mc.thePlayer == null || mc.theWorld == null) {
+            return;
+        }
+        // render over self in third-person (other synced client users will plug in here)
+        if (mc.gameSettings.thirdPersonView != 0) {
+            renderHeadBadge(mc.thePlayer, e.partialTicks());
+        }
+    }
+
+    private void drawFastPillWatermark() {
+        long now = System.currentTimeMillis();
+        if (now - lastStatsUpdateMs >= 100L || cachedStatsText.isEmpty()) {
+            lastStatsUpdateMs = now;
+            leftClicks.removeIf(t -> t + 1000L < now);
+            rightClicks.removeIf(t -> t + 1000L < now);
+
+            int ping = 0;
+            if (mc.getNetHandler() != null && mc.thePlayer != null) {
+                NetworkPlayerInfo info = mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID());
+                if (info != null) {
+                    ping = MathHelper.clamp_int(info.getResponseTime(), 0, 999);
+                }
+            }
+
+            if (elements.isEnabled("Stats pill")) {
+                cachedStatsText = "DEMISE  |  " + Minecraft.getDebugFPS() + " FPS  |  "
+                        + leftClicks.size() + "|" + rightClicks.size() + " CPS  |  " + ping + "ms";
+            } else {
+                cachedStatsText = "DEMISE";
+            }
+            cachedStatsWidth = Fonts.interRegular.get(15).getStringWidth(cachedStatsText);
+        }
+
+        float x = 8.0f;
+        float y = 8.0f;
+        float w = cachedStatsWidth + 14.0f;
+        float h = 16.0f;
+
+        RenderUtils.drawRect(x, y, w, h, PILL_BG);
+        RenderUtils.drawRect(x, y, 2.0f, h, BADGE_ACCENT);
+        RenderUtils.drawRect(x, y, w, 0.7f, PILL_BORDER);
+        RenderUtils.drawRect(x, y + h - 0.7f, w, 0.7f, PILL_BORDER);
+        Fonts.interRegular.get(15).drawString(cachedStatsText, x + 7.0f, y + 4.5f, WATERMARK_MAIN);
+    }
+
+    private void renderHeadBadge(EntityPlayer player, float partialTicks) {
+        double ix = player.lastTickPosX + (player.posX - player.lastTickPosX) * partialTicks - mc.getRenderManager().viewerPosX;
+        double iy = player.lastTickPosY + (player.posY - player.lastTickPosY) * partialTicks - mc.getRenderManager().viewerPosY + player.height + 0.58;
+        double iz = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * partialTicks - mc.getRenderManager().viewerPosZ;
+
+        String label = player.getName();
+        int textW = mc.fontRendererObj.getStringWidth(label);
+        int logoW = 11;
+        int totalW = logoW + textW + 8;
+
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(ix, iy, iz);
+        GL11.glNormal3f(0.0f, 1.0f, 0.0f);
+        GlStateManager.rotate(-mc.getRenderManager().playerViewY, 0.0f, 1.0f, 0.0f);
+        GlStateManager.rotate(mc.getRenderManager().playerViewX, 1.0f, 0.0f, 0.0f);
+        GlStateManager.scale(-0.022f, -0.022f, 0.022f);
+
+        GlStateManager.disableLighting();
+        GlStateManager.depthMask(false);
+        GlStateManager.disableDepth();
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+
+        int left = -totalW / 2;
+        Gui.drawRect(left, -6, left + totalW, 6, PILL_BG);
+        Gui.drawRect(left, -6, left + logoW, 6, BADGE_ACCENT);
+        mc.fontRendererObj.drawString("D", left + 3, -4, -1);
+        mc.fontRendererObj.drawStringWithShadow(label, left + logoW + 4, -4, -1);
+
+        GlStateManager.enableDepth();
+        GlStateManager.depthMask(true);
+        GlStateManager.enableLighting();
+        GlStateManager.disableBlend();
+        GlStateManager.popMatrix();
     }
 
     @EventTarget
