@@ -22,7 +22,7 @@ public class Speaker extends Module {
     private final BoolValue hiddenIntruderEsp = new BoolValue("Hidden intruder ESP", true, this, bedwarsAlerts::get);
     private final BoolValue tacticalAlerts = new BoolValue("Tactical alerts", true, this);
     private final BoolValue killCallouts = new BoolValue("Kill callouts", true, this);
-    private final BoolValue flagAlerts = new BoolValue("Flag alerts", false, this);
+    private final BoolValue flagAlerts = new BoolValue("Flag alerts", true, this);
 
     private final SpeakerAudioPlayer audioPlayer = new SpeakerAudioPlayer();
     private final BedwarsMonitor bedwarsMonitor = new BedwarsMonitor();
