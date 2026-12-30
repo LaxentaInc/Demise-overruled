@@ -10,9 +10,17 @@ import wtf.demise.utils.render.RenderUtils;
 
 import java.awt.*;
 import java.util.Locale;
+import java.util.concurrent.ThreadLocalRandom;
 
 // tracks bedwars team, home bed perimeter, enemy intrusions, hidden intruder esp, and bed destruction events
 public class BedwarsMonitor {
+    private static final String[] GAME_START_CLIPS = new String[]{
+            "bedwars/game_start.wav",
+            "bedwars/game_start_2.wav",
+            "bedwars/game_start_3.wav",
+            "bedwars/game_start_4.wav",
+            "bedwars/game_start_5.wav"
+    };
     private static final double BASE_PERIMETER_RADIUS = 18.0;
     private static final long INTRUDER_COOLDOWN_MS = 20000L;
     private static final long INTRUDER_ESP_DURATION_MS = 15000L;
@@ -80,7 +88,8 @@ public class BedwarsMonitor {
             bedIntact = homeBedPos != null;
             if (!announcedGameStart) {
                 announcedGameStart = true;
-                player.enqueue("bedwars/game_start.wav", false);
+                String startClip = GAME_START_CLIPS[ThreadLocalRandom.current().nextInt(GAME_START_CLIPS.length)];
+                player.enqueue(startClip, false);
             }
         }
 
