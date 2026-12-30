@@ -9,6 +9,7 @@ import wtf.demise.features.modules.impl.legit.*;
 import wtf.demise.features.modules.impl.misc.*;
 import wtf.demise.features.modules.impl.misc.Timer;
 import wtf.demise.features.modules.impl.misc.bloxdphysics.BloxdPhysics;
+import wtf.demise.features.modules.impl.misc.speaker.Speaker;
 import wtf.demise.features.modules.impl.movement.*;
 import wtf.demise.features.modules.impl.visual.*;
 import wtf.demise.utils.animations.Animation;
@@ -44,7 +45,8 @@ public class ModuleManager {
             Disabler.class, ExplosionBlock.class, FastBreak.class, FastUse.class, FlagDetector.class, Gambling.class,
             InfAura.class, InputFix.class, InventorySync.class, JumpResetRecorder.class, KillInsults.class,
             Manager.class, MurderMystery.class, NoGuiClose.class, PingSpoof.class, RealLag.class, Regen.class,
-            RenderProfiler.class, ResetVL.class, Spammer.class, Stealer.class, TellyRecorder.class, Test.class,
+            RenderProfiler.class, ResetVL.class, Spammer.class, Speaker.class, Stealer.class, TellyRecorder.class,
+            Test.class,
             Timer.class, Translator.class, Twerk.class);
 
     private static final Set<Class<? extends Module>> COSMETICS_MODULES = Set.of(

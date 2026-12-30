@@ -13,12 +13,12 @@ import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.SliderValue;
 import wtf.demise.utils.math.MathUtils;
 
-@ModuleInfo(name = "JumpReset", description = "Automatically jump resets on velocity ticks to reduce knockback safely.")
+@ModuleInfo(name = "JumpReset", description = "Automatically jump resets with human-like 0-1 tick reaction variance.")
 public class JumpReset extends Module {
-    private final SliderValue chance = new SliderValue("Chance", 55, 1, 100, 1, this);
-    private final SliderValue cooldownTicks = new SliderValue("Cooldown (Ticks)", 12, 4, 25, 1, this);
+    private final SliderValue chance = new SliderValue("Chance", 80, 1, 100, 1, this);
+    private final SliderValue cooldownTicks = new SliderValue("Cooldown (Ticks)", 8, 2, 20, 1, this);
+    private final BoolValue delayVariance = new BoolValue("Reaction variance (0-1t)", true, this);
     private final BoolValue onlyForward = new BoolValue("Only moving forward", true, this);
-    private final BoolValue hurtTimeFallback = new BoolValue("HurtTime fallback", false, this);
     private final BoolValue comboJumps = new BoolValue("Combo jumps", false, this);
 
     // public telemetry fields for jumpresetrecorder
@@ -27,18 +27,16 @@ public class JumpReset extends Module {
     public int ticksSinceLastReset = 999;
 
     private boolean velocityReceivedThisTick = false;
-    private boolean pendingJump = false;
+    private int jumpDelayTicks = -1;
     private boolean pendingComboJump = false;
-    private int lastHurtTime = 0;
 
     private boolean inComboMode = false;
     private int ticksSinceLastAttack = 999;
 
     @Override
     public void onDisable() {
-        pendingJump = false;
+        jumpDelayTicks = -1;
         pendingComboJump = false;
-        lastHurtTime = 0;
         velocityReceivedThisTick = false;
         ticksSinceLastReset = 999;
         inComboMode = false;
@@ -90,40 +88,32 @@ public class JumpReset extends Module {
         if (ticksSinceLastAttack > 20) {
             inComboMode = false;
         }
-
-        if (mc.thePlayer == null) {
-            return;
-        }
-
-        int hurtTime = mc.thePlayer.hurtTime;
-        if (hurtTimeFallback.get() && hurtTime == 9 && lastHurtTime < 9) {
-            queueJumpIfEligible();
-        }
-        lastHurtTime = hurtTime;
     }
 
     @EventTarget
     public void onMoveInput(MoveInputEvent e) {
         if (mc.thePlayer == null || mc.currentScreen != null) {
-            pendingJump = false;
+            jumpDelayTicks = -1;
             pendingComboJump = false;
             return;
         }
 
         if (mc.thePlayer.isInWater() || mc.thePlayer.isInLava() || mc.thePlayer.isOnLadder()) {
-            pendingJump = false;
+            jumpDelayTicks = -1;
             pendingComboJump = false;
             return;
         }
 
-        if (pendingJump) {
+        if (jumpDelayTicks == 0) {
             if (mc.thePlayer.onGround && (!onlyForward.get() || e.getForward() > 0.0f)) {
                 e.setJumping(true);
                 jumpedThisTick = true;
                 ticksSinceLastReset = 0;
                 inComboMode = true;
             }
-            pendingJump = false;
+            jumpDelayTicks = -1;
+        } else if (jumpDelayTicks > 0) {
+            jumpDelayTicks--;
         } else if (pendingComboJump) {
             if (mc.thePlayer.onGround) {
                 e.setJumping(true);
@@ -134,7 +124,7 @@ public class JumpReset extends Module {
     }
 
     private void queueJumpIfEligible() {
-        if (mc.thePlayer == null || !mc.thePlayer.onGround || pendingJump) {
+        if (mc.thePlayer == null || !mc.thePlayer.onGround || jumpDelayTicks >= 0) {
             return;
         }
         if (onlyForward.get() && mc.thePlayer.moveForward <= 0.0f) {
@@ -143,7 +133,8 @@ public class JumpReset extends Module {
 
         if (ticksSinceLastReset >= (int) cooldownTicks.get()) {
             if (MathUtils.randomizeInt(1, 100) <= (int) chance.get()) {
-                pendingJump = true;
+                // mix 0-tick and 1-tick reaction delays so s12 -> jump timing isn't locked at 0ms
+                jumpDelayTicks = (delayVariance.get() && MathUtils.randomizeInt(1, 100) <= 30) ? 1 : 0;
             }
         }
     }
