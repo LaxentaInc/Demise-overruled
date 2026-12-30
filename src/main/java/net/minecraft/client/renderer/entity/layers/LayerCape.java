@@ -24,15 +24,20 @@ public class LayerCape implements LayerRenderer<AbstractClientPlayer> {
 
     public void doRenderLayer(AbstractClientPlayer entitylivingbaseIn, float p_177141_2_, float p_177141_3_, float partialTicks, float p_177141_5_, float p_177141_6_, float p_177141_7_, float scale) {
         Cape visualTweaks = Demise.INSTANCE.getModuleManager().getModule(Cape.class);
+        boolean isSelf = entitylivingbaseIn.getName().equals(Minecraft.getMinecraft().getSession().getUsername());
+        wtf.demise.utils.network.DemiseSyncClient.SyncedPlayer synced = isSelf
+                ? null
+                : wtf.demise.utils.network.DemiseSyncClient.getSyncedPlayer(entitylivingbaseIn);
+        boolean hasSyncedCape = synced != null && synced.cape != null && !synced.cape.isEmpty();
 
-        if (!entitylivingbaseIn.isInvisible() && (entitylivingbaseIn.hasPlayerInfo() && entitylivingbaseIn.isWearing(EnumPlayerModelParts.CAPE) && entitylivingbaseIn.getLocationCape() != null || entitylivingbaseIn.getName().equals(Minecraft.getMinecraft().getSession().getUsername()) && visualTweaks.isEnabled() && !visualTweaks.capeMode.is("Default"))) {
-            if (visualTweaks.tint.get()) {
+        if (!entitylivingbaseIn.isInvisible() && (entitylivingbaseIn.hasPlayerInfo() && entitylivingbaseIn.isWearing(EnumPlayerModelParts.CAPE) && entitylivingbaseIn.getLocationCape() != null || (isSelf && visualTweaks.isEnabled() && !visualTweaks.capeMode.is("Default")) || hasSyncedCape)) {
+            if (isSelf && visualTweaks.tint.get()) {
                 GlStateManager.color(visualTweaks.color.get().getRed() / 255f, visualTweaks.color.get().getGreen() / 255f, visualTweaks.color.get().getBlue() / 255f, visualTweaks.color.get().getAlpha() / 255f);
             } else {
                 GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
             }
 
-            if (entitylivingbaseIn.getName().equals(Minecraft.getMinecraft().getSession().getUsername()) && visualTweaks.isEnabled() && !visualTweaks.capeMode.is("Default")) {
+            if (isSelf && visualTweaks.isEnabled() && !visualTweaks.capeMode.is("Default")) {
                 switch (visualTweaks.capeMode.get()) {
                     case "Normal" ->
                             this.playerRenderer.bindTexture(new ResourceLocation("demise/texture/cape/cape.png"));
@@ -55,6 +60,8 @@ public class LayerCape implements LayerRenderer<AbstractClientPlayer> {
                     case "Minecraft" ->
                             this.playerRenderer.bindTexture(new ResourceLocation("demise/texture/cape/mc/" + visualTweaks.mcMode.get() + ".png"));
                 }
+            } else if (hasSyncedCape) {
+                this.playerRenderer.bindTexture(new ResourceLocation("demise/cosmetics/textures/" + synced.cape + ".png"));
             } else {
                 this.playerRenderer.bindTexture(entitylivingbaseIn.getLocationCape());
             }

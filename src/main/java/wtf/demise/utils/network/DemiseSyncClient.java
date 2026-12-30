@@ -8,7 +8,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
 import wtf.demise.Demise;
 import wtf.demise.features.modules.impl.visual.Cape;
+import wtf.demise.features.modules.impl.visual.Cosmetics3D;
 import wtf.demise.features.modules.impl.visual.HeadBadge;
+import wtf.demise.features.values.impl.BoolValue;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -17,7 +19,10 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 // background cosmetic and head-badge sync with hwid + sha256 proof-of-work authorization
@@ -39,12 +44,14 @@ public final class DemiseSyncClient {
         public final String username;
         public final boolean headBadge;
         public final String cape;
+        public final Set<String> cosmetics3d;
 
-        private SyncedPlayer(String uuid, String username, boolean headBadge, String cape) {
+        private SyncedPlayer(String uuid, String username, boolean headBadge, String cape, Set<String> cosmetics3d) {
             this.uuid = uuid;
             this.username = username;
             this.headBadge = headBadge;
             this.cape = cape;
+            this.cosmetics3d = cosmetics3d;
         }
     }
 
@@ -108,7 +115,19 @@ public final class DemiseSyncClient {
 
         HeadBadge hb = Demise.INSTANCE.getModuleManager().getModule(HeadBadge.class);
         Cape capeMod = Demise.INSTANCE.getModuleManager().getModule(Cape.class);
-        String capeName = (capeMod != null && capeMod.isEnabled()) ? capeMod.cosmeticsMode.get() : "";
+        String capeName = (capeMod != null && capeMod.isEnabled() && capeMod.capeMode.is("Cosmetics"))
+                ? capeMod.cosmeticsMode.get()
+                : "";
+
+        JsonArray active3d = new JsonArray();
+        Cosmetics3D c3d = Demise.INSTANCE.getModuleManager().getModule(Cosmetics3D.class);
+        if (c3d != null && c3d.isEnabled()) {
+            for (Map.Entry<String, BoolValue> entry : c3d.toggles.entrySet()) {
+                if (entry.getValue().get()) {
+                    active3d.add(new com.google.gson.JsonPrimitive(entry.getKey()));
+                }
+            }
+        }
 
         JsonObject payload = new JsonObject();
         payload.addProperty("hwid", hwid);
@@ -120,7 +139,7 @@ public final class DemiseSyncClient {
         payload.addProperty("username", mc.thePlayer.getName());
         payload.addProperty("headBadge", hb != null && hb.isEnabled());
         payload.addProperty("cape", capeName);
-        payload.add("cosmetics3d", new JsonArray());
+        payload.add("cosmetics3d", active3d);
 
         String respRaw = httpPost(baseUrl + "/demise/sync", payload.toString());
         JsonObject resp = new JsonParser().parse(respRaw).getAsJsonObject();
@@ -137,7 +156,13 @@ public final class DemiseSyncClient {
             String name = p.get("username").getAsString();
             boolean badge = p.get("headBadge").getAsBoolean();
             String cape = p.has("cape") ? p.get("cape").getAsString() : "";
-            SyncedPlayer sp = new SyncedPlayer(uuid, name, badge, cape);
+            Set<String> c3dSet = new HashSet<>();
+            if (p.has("cosmetics3d") && p.get("cosmetics3d").isJsonArray()) {
+                for (JsonElement ce : p.getAsJsonArray("cosmetics3d")) {
+                    c3dSet.add(ce.getAsString());
+                }
+            }
+            SyncedPlayer sp = new SyncedPlayer(uuid, name, badge, cape, Collections.unmodifiableSet(c3dSet));
             syncedByUuid.put(uuid, sp);
             syncedByName.put(name.toLowerCase(), sp);
         }

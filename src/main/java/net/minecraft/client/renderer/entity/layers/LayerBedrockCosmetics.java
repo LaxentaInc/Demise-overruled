@@ -22,15 +22,21 @@ public class LayerBedrockCosmetics implements LayerRenderer<AbstractClientPlayer
     public void doRenderLayer(AbstractClientPlayer entity, float limbSwing, float limbSwingAmount, float partialTicks,
                               float ageInTicks, float netHeadYaw, float headPitch, float scale) {
         if (entity.isInvisible()) return;
-        if (!entity.getName().equals(Minecraft.getMinecraft().getSession().getUsername())) return;
 
-        Cosmetics3D mod = Demise.INSTANCE.getModuleManager().getModule(Cosmetics3D.class);
-        if (mod == null || !mod.isEnabled()) return;
+        boolean isSelf = entity.getName().equals(Minecraft.getMinecraft().getSession().getUsername());
+        Cosmetics3D mod = isSelf ? Demise.INSTANCE.getModuleManager().getModule(Cosmetics3D.class) : null;
+        wtf.demise.utils.network.DemiseSyncClient.SyncedPlayer synced = isSelf
+                ? null
+                : wtf.demise.utils.network.DemiseSyncClient.getSyncedPlayer(entity);
+
+        if (isSelf && (mod == null || !mod.isEnabled())) return;
+        if (!isSelf && (synced == null || synced.cosmetics3d.isEmpty())) return;
 
         float timeSec = (System.currentTimeMillis() % 600000L) / 1000.0f;
 
         for (BedrockCosmeticsManager.Entry entry : BedrockCosmeticsManager.ENTRIES) {
-            if (!mod.isCosmeticEnabled(entry.id)) continue;
+            boolean enabled = isSelf ? mod.isCosmeticEnabled(entry.id) : synced.cosmetics3d.contains(entry.id);
+            if (!enabled) continue;
 
             BedrockModel model = BedrockCosmeticsManager.getModel(entry);
             if (model == null) continue;
