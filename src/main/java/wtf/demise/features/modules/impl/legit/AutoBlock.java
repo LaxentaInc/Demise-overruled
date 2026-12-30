@@ -5,10 +5,12 @@ import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemSword;
+import net.minecraft.network.play.server.S08PacketPlayerPosLook;
 import net.minecraft.util.MathHelper;
 import org.lwjglx.input.Mouse;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.misc.TickEvent;
+import wtf.demise.events.impl.packet.PacketEvent;
 import wtf.demise.events.impl.player.AttackEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
@@ -26,17 +28,39 @@ public class AutoBlock extends Module {
     private final SliderValue imperfection = new SliderValue("Imperfection (%)", 15.0f, 0.0f, 50.0f, 5.0f, this);
     private final BoolValue pingAware = new BoolValue("Ping-aware timing", true, this);
     private final BoolValue onlyOnClick = new BoolValue("Only while clicking", true, this);
+    private final BoolValue quickTap = new BoolValue("Quick tap", true, this);
+    private final SliderValue quickTapChance = new SliderValue("Quick tap (%)", 60.0f, 10.0f, 100.0f, 5.0f, this, quickTap::get);
+    private final SliderValue quickTapHoldMs = new SliderValue("Quick tap hold (ms)", 22.0f, 10.0f, 45.0f, 2.0f, this, quickTap::get);
+    private final SliderValue maxTapStreak = new SliderValue("Max tap streak", 2.0f, 1.0f, 5.0f, 1.0f, this, quickTap::get);
+    private final BoolValue setbackBackoff = new BoolValue("Setback backoff", true, this, quickTap::get);
 
     private boolean blocking = false;
     private boolean pendingBlock = false;
+    private boolean currentIsQuickTap = false;
+    private int tapStreak = 0;
     private long blockStartAt = 0L;
     private long blockEndAt = 0L;
     private long nextAllowedAt = 0L;
+    private long quickTapBackoffUntil = 0L;
 
     @Override
     public void onDisable() {
         releaseBlockKey();
         pendingBlock = false;
+        currentIsQuickTap = false;
+        tapStreak = 0;
+    }
+
+    @EventTarget
+    public void onPacket(PacketEvent e) {
+        if (!setbackBackoff.get() || mc.thePlayer == null) {
+            return;
+        }
+        // back off from 1-tick taps if the server sends a position setback
+        if (e.getPacket() instanceof S08PacketPlayerPosLook) {
+            quickTapBackoffUntil = System.currentTimeMillis() + 3500L;
+            tapStreak = 0;
+        }
     }
 
     @EventTarget
@@ -65,15 +89,20 @@ public class AutoBlock extends Module {
 
         // occasional intentional skip so blockhit rhythm is never 100% mechanical
         if (ThreadLocalRandom.current().nextDouble() < (imperfection.get() / 100.0)) {
+            tapStreak = 0;
             nextAllowedAt = now + (long) cooldownMs.get();
             return;
         }
 
-        long preDelay = ThreadLocalRandom.current().nextLong(12L, 38L);
+        currentIsQuickTap = shouldUseQuickTap(now);
+        long preDelay = currentIsQuickTap
+                ? ThreadLocalRandom.current().nextLong(4L, 16L)
+                : ThreadLocalRandom.current().nextLong(12L, 38L);
         if (pingAware.get()) {
             long ping = getPlayerPingMs();
             // slight offset for higher ping so the block overlaps the enemy trade window
-            preDelay += Math.min(45L, ping / 6L);
+            long maxOffset = currentIsQuickTap ? 35L : 45L;
+            preDelay += Math.min(maxOffset, ping / 6L);
         }
 
         pendingBlock = true;
@@ -85,6 +114,7 @@ public class AutoBlock extends Module {
         if (mc.thePlayer == null || mc.theWorld == null || mc.gameSettings == null) {
             blocking = false;
             pendingBlock = false;
+            currentIsQuickTap = false;
             return;
         }
 
@@ -93,6 +123,7 @@ public class AutoBlock extends Module {
                 releaseBlockKey();
             }
             pendingBlock = false;
+            currentIsQuickTap = false;
             return;
         }
 
@@ -103,18 +134,39 @@ public class AutoBlock extends Module {
             pendingBlock = false;
             blocking = true;
             KeyBinding.setKeyBindState(useKey, true);
-            blockEndAt = now + sampleDelay(holdMinMs.get(), holdMaxMs.get());
+            if (currentIsQuickTap) {
+                tapStreak++;
+                long jitteredTap = (long) quickTapHoldMs.get() + ThreadLocalRandom.current().nextLong(-3L, 5L);
+                blockEndAt = now + Math.max(10L, jitteredTap);
+            } else {
+                // normal hold resets the quick-tap streak so server violation buffers decay
+                tapStreak = 0;
+                blockEndAt = now + sampleDelay(holdMinMs.get(), holdMaxMs.get());
+            }
             return;
         }
 
         if (blocking) {
             if (now >= blockEndAt) {
                 releaseBlockKey();
-                nextAllowedAt = now + (long) cooldownMs.get() + ThreadLocalRandom.current().nextLong(0L, 65L);
+                long baseCd = currentIsQuickTap ? Math.max(50L, (long) (cooldownMs.get() * 0.65f)) : (long) cooldownMs.get();
+                long cdJitter = currentIsQuickTap ? ThreadLocalRandom.current().nextLong(0L, 35L) : ThreadLocalRandom.current().nextLong(0L, 65L);
+                nextAllowedAt = now + baseCd + cdJitter;
+                currentIsQuickTap = false;
             } else {
                 KeyBinding.setKeyBindState(useKey, true);
             }
         }
+    }
+
+    private boolean shouldUseQuickTap(long now) {
+        if (!quickTap.get() || now < quickTapBackoffUntil) {
+            return false;
+        }
+        if (tapStreak >= (int) maxTapStreak.get()) {
+            return false;
+        }
+        return ThreadLocalRandom.current().nextDouble() < (quickTapChance.get() / 100.0);
     }
 
     private void releaseBlockKey() {
