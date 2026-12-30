@@ -22,16 +22,16 @@ import java.util.concurrent.ThreadLocalRandom;
 @ModuleInfo(name = "AutoBlock", description = "Humanized ping-aware blockhitting during sword trades.")
 public class AutoBlock extends Module {
     private final SliderValue maxRange = new SliderValue("Max range", 3.6f, 2.5f, 4.5f, 0.1f, this);
-    private final SliderValue holdMinMs = new SliderValue("Block hold min (ms)", 50.0f, 25.0f, 150.0f, 5.0f, this);
-    private final SliderValue holdMaxMs = new SliderValue("Block hold max (ms)", 95.0f, 35.0f, 200.0f, 5.0f, this);
-    private final SliderValue cooldownMs = new SliderValue("Cooldown (ms)", 150.0f, 50.0f, 400.0f, 10.0f, this);
-    private final SliderValue imperfection = new SliderValue("Imperfection (%)", 15.0f, 0.0f, 50.0f, 5.0f, this);
+    private final SliderValue holdMinMs = new SliderValue("Block hold min (ms)", 32.0f, 20.0f, 150.0f, 5.0f, this);
+    private final SliderValue holdMaxMs = new SliderValue("Block hold max (ms)", 50.0f, 25.0f, 200.0f, 5.0f, this);
+    private final SliderValue cooldownMs = new SliderValue("Cooldown (ms)", 120.0f, 50.0f, 400.0f, 10.0f, this);
+    private final SliderValue imperfection = new SliderValue("Imperfection (%)", 10.0f, 0.0f, 50.0f, 5.0f, this);
     private final BoolValue pingAware = new BoolValue("Ping-aware timing", true, this);
     private final BoolValue onlyOnClick = new BoolValue("Only while clicking", true, this);
     private final BoolValue quickTap = new BoolValue("Quick tap", true, this);
-    private final SliderValue quickTapChance = new SliderValue("Quick tap (%)", 60.0f, 10.0f, 100.0f, 5.0f, this, quickTap::get);
-    private final SliderValue quickTapHoldMs = new SliderValue("Quick tap hold (ms)", 22.0f, 10.0f, 45.0f, 2.0f, this, quickTap::get);
-    private final SliderValue maxTapStreak = new SliderValue("Max tap streak", 2.0f, 1.0f, 5.0f, 1.0f, this, quickTap::get);
+    private final SliderValue quickTapChance = new SliderValue("Quick tap (%)", 90.0f, 10.0f, 100.0f, 5.0f, this, quickTap::get);
+    private final SliderValue quickTapHoldMs = new SliderValue("Quick tap hold (ms)", 18.0f, 8.0f, 45.0f, 2.0f, this, quickTap::get);
+    private final SliderValue maxTapStreak = new SliderValue("Max tap streak", 6.0f, 1.0f, 10.0f, 1.0f, this, quickTap::get);
     private final BoolValue setbackBackoff = new BoolValue("Setback backoff", true, this, quickTap::get);
 
     private boolean blocking = false;
@@ -149,8 +149,8 @@ public class AutoBlock extends Module {
         if (blocking) {
             if (now >= blockEndAt) {
                 releaseBlockKey();
-                long baseCd = currentIsQuickTap ? Math.max(50L, (long) (cooldownMs.get() * 0.65f)) : (long) cooldownMs.get();
-                long cdJitter = currentIsQuickTap ? ThreadLocalRandom.current().nextLong(0L, 35L) : ThreadLocalRandom.current().nextLong(0L, 65L);
+                long baseCd = currentIsQuickTap ? Math.max(30L, (long) (cooldownMs.get() * 0.45f)) : (long) cooldownMs.get();
+                long cdJitter = currentIsQuickTap ? ThreadLocalRandom.current().nextLong(0L, 20L) : ThreadLocalRandom.current().nextLong(0L, 30L);
                 nextAllowedAt = now + baseCd + cdJitter;
                 currentIsQuickTap = false;
             } else {
