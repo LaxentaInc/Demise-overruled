@@ -11,6 +11,7 @@ import net.minecraft.util.ResourceLocation;
 import org.lwjgl.opengl.GL11;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.render.Render3DEvent;
+import wtf.demise.events.impl.render.RenderNameTagEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.values.impl.BoolValue;
@@ -82,6 +83,17 @@ public class HeadBadge extends Module {
         g.dispose();
         crestLocation = mc.getTextureManager().getDynamicTextureLocation("demise_head_crest", new DynamicTexture(img));
         return crestLocation;
+    }
+
+    @EventTarget
+    public void onRenderNameTag(RenderNameTagEvent e) {
+        if (e.getEntity() instanceof EntityPlayer) {
+            EntityPlayer p = (EntityPlayer) e.getEntity();
+            wtf.demise.utils.network.DemiseSyncClient.SyncedPlayer sp = wtf.demise.utils.network.DemiseSyncClient.getSyncedPlayer(p);
+            if (p == mc.thePlayer || (sp != null && sp.headBadge)) {
+                e.setCancelled(true);
+            }
+        }
     }
 
     @EventTarget

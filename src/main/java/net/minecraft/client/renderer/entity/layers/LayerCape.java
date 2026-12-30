@@ -117,10 +117,11 @@ public class LayerCape implements LayerRenderer<AbstractClientPlayer> {
                 GlStateManager.rotate(-f3 / 2.0F, 0.0F, 1.0F, 0.0F);
                 GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
             }
-            boolean auroraSheet = entitylivingbaseIn.getName().equals(Minecraft.getMinecraft().getSession().getUsername())
+            boolean auroraSheet = (isSelf
                     && visualTweaks.isEnabled()
                     && visualTweaks.capeMode.is("Cosmetics")
-                    && visualTweaks.cosmeticsMode.is("winterfest_aurora");
+                    && visualTweaks.cosmeticsMode.is("winterfest_aurora"))
+                    || (hasSyncedCape && "winterfest_aurora".equals(synced.cape));
             if (auroraSheet) {
                 int frame = (int) ((System.currentTimeMillis() / 80L) % 24);
                 int colIdx = frame % 4;
