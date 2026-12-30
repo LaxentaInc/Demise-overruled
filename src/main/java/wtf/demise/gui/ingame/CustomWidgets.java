@@ -65,6 +65,14 @@ public class CustomWidgets implements InstanceAccess {
     private float interpolatedScorebgY;
     private float interpolatedScoreHeight;
     private float interpolatedScoreWidth;
+    private int cachedBgRgb = Integer.MIN_VALUE;
+    private Color cachedBgColor = new Color(0, 0, 0, 120);
+    private Color cachedBgDarkerColor = cachedBgColor.darker();
+
+    private final java.util.List<String> cachedScoreLines = new java.util.ArrayList<>();
+    private String cachedScoreTitle = "";
+    private int cachedScoreMaxWidth = 0;
+    private long lastScoreCacheMs = 0L;
 
     @EventTarget
     public void onRender2D(Render2DEvent e) {
@@ -130,14 +138,25 @@ public class CustomWidgets implements InstanceAccess {
         }
     }
 
+    private Color getCachedBgColor() {
+        int rgb = getModule(Interface.class).bgColor();
+        if (rgb != cachedBgRgb) {
+            cachedBgRgb = rgb;
+            cachedBgColor = new Color(rgb, true);
+            cachedBgDarkerColor = cachedBgColor.darker();
+        }
+        return cachedBgColor;
+    }
+
     private void drawCustomHotbar(int i) {
         float targetPos = i - 91 + SpoofSlotUtils.getSpoofedSlot() * 20;
 
         if (x == 0) x = targetPos;
         x = MathUtils.interpolate(x, targetPos, 0.25f);
 
-        RoundedUtils.drawRound(i - 91, sr.getScaledHeight() - 26, 181, 21, 7, new Color(getModule(Interface.class).bgColor(), true));
-        RoundedUtils.drawRound(x, sr.getScaledHeight() - 26, 21, 21, 7, new Color(getModule(Interface.class).bgColor(), true).darker());
+        Color bg = getCachedBgColor();
+        RoundedUtils.drawRound(i - 91, sr.getScaledHeight() - 26, 181, 21, 7, bg);
+        RoundedUtils.drawRound(x, sr.getScaledHeight() - 26, 21, 21, 7, cachedBgDarkerColor);
 
         Gui.zLevel = f;
 
@@ -384,30 +403,41 @@ public class CustomWidgets implements InstanceAccess {
         if (scoreboard == null) {
             return;
         }
-        Collection<Score> collection = scoreboard.getSortedScores(objective);
-        List<Score> list = Lists.newArrayList(Iterables.filter(collection, p_apply_1_ -> p_apply_1_.getPlayerName() != null && !p_apply_1_.getPlayerName().startsWith("#")));
 
-        if (list.size() > 15) {
-            collection = Lists.newArrayList(Iterables.skip(list, collection.size() - 15));
-        } else {
-            collection = list;
+        // refresh scoreboard string formatting, regex link replacement, and width measurement at 5hz instead of every frame
+        long now = System.currentTimeMillis();
+        if (now - lastScoreCacheMs >= 200L || cachedScoreLines.isEmpty()) {
+            lastScoreCacheMs = now;
+            cachedScoreLines.clear();
+            Collection<Score> rawScores = scoreboard.getSortedScores(objective);
+            List<Score> filtered = Lists.newArrayList(Iterables.filter(rawScores, p -> p.getPlayerName() != null && !p.getPlayerName().startsWith("#")));
+            Collection<Score> visible = filtered.size() > 15 ? Lists.newArrayList(Iterables.skip(filtered, filtered.size() - 15)) : filtered;
+
+            cachedScoreTitle = objective.getDisplayName();
+            int maxW = Fonts.interRegular.get(15).getStringWidth(cachedScoreTitle);
+            int idx = 0;
+            for (Score score : visible) {
+                idx++;
+                ScorePlayerTeam team = scoreboard.getPlayersTeam(score.getPlayerName());
+                String line = ScorePlayerTeam.formatPlayerName(team, score.getPlayerName());
+                if (idx <= 2 && (LINK_PATTERN.matcher(line).find() || line.contains("net") || line.contains("org") || line.contains("com"))) {
+                    line = "__DEMISE_BRAND__";
+                } else {
+                    maxW = Math.max(maxW, Fonts.interRegular.get(15).getStringWidth(line));
+                }
+                cachedScoreLines.add(line);
+            }
+            cachedScoreMaxWidth = maxW;
         }
 
-        int i = Fonts.interRegular.get(15).getStringWidth(objective.getDisplayName());
-
-        for (Score score : collection) {
-            ScorePlayerTeam scoreplayerteam = scoreboard.getPlayersTeam(score.getPlayerName());
-            String s = ScorePlayerTeam.formatPlayerName(scoreplayerteam, score.getPlayerName());
-            i = Math.max(i, Fonts.interRegular.get(15).getStringWidth(s));
-        }
-
-        int i1 = collection.size() * mc.fontRendererObj.FONT_HEIGHT;
+        int lineCount = cachedScoreLines.size();
+        int i = cachedScoreMaxWidth;
+        int i1 = lineCount * mc.fontRendererObj.FONT_HEIGHT;
         int j1 = scaledRes.getScaledHeight() / 2 + i1 / 3;
         int k1 = 3;
         int l1 = scaledRes.getScaledWidth() - i - k1 - 10;
-        int j = 0;
 
-        int totalHeight = collection.size() * mc.fontRendererObj.FONT_HEIGHT;
+        int totalHeight = lineCount * mc.fontRendererObj.FONT_HEIGHT;
         int topY = j1 - totalHeight;
 
         float x = l1 - 2;
@@ -434,28 +464,21 @@ public class CustomWidgets implements InstanceAccess {
         y = interpolatedScoreY;
 
         if (!shader) {
-            RoundedUtils.drawRound(x - 3, interpolatedScorebgY, interpolatedScoreWidth, interpolatedScoreHeight, 7, new Color(getModule(Interface.class).bgColor(), true));
+            RoundedUtils.drawRound(x - 3, interpolatedScorebgY, interpolatedScoreWidth, interpolatedScoreHeight, 7, getCachedBgColor());
 
-            for (Score score1 : collection) {
+            int j = 0;
+            for (String s1 : cachedScoreLines) {
                 ++j;
-
                 y -= mc.fontRendererObj.FONT_HEIGHT;
 
-                ScorePlayerTeam scoreplayerteam1 = scoreboard.getPlayersTeam(score1.getPlayerName());
-                String s1 = ScorePlayerTeam.formatPlayerName(scoreplayerteam1, score1.getPlayerName());
-
-                final Matcher linkMatcher = LINK_PATTERN.matcher(s1);
-
-                if (j <= 2 && (linkMatcher.find() || s1.contains("net") || s1.contains("org") || s1.contains("com"))) {
-                    s1 = "demise.wtf";
-                    Fonts.interRegular.get(15).drawStringWithShadow(s1, l1, y, anInterface != null ? anInterface.color(0) : -1);
+                if ("__DEMISE_BRAND__".equals(s1)) {
+                    Fonts.interRegular.get(15).drawStringWithShadow("demise.wtf", l1, y, anInterface != null ? anInterface.color(0) : -1);
                 } else {
                     Fonts.interRegular.get(15).drawStringWithShadow(s1, l1, y, -1);
                 }
 
-                if (j == collection.size()) {
-                    String s3 = objective.getDisplayName();
-                    Fonts.interRegular.get(15).drawStringWithShadow(s3, l1 + i / 2f - Fonts.interRegular.get(15).getStringWidth(s3) / 2f, y - mc.fontRendererObj.FONT_HEIGHT, -1);
+                if (j == lineCount) {
+                    Fonts.interRegular.get(15).drawStringWithShadow(cachedScoreTitle, l1 + i / 2f - Fonts.interRegular.get(15).getStringWidth(cachedScoreTitle) / 2f, y - mc.fontRendererObj.FONT_HEIGHT, -1);
                 }
             }
         } else {
