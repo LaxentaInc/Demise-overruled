@@ -90,13 +90,24 @@ public class HeadBadge extends Module {
             return;
         }
 
+        wtf.demise.utils.network.DemiseSyncClient.startIfNeeded();
+
         Freelook freelook = getModule(Freelook.class);
         boolean inThirdPerson = mc.gameSettings.thirdPersonView != 0 || (freelook != null && freelook.isActive());
-        if (!inThirdPerson && !showInFirstPerson.get()) {
-            return;
+        if (inThirdPerson || showInFirstPerson.get()) {
+            renderBadge(mc.thePlayer, e.partialTicks());
         }
 
-        renderBadge(mc.thePlayer, e.partialTicks());
+        // render badges on any other synced demise users in the same world
+        for (EntityPlayer other : mc.theWorld.playerEntities) {
+            if (other == null || other == mc.thePlayer || other.isDead || other.isInvisible()) {
+                continue;
+            }
+            wtf.demise.utils.network.DemiseSyncClient.SyncedPlayer sp = wtf.demise.utils.network.DemiseSyncClient.getSyncedPlayer(other);
+            if (sp != null && sp.headBadge) {
+                renderBadge(other, e.partialTicks());
+            }
+        }
     }
 
     private void renderBadge(EntityPlayer player, float partialTicks) {
