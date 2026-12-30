@@ -340,6 +340,9 @@ public class CustomWidgets implements InstanceAccess {
             interpolatedWidgetY = MathUtils.interpolate(interpolatedWidgetY, renderY, 0.25f);
         } else {
             interpolatedWidgetY = MathUtils.interpolate(interpolatedWidgetY, sr.getScaledHeight() + height, 0.25f);
+            if (interpolatedWidgetY >= sr.getScaledHeight() - 1.0f) {
+                return;
+            }
         }
 
         interpolatedWidgetWidth = MathUtils.interpolate(interpolatedWidgetWidth, totalWidth, 0.25f);
@@ -350,7 +353,9 @@ public class CustomWidgets implements InstanceAccess {
         if (!shader) {
             RoundedUtils.drawRound(interpolatedWidgetX, interpolatedWidgetY, interpolatedWidgetWidth, height, 7, new Color(getModule(Interface.class).bgColor(), true));
 
-            Fonts.interRegular.get(18).drawGradient(text, interpolatedWidgetX + 3 + blockWH + spacing, interpolatedWidgetY + height / 2F - Fonts.interMedium.get(18).getHeight() / 2F + 2.5f, (index) -> new Color(getModule(Interface.class).color(index)));
+            if (!text.isEmpty()) {
+                Fonts.interRegular.get(18).drawString(text, interpolatedWidgetX + 3 + blockWH + spacing, interpolatedWidgetY + height / 2F - Fonts.interMedium.get(18).getHeight() / 2F + 2.5f, getModule(Interface.class).color(0));
+            }
 
             if (SpoofSlotUtils.isSpoofing()) {
                 RenderHelper.enableGUIStandardItemLighting();
@@ -443,7 +448,7 @@ public class CustomWidgets implements InstanceAccess {
 
                 if (j <= 2 && (linkMatcher.find() || s1.contains("net") || s1.contains("org") || s1.contains("com"))) {
                     s1 = "demise.wtf";
-                    Fonts.interRegular.get(15).drawGradientWithShadow(s1, l1, y, (index) -> new Color(Demise.INSTANCE.getModuleManager().getModule(Interface.class).color(index)));
+                    Fonts.interRegular.get(15).drawStringWithShadow(s1, l1, y, anInterface != null ? anInterface.color(0) : -1);
                 } else {
                     Fonts.interRegular.get(15).drawStringWithShadow(s1, l1, y, -1);
                 }
