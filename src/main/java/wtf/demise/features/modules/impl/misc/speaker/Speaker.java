@@ -2,6 +2,7 @@ package wtf.demise.features.modules.impl.misc.speaker;
 
 import net.minecraft.network.play.server.S02PacketChat;
 import net.minecraft.network.play.server.S08PacketPlayerPosLook;
+import net.minecraft.network.play.server.S1DPacketEntityEffect;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.misc.TickEvent;
 import wtf.demise.events.impl.misc.WorldChangeEvent;
@@ -12,17 +13,18 @@ import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.SliderValue;
 
-@ModuleInfo(name = "Speaker", description = "Clinical PA speaker announcements for boot, Bedwars, combos, and kills.")
+@ModuleInfo(name = "Speaker", description = "Clinical PA speaker announcements for boot, Bedwars, tactical threats, and kills.")
 public class Speaker extends Module {
     private final SliderValue volume = new SliderValue("Volume (%)", 75.0f, 5.0f, 100.0f, 5.0f, this);
     private final BoolValue welcomeLine = new BoolValue("Welcome line", true, this);
     private final BoolValue bedwarsAlerts = new BoolValue("Bedwars alerts", true, this);
+    private final BoolValue tacticalAlerts = new BoolValue("Tactical alerts", true, this);
     private final BoolValue killCallouts = new BoolValue("Kill callouts", true, this);
-    private final BoolValue comboCallouts = new BoolValue("Combo callouts", true, this);
     private final BoolValue flagAlerts = new BoolValue("Flag alerts", false, this);
 
     private final SpeakerAudioPlayer audioPlayer = new SpeakerAudioPlayer();
     private final BedwarsMonitor bedwarsMonitor = new BedwarsMonitor();
+    private final TacticalMonitor tacticalMonitor = new TacticalMonitor();
     private final CombatTracker combatTracker = new CombatTracker();
 
     private boolean playedWelcome = false;
@@ -46,12 +48,14 @@ public class Speaker extends Module {
     public void onDisable() {
         audioPlayer.clear();
         bedwarsMonitor.reset();
+        tacticalMonitor.reset();
         combatTracker.reset();
     }
 
     @EventTarget
     public void onWorldChange(WorldChangeEvent e) {
         bedwarsMonitor.reset();
+        tacticalMonitor.reset();
         combatTracker.reset();
     }
 
@@ -72,6 +76,8 @@ public class Speaker extends Module {
                 bedwarsMonitor.onChat(chat, audioPlayer);
             }
             combatTracker.onChat(chat, audioPlayer, killCallouts.get());
+        } else if (tacticalAlerts.get() && e.getPacket() instanceof S1DPacketEntityEffect) {
+            tacticalMonitor.onEntityEffect((S1DPacketEntityEffect) e.getPacket(), audioPlayer);
         } else if (flagAlerts.get() && e.getPacket() instanceof S08PacketPlayerPosLook) {
             long now = System.currentTimeMillis();
             if (now - lastFlagAlertAt >= 5000L && mc.thePlayer != null && mc.thePlayer.ticksExisted > 40) {
@@ -89,6 +95,10 @@ public class Speaker extends Module {
             bedwarsMonitor.onTick(audioPlayer);
         }
 
-        combatTracker.onTick(audioPlayer, killCallouts.get(), comboCallouts.get());
+        if (tacticalAlerts.get()) {
+            tacticalMonitor.onTick(audioPlayer);
+        }
+
+        combatTracker.onTick(audioPlayer, killCallouts.get());
     }
 }
