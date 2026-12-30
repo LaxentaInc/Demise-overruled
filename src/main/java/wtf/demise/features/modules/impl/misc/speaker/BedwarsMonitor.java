@@ -4,10 +4,7 @@ import net.minecraft.block.BlockBed;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.network.play.server.S02PacketChat;
-import net.minecraft.scoreboard.ScoreObjective;
-import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.util.BlockPos;
-import wtf.demise.utils.player.PlayerUtils;
 
 import java.util.Locale;
 
@@ -37,7 +34,7 @@ public class BedwarsMonitor {
     }
 
     public void onChat(S02PacketChat chat, SpeakerAudioPlayer player) {
-        if (chat.getChatComponent() == null || !isInBedwarsMatch()) {
+        if (chat.getChatComponent() == null || !SpeakerContext.isInBedwarsMatch()) {
             return;
         }
         String text = chat.getChatComponent().getUnformattedText().toLowerCase(Locale.US);
@@ -56,7 +53,7 @@ public class BedwarsMonitor {
             return;
         }
 
-        if (!isInBedwarsMatch()) {
+        if (!SpeakerContext.isInBedwarsMatch()) {
             return;
         }
 
@@ -98,10 +95,7 @@ public class BedwarsMonitor {
     private boolean isEnemyNearBase(BlockPos anchor) {
         double maxDistSq = BASE_PERIMETER_RADIUS * BASE_PERIMETER_RADIUS;
         for (EntityPlayer other : mc.theWorld.playerEntities) {
-            if (other == null || other == mc.thePlayer || other.isDead || other.isInvisible()) {
-                continue;
-            }
-            if (PlayerUtils.isInTeam(other)) {
+            if (!SpeakerContext.isValidHostile(other) || other.isInvisible()) {
                 continue;
             }
             if (other.getDistanceSq(anchor) <= maxDistSq) {
@@ -129,21 +123,5 @@ public class BedwarsMonitor {
             }
         }
         return best;
-    }
-
-    private boolean isInBedwarsMatch() {
-        if (mc.theWorld == null) {
-            return false;
-        }
-        Scoreboard sb = mc.theWorld.getScoreboard();
-        if (sb == null) {
-            return false;
-        }
-        ScoreObjective obj = sb.getObjectiveInDisplaySlot(1);
-        if (obj == null || obj.getDisplayName() == null) {
-            return false;
-        }
-        String title = obj.getDisplayName().toLowerCase(Locale.US);
-        return title.contains("bedwars") || title.contains("bed wars");
     }
 }

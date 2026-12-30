@@ -7,7 +7,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.server.S1DPacketEntityEffect;
 import net.minecraft.potion.Potion;
 import net.minecraft.util.MathHelper;
-import wtf.demise.utils.player.PlayerUtils;
 
 import java.util.HashMap;
 import java.util.Iterator;
@@ -31,7 +30,7 @@ public class TacticalMonitor {
     }
 
     public void onEntityEffect(S1DPacketEntityEffect pkt, SpeakerAudioPlayer player) {
-        if (mc.thePlayer == null || mc.theWorld == null) {
+        if (mc.thePlayer == null || mc.theWorld == null || SpeakerContext.isInLobby()) {
             return;
         }
         int id = pkt.getEntityId();
@@ -42,7 +41,7 @@ public class TacticalMonitor {
             return;
         }
         EntityPlayer target = (EntityPlayer) mc.theWorld.getEntityByID(id);
-        if (PlayerUtils.isInTeam(target) || mc.thePlayer.getDistanceSqToEntity(target) > 26.0 * 26.0) {
+        if (!SpeakerContext.isValidHostile(target) || mc.thePlayer.getDistanceSqToEntity(target) > 26.0 * 26.0) {
             return;
         }
 
@@ -62,7 +61,7 @@ public class TacticalMonitor {
     }
 
     public void onTick(SpeakerAudioPlayer player) {
-        if (mc.thePlayer == null || mc.theWorld == null) {
+        if (mc.thePlayer == null || mc.theWorld == null || SpeakerContext.isInLobby()) {
             return;
         }
 
@@ -84,10 +83,7 @@ public class TacticalMonitor {
         }
 
         for (EntityPlayer other : mc.theWorld.playerEntities) {
-            if (other == null || other == mc.thePlayer || other.isDead) {
-                continue;
-            }
-            if (PlayerUtils.isInTeam(other)) {
+            if (!SpeakerContext.isValidHostile(other)) {
                 continue;
             }
 
