@@ -8,6 +8,7 @@ import wtf.demise.events.impl.misc.TickEvent;
 import wtf.demise.events.impl.misc.WorldChangeEvent;
 import wtf.demise.events.impl.packet.PacketEvent;
 import wtf.demise.events.impl.player.AttackEvent;
+import wtf.demise.events.impl.render.Render3DEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.values.impl.BoolValue;
@@ -18,6 +19,7 @@ public class Speaker extends Module {
     private final SliderValue volume = new SliderValue("Volume (%)", 75.0f, 5.0f, 100.0f, 5.0f, this);
     private final BoolValue welcomeLine = new BoolValue("Welcome line", true, this);
     private final BoolValue bedwarsAlerts = new BoolValue("Bedwars alerts", true, this);
+    private final BoolValue hiddenIntruderEsp = new BoolValue("Hidden intruder ESP", true, this, bedwarsAlerts::get);
     private final BoolValue tacticalAlerts = new BoolValue("Tactical alerts", true, this);
     private final BoolValue killCallouts = new BoolValue("Kill callouts", true, this);
     private final BoolValue flagAlerts = new BoolValue("Flag alerts", false, this);
@@ -102,5 +104,12 @@ public class Speaker extends Module {
         }
 
         combatTracker.onTick(audioPlayer, killCallouts.get());
+    }
+
+    @EventTarget
+    public void onRender3D(Render3DEvent e) {
+        if (bedwarsAlerts.get() && hiddenIntruderEsp.get()) {
+            bedwarsMonitor.renderHiddenIntruderESP(e.partialTicks());
+        }
     }
 }

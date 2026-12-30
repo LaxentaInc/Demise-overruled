@@ -4,14 +4,19 @@ import net.minecraft.block.BlockBed;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.network.play.server.S02PacketChat;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.BlockPos;
+import wtf.demise.utils.render.RenderUtils;
 
+import java.awt.*;
 import java.util.Locale;
 
-// tracks bedwars team, home bed perimeter, enemy intrusions, and bed destruction events
+// tracks bedwars team, home bed perimeter, enemy intrusions, hidden intruder esp, and bed destruction events
 public class BedwarsMonitor {
     private static final double BASE_PERIMETER_RADIUS = 18.0;
     private static final long INTRUDER_COOLDOWN_MS = 20000L;
+    private static final long INTRUDER_ESP_DURATION_MS = 15000L;
+    private static final int INTRUDER_ESP_COLOR = new Color(255, 75, 75, 115).getRGB();
 
     private final Minecraft mc = Minecraft.getMinecraft();
 
@@ -22,6 +27,8 @@ public class BedwarsMonitor {
     private boolean announcedBedBroken = false;
     private long lastIntruderAlertAt = 0L;
     private long worldEnteredAt = 0L;
+    private EntityPlayer trackedIntruder = null;
+    private long intruderEspUntil = 0L;
 
     public void reset() {
         homeBasePos = null;
@@ -31,6 +38,8 @@ public class BedwarsMonitor {
         announcedBedBroken = false;
         lastIntruderAlertAt = 0L;
         worldEnteredAt = System.currentTimeMillis();
+        trackedIntruder = null;
+        intruderEspUntil = 0L;
     }
 
     public void onChat(S02PacketChat chat, SpeakerAudioPlayer player) {
@@ -85,24 +94,56 @@ public class BedwarsMonitor {
 
         BlockPos anchor = homeBedPos != null ? homeBedPos : homeBasePos;
         if (anchor != null && now - lastIntruderAlertAt >= INTRUDER_COOLDOWN_MS) {
-            if (isEnemyNearBase(anchor)) {
+            EntityPlayer intruder = findEnemyNearBase(anchor);
+            if (intruder != null) {
                 lastIntruderAlertAt = now;
-                player.enqueue("bedwars/base_intruder.wav", false);
+                boolean hidden = intruder.isInvisible() || !mc.thePlayer.canEntityBeSeen(intruder);
+                if (hidden) {
+                    trackedIntruder = intruder;
+                    intruderEspUntil = now + INTRUDER_ESP_DURATION_MS;
+                    player.enqueue("bedwars/base_hidden_intruder.wav", false);
+                } else {
+                    player.enqueue("bedwars/base_intruder.wav", false);
+                }
             }
         }
     }
 
-    private boolean isEnemyNearBase(BlockPos anchor) {
+    public void renderHiddenIntruderESP(float partialTicks) {
+        if (trackedIntruder == null || mc.thePlayer == null || mc.theWorld == null) {
+            return;
+        }
+        if (trackedIntruder.isDead || System.currentTimeMillis() > intruderEspUntil) {
+            trackedIntruder = null;
+            return;
+        }
+
+        double ix = trackedIntruder.lastTickPosX + (trackedIntruder.posX - trackedIntruder.lastTickPosX) * partialTicks;
+        double iy = trackedIntruder.lastTickPosY + (trackedIntruder.posY - trackedIntruder.lastTickPosY) * partialTicks;
+        double iz = trackedIntruder.lastTickPosZ + (trackedIntruder.posZ - trackedIntruder.lastTickPosZ) * partialTicks;
+        double hw = trackedIntruder.width * 0.5;
+        double vx = mc.getRenderManager().viewerPosX;
+        double vy = mc.getRenderManager().viewerPosY;
+        double vz = mc.getRenderManager().viewerPosZ;
+
+        AxisAlignedBB box = new AxisAlignedBB(
+                ix - hw - vx, iy - vy, iz - hw - vz,
+                ix + hw - vx, iy + trackedIntruder.height - vy, iz + hw - vz
+        );
+        RenderUtils.drawAxisAlignedBB(box, true, true, INTRUDER_ESP_COLOR);
+    }
+
+    private EntityPlayer findEnemyNearBase(BlockPos anchor) {
         double maxDistSq = BASE_PERIMETER_RADIUS * BASE_PERIMETER_RADIUS;
         for (EntityPlayer other : mc.theWorld.playerEntities) {
-            if (!SpeakerContext.isValidHostile(other) || other.isInvisible()) {
+            if (!SpeakerContext.isValidHostile(other)) {
                 continue;
             }
             if (other.getDistanceSq(anchor) <= maxDistSq) {
-                return true;
+                return other;
             }
         }
-        return false;
+        return null;
     }
 
     private BlockPos findNearestBed(BlockPos center, int radius) {
