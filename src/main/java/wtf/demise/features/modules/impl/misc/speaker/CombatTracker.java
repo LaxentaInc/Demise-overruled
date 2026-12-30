@@ -14,7 +14,12 @@ public class CombatTracker {
     private static final String[] KILL_CLIPS = new String[]{
             "combat/kill_1.wav",
             "combat/kill_2.wav",
-            "combat/kill_3.wav"
+            "combat/kill_3.wav",
+            "combat/kill_4.wav",
+            "combat/kill_5.wav",
+            "combat/kill_6.wav",
+            "combat/kill_7.wav",
+            "combat/kill_8.wav"
     };
 
     private final Minecraft mc = Minecraft.getMinecraft();
