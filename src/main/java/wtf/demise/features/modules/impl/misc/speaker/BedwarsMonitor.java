@@ -25,6 +25,7 @@ public class BedwarsMonitor {
     private boolean bedIntact = false;
     private boolean announcedGameStart = false;
     private boolean announcedBedBroken = false;
+    private int bedMissingTicks = 0;
     private long lastIntruderAlertAt = 0L;
     private long worldEnteredAt = 0L;
     private EntityPlayer trackedIntruder = null;
@@ -36,6 +37,7 @@ public class BedwarsMonitor {
         bedIntact = false;
         announcedGameStart = false;
         announcedBedBroken = false;
+        bedMissingTicks = 0;
         lastIntruderAlertAt = 0L;
         worldEnteredAt = System.currentTimeMillis();
         trackedIntruder = null;
@@ -83,12 +85,19 @@ public class BedwarsMonitor {
         }
 
         if (homeBedPos != null && bedIntact) {
-            if (!(mc.theWorld.getBlockState(homeBedPos).getBlock() instanceof BlockBed)) {
-                bedIntact = false;
-                if (!announcedBedBroken) {
-                    announcedBedBroken = true;
-                    player.enqueue("bedwars/bed_broken.wav", true);
+            // unloaded chunks return air from getBlockState, so only check bed destruction while loaded
+            if (mc.theWorld.isBlockLoaded(homeBedPos, false)) {
+                if (mc.theWorld.getBlockState(homeBedPos).getBlock() instanceof BlockBed) {
+                    bedMissingTicks = 0;
+                } else if (++bedMissingTicks >= 3) {
+                    bedIntact = false;
+                    if (!announcedBedBroken) {
+                        announcedBedBroken = true;
+                        player.enqueue("bedwars/bed_broken.wav", true);
+                    }
                 }
+            } else {
+                bedMissingTicks = 0;
             }
         }
 
