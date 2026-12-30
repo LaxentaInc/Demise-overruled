@@ -32,7 +32,7 @@ public class ModuleManager {
             ToggleSprint.class);
 
     private static final Set<Class<? extends Module>> MOVEMENT_MODULES = Set.of(
-            AntiVoid.class, AutoBridge.class, AutoWalk.class, Fly.class, Freeze.class, InvMove.class,
+            AntiVoid.class, AutoWalk.class, Fly.class, Freeze.class, InvMove.class,
             Jesus.class, JumpDelay.class, LongJump.class, MotionModifier.class, NoFall.class, NoSlow.class, NoWeb.class,
             Phase.class, SafeWalk.class, Scaffold.class, Sneak.class, Speed.class, Sprint.class, Step.class,
             Strafe.class,

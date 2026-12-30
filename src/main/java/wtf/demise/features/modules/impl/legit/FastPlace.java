@@ -9,7 +9,6 @@ import wtf.demise.events.impl.misc.GameEvent;
 import wtf.demise.events.impl.player.MotionEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
-import wtf.demise.features.modules.impl.movement.AutoBridge;
 import wtf.demise.features.modules.impl.movement.Scaffold;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.SliderValue;
@@ -27,9 +26,7 @@ public class FastPlace extends Module {
 
     @EventTarget
     public void onGameEvent(GameEvent e) {
-        AutoBridge autoBridge = getModule(AutoBridge.class);
-        if (ignoreTickCycle.get() && !getModule(Scaffold.class).isEnabled()
-                && (autoBridge == null || !autoBridge.isActive())) {
+        if (ignoreTickCycle.get() && !getModule(Scaffold.class).isEnabled()) {
             MovingObjectPosition ray = mc.objectMouseOver;
 
             if (mc.thePlayer.getHeldItem().getItem() instanceof ItemBlock

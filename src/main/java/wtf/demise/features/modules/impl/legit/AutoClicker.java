@@ -15,7 +15,6 @@ import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.misc.TickEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
-import wtf.demise.features.modules.impl.movement.AutoBridge;
 import wtf.demise.features.modules.impl.movement.TellyBridge;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.SliderValue;
@@ -86,8 +85,7 @@ public class AutoClicker extends Module {
 
         if (left.get()) {
             TellyBridge tb = getModule(TellyBridge.class);
-            AutoBridge ab = getModule(AutoBridge.class);
-            if ((tb != null && tb.isActive()) || (ab != null && ab.isActive())) {
+            if (tb != null && tb.isActive()) {
                 return;
             }
             handleLeftClick(now);

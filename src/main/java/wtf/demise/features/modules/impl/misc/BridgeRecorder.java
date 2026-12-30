@@ -12,7 +12,6 @@ import wtf.demise.events.impl.packet.PacketEvent;
 import wtf.demise.events.impl.render.Render2DEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
-import wtf.demise.features.modules.impl.movement.AutoBridge;
 import wtf.demise.utils.misc.ChatUtils;
 
 import java.awt.Color;
@@ -23,8 +22,8 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.Locale;
 
-// lightweight jsonl telemetry recorder for autobridge and manual speed-bridging runs
-@ModuleInfo(name = "BridgeRecorder", description = "Records per-tick AutoBridge and manual bridging telemetry (phase, velocity, rotations, inputs, C08, S08) to JSONL.")
+// lightweight jsonl telemetry recorder for manual speed-bridging runs
+@ModuleInfo(name = "BridgeRecorder", description = "Records per-tick manual bridging telemetry (phase, velocity, rotations, inputs, C08, S08) to JSONL.")
 public class BridgeRecorder extends Module {
     private PrintWriter writer;
     private File logFile;
@@ -99,10 +98,9 @@ public class BridgeRecorder extends Module {
             return;
         }
 
-        AutoBridge bridge = getAutoBridge();
-        String phase = bridge != null ? bridge.getActivePhaseName() : "HUMAN";
-        String mode = bridge != null ? bridge.getSelectedModeName() : "NONE";
-        boolean diag = bridge != null && bridge.isDiagonalActive();
+        String phase = "HUMAN";
+        String mode = "NONE";
+        boolean diag = false;
 
         float yaw = mc.thePlayer.rotationYaw;
         float pitch = mc.thePlayer.rotationPitch;
@@ -159,15 +157,10 @@ public class BridgeRecorder extends Module {
         if (!isEnabled() || mc.thePlayer == null || mc.fontRendererObj == null) {
             return;
         }
-        AutoBridge bridge = getAutoBridge();
-        String phase = bridge != null ? bridge.getActivePhaseName() : "HUMAN";
+        String phase = "HUMAN";
         String hud = String.format(Locale.US, "BRIDGE REC [%s] C08: %d | S08: %d", phase, totalC08, totalS08);
         ScaledResolution sr = new ScaledResolution(mc);
         int width = mc.fontRendererObj.getStringWidth(hud);
         mc.fontRendererObj.drawStringWithShadow(hud, (sr.getScaledWidth() - width) / 2.0f, sr.getScaledHeight() - 58.0f, Color.GREEN.getRGB());
-    }
-
-    private AutoBridge getAutoBridge() {
-        return Demise.INSTANCE.getModuleManager().getModule(AutoBridge.class);
     }
 }

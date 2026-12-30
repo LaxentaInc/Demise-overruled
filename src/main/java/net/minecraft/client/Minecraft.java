@@ -107,7 +107,6 @@ import wtf.demise.events.impl.misc.StaticTickEvent;
 import wtf.demise.events.impl.misc.TickEvent;
 import wtf.demise.features.modules.impl.combat.TickBase;
 import wtf.demise.features.modules.impl.legit.HitSelect;
-import wtf.demise.features.modules.impl.movement.AutoBridge;
 import wtf.demise.gui.mainmenu.GuiMainMenu;
 import wtf.demise.utils.render.RenderUtils;
 import wtf.demise.utils.render.VideoBackground;
@@ -1575,20 +1574,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
                 this.displayGuiScreen(new GuiChat("."));
             }
 
-            AutoBridge autoBridge = Demise.INSTANCE != null && Demise.INSTANCE.getModuleManager() != null
-                    ? Demise.INSTANCE.getModuleManager().getModule(AutoBridge.class)
-                    : null;
-            boolean blockManualClicks = autoBridge != null && autoBridge.isActive();
-
-            if (blockManualClicks) {
-                // clear both queued click counts and held key states after mouse polling
-                KeyBinding.setKeyBindState(this.gameSettings.keyBindAttack.getKeyCode(), false);
-                KeyBinding.setKeyBindState(this.gameSettings.keyBindUseItem.getKeyCode(), false);
-                while (this.gameSettings.keyBindAttack.isPressed()) {
-                }
-                while (this.gameSettings.keyBindUseItem.isPressed()) {
-                }
-            } else if (this.thePlayer.isUsingItem()) {
+            if (this.thePlayer.isUsingItem()) {
                 if (!this.gameSettings.keyBindUseItem.isKeyDown()) {
                     this.playerController.onStoppedUsingItem(this.thePlayer);
                 }
