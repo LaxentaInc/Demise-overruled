@@ -33,7 +33,7 @@ public class AutoClicker extends Module {
     private final BoolValue right = new BoolValue("Right click", true, this);
     private final SliderValue rightMinCps = new SliderValue("Right min CPS", 12.0f, 1.0f, 25.0f, 0.5f, this, right::get);
     private final SliderValue rightMaxCps = new SliderValue("Right max CPS", 16.0f, 1.0f, 25.0f, 0.5f, this, right::get);
-    private final BoolValue inventoryClick = new BoolValue("Inventory click", true, this);
+    private final BoolValue inventoryClick = new BoolValue("Inventory click", false, this);
 
     private long nextLeftClickMs = 0L;
     private long nextRightClickMs = 0L;

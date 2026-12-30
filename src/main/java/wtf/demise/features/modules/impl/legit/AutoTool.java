@@ -16,8 +16,8 @@ import java.util.concurrent.ThreadLocalRandom;
 public class AutoTool extends Module {
     private final BoolValue spoof = new BoolValue("Spoof", false, this);
     private final BoolValue switchBack = new BoolValue("Switch back", true, this, () -> !spoof.get());
-    private final SliderValue switchDelay = new SliderValue("Switch delay (ms)", 55.0f, 0.0f, 200.0f, 5.0f, this);
-    private final SliderValue switchBackDelay = new SliderValue("Switch back delay (ms)", 130.0f, 0.0f, 400.0f, 10.0f, this, () -> switchBack.get() || spoof.get());
+    private final SliderValue switchDelay = new SliderValue("Switch delay (ms)", 120.0f, 0.0f, 300.0f, 5.0f, this);
+    private final SliderValue switchBackDelay = new SliderValue("Switch back delay (ms)", 180.0f, 0.0f, 400.0f, 10.0f, this, () -> switchBack.get() || spoof.get());
 
     private int oldSlot = -1;
     private boolean wasDigging = false;
