@@ -12,10 +12,10 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 
-// throttled tactical callouts for flanking enemies, invisibility, strength, and fireballs
+// throttled tactical callouts with strict deferring for invisibility, strength, and fireballs
 public class TacticalMonitor {
-    private static final long PLAYER_ALERT_COOLDOWN_MS = 25000L;
-    private static final long GLOBAL_ALERT_GAP_MS = 3500L;
+    private static final long PLAYER_ALERT_COOLDOWN_MS = 45000L;
+    private static final long GLOBAL_ALERT_GAP_MS = 10000L;
 
     private final Minecraft mc = Minecraft.getMinecraft();
     private final Map<Integer, ThreatMemory> memory = new HashMap<>();
@@ -30,7 +30,7 @@ public class TacticalMonitor {
     }
 
     public void onEntityEffect(S1DPacketEntityEffect pkt, SpeakerAudioPlayer player) {
-        if (mc.thePlayer == null || mc.theWorld == null || SpeakerContext.isInLobby()) {
+        if (mc.thePlayer == null || mc.theWorld == null || SpeakerContext.isInLobby() || player.isBusy()) {
             return;
         }
         int id = pkt.getEntityId();
@@ -61,7 +61,7 @@ public class TacticalMonitor {
     }
 
     public void onTick(SpeakerAudioPlayer player) {
-        if (mc.thePlayer == null || mc.theWorld == null || SpeakerContext.isInLobby()) {
+        if (mc.thePlayer == null || mc.theWorld == null || SpeakerContext.isInLobby() || player.isBusy()) {
             return;
         }
 
@@ -73,7 +73,6 @@ public class TacticalMonitor {
 
         long now = System.currentTimeMillis();
 
-        // prune disconnected or expired entries periodically
         Iterator<Map.Entry<Integer, ThreatMemory>> it = memory.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<Integer, ThreatMemory> entry = it.next();
@@ -94,7 +93,6 @@ public class TacticalMonitor {
 
             ThreatMemory mem = memory.computeIfAbsent(other.getEntityId(), k -> new ThreatMemory());
 
-            // 1. cloaked/invisible hostile nearby
             if (other.isInvisible() && distSq <= 22.0 * 22.0 && canAnnounce(mem.lastInvisAt, now)) {
                 mem.lastInvisAt = now;
                 lastGlobalAlertAt = now;
@@ -102,7 +100,6 @@ public class TacticalMonitor {
                 return;
             }
 
-            // 2. active strength potion nearby
             if (other.isPotionActive(Potion.damageBoost) && distSq <= 24.0 * 24.0 && canAnnounce(mem.lastStrengthAt, now)) {
                 mem.lastStrengthAt = now;
                 lastGlobalAlertAt = now;
@@ -110,21 +107,12 @@ public class TacticalMonitor {
                 return;
             }
 
-            // 3. hostile holding fireball while facing roughly toward us
             ItemStack held = other.getHeldItem();
             if (held != null && held.getItem() == Items.fire_charge && distSq <= 26.0 * 26.0
                     && isFacingPlayer(other) && canAnnounce(mem.lastFireballAt, now)) {
                 mem.lastFireballAt = now;
                 lastGlobalAlertAt = now;
                 player.enqueue("alerts/fireball.wav", false);
-                return;
-            }
-
-            // 4. flanking hostile behind the player within 12 blocks (outside fov)
-            if (distSq <= 12.0 * 12.0 && isBehindPlayer(other) && canAnnounce(mem.lastBehindAt, now)) {
-                mem.lastBehindAt = now;
-                lastGlobalAlertAt = now;
-                player.enqueue("alerts/behind.wav", false);
                 return;
             }
         }
@@ -135,12 +123,6 @@ public class TacticalMonitor {
                 && (now - lastPlayerAlertAt >= PLAYER_ALERT_COOLDOWN_MS);
     }
 
-    private boolean isBehindPlayer(EntityPlayer other) {
-        float angleToOther = (float) (MathHelper.atan2(other.posZ - mc.thePlayer.posZ, other.posX - mc.thePlayer.posX) * 180.0 / Math.PI - 90.0);
-        float diff = Math.abs(MathHelper.wrapAngleTo180_float(angleToOther - mc.thePlayer.rotationYaw));
-        return diff > 105.0f;
-    }
-
     private boolean isFacingPlayer(EntityPlayer other) {
         float angleToUs = (float) (MathHelper.atan2(mc.thePlayer.posZ - other.posZ, mc.thePlayer.posX - other.posX) * 180.0 / Math.PI - 90.0);
         float diff = Math.abs(MathHelper.wrapAngleTo180_float(angleToUs - other.rotationYawHead));
@@ -148,7 +130,6 @@ public class TacticalMonitor {
     }
 
     private static final class ThreatMemory {
-        private long lastBehindAt = 0L;
         private long lastInvisAt = 0L;
         private long lastStrengthAt = 0L;
         private long lastFireballAt = 0L;

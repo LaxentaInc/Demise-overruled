@@ -126,10 +126,8 @@ public class AutoClicker extends Module {
             return;
         }
 
-        // pause left clicks while eating, drinking, or drawing a bow, but allow sword blocking
-        boolean usingNonSword = mc.thePlayer.isUsingItem()
-                && (mc.thePlayer.getItemInUse() == null || !(mc.thePlayer.getItemInUse().getItem() instanceof ItemSword));
-        if (usingNonSword) {
+        // pause left clicks whenever using an item (including sword block) so pressTime never piles up
+        if (mc.thePlayer.isUsingItem()) {
             wasLeftDown = false;
             return;
         }
@@ -151,14 +149,15 @@ public class AutoClicker extends Module {
             nextLeftDriftMs = now + ThreadLocalRandom.current().nextLong(450L, 1100L);
         }
 
-        // queue clicks at runTick start so mouseover and c02/c0a stay tick-aligned like a real mouse
+        // queue clicks at runTick start; cap to 1 per tick below 19 cps to prevent 0ms double-clicks
+        int maxPerTick = Math.max(leftMinCps.get(), leftMaxCps.get()) >= 19.0f ? 2 : 1;
         int clicksThisTick = 0;
-        while (now >= nextLeftClickMs && clicksThisTick < 2) {
+        while (now >= nextLeftClickMs && clicksThisTick < maxPerTick) {
             KeyBinding.onTick(attackKey);
             clicksThisTick++;
             nextLeftClickMs += sampleHumanIntervalMs(leftMinCps.get(), leftMaxCps.get(), true);
         }
-        if (nextLeftClickMs < now - 100L) {
+        if (nextLeftClickMs < now - 80L) {
             nextLeftClickMs = now + sampleHumanIntervalMs(leftMinCps.get(), leftMaxCps.get(), true);
         }
     }

@@ -38,10 +38,6 @@ public class Speaker extends Module {
     public void onEnable() {
         audioPlayer.setVolumePercent(volume.get());
         audioPlayer.start();
-        if (welcomeLine.get() && !playedWelcome) {
-            playedWelcome = true;
-            audioPlayer.enqueue("boot/welcome.wav", false);
-        }
     }
 
     @Override
@@ -90,6 +86,12 @@ public class Speaker extends Module {
     @EventTarget
     public void onTick(TickEvent e) {
         audioPlayer.setVolumePercent(volume.get());
+
+        // play welcome once when the client is actually in-game or on a gui screen
+        if (welcomeLine.get() && !playedWelcome && (mc.currentScreen != null || mc.thePlayer != null)) {
+            playedWelcome = true;
+            audioPlayer.enqueue("boot/welcome.wav", false);
+        }
 
         if (bedwarsAlerts.get()) {
             bedwarsMonitor.onTick(audioPlayer);

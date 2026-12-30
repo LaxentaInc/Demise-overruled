@@ -37,6 +37,10 @@ public class SpeakerAudioPlayer {
         worker.start();
     }
 
+    public boolean isBusy() {
+        return activeClip != null || !queue.isEmpty();
+    }
+
     public void enqueue(String relativePath, boolean interruptCurrent) {
         start();
         if (interruptCurrent) {

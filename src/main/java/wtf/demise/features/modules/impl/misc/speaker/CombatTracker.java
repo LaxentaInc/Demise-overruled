@@ -65,8 +65,10 @@ public class CombatTracker {
         }
         deathAnnounced = false;
 
-        if (killCallouts && lastTarget instanceof EntityPlayer && System.currentTimeMillis() - lastAttackAt <= 5000L) {
-            if (lastTarget.isDead || lastTarget.getHealth() <= 0.0f) {
+        if (killCallouts && !SpeakerContext.isInLobby() && mc.thePlayer.isEntityAlive()
+                && lastTarget instanceof EntityPlayer && System.currentTimeMillis() - lastAttackAt <= 5000L) {
+            // check health <= 0 specifically; entity despawn on respawn/teleport sets isDead while health > 0
+            if (lastTarget.getHealth() <= 0.0f) {
                 announceKill(player);
                 lastTarget = null;
             }
