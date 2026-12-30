@@ -340,7 +340,8 @@ public class RenderManager {
     }
 
     public boolean doRenderEntity(Entity entity, double x, double y, double z, float entityYaw, float partialTicks, boolean hideDebugBox, boolean forceRenderOutlines) {
-        if (wtf.demise.features.modules.impl.misc.FPSBoost.shouldCullEntity(entity, this.livingPlayer)) {
+        if (entity instanceof net.minecraft.entity.item.EntityArmorStand && this.livingPlayer != null
+                && entity.getDistanceSqToEntity(this.livingPlayer) > 576.0) {
             return false;
         }
 
@@ -365,9 +366,8 @@ public class RenderManager {
                 }
 
                 try {
-                    // skip expensive ground shadow projection for non-burning armor stands or when fpsboost is active
-                    boolean skipShadow = (wtf.demise.features.modules.impl.misc.FPSBoost.active && wtf.demise.features.modules.impl.misc.FPSBoost.skipShadows)
-                            || (entity instanceof net.minecraft.entity.item.EntityArmorStand && !entity.isBurning());
+                    // skip expensive ground shadow projection for non-burning armor stands (e.g. moving decorative trains)
+                    boolean skipShadow = entity instanceof net.minecraft.entity.item.EntityArmorStand && !entity.isBurning();
                     if (!skipShadow && (forceRenderOutlines || !this.renderOutlines)) {
                         render.doRenderShadowAndFire(entity, x, y, z, entityYaw, partialTicks);
                     }
