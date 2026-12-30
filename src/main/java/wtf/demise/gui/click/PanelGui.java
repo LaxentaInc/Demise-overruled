@@ -309,9 +309,11 @@ public class PanelGui extends GuiScreen {
         }
 
         String username = mc.getSession() != null ? mc.getSession().getUsername() : "Player";
+        wtf.demise.features.modules.impl.visual.HeadBadge headBadge = Demise.INSTANCE.getModuleManager().getModule(wtf.demise.features.modules.impl.visual.HeadBadge.class);
+        boolean badgeOn = headBadge != null && headBadge.isEnabled();
         Fonts.outfitRegular.get(14.5f).drawString(username, avatarX + 26.0f, avatarY + 2.0f, TEXT_PRIMARY.getRGB());
-        RenderUtils.drawCircle(avatarX + 27.5f, avatarY + 16.5f, 0, 360, 2.0f, 0.1f, true, STATUS_GREEN.getRGB());
-        Fonts.outfitThin.get(12.5f).drawString("Online", avatarX + 33.0f, avatarY + 12.5f, TEXT_MUTED.getRGB());
+        RenderUtils.drawCircle(avatarX + 27.5f, avatarY + 16.5f, 0, 360, 2.0f, 0.1f, true, badgeOn ? STATUS_GREEN.getRGB() : TEXT_MUTED.getRGB());
+        Fonts.outfitThin.get(12.5f).drawString(badgeOn ? "Badge ON" : "Badge OFF", avatarX + 33.0f, avatarY + 12.5f, TEXT_MUTED.getRGB());
 
         // ---- content area (single scissored draw pass with mouse coords) ----
         if (selectedSearchCategory != null) {
@@ -502,6 +504,14 @@ public class PanelGui extends GuiScreen {
                     return;
                 }
                 itemY += step;
+            }
+            // clicking the profile card toggles the head badge cosmetic
+            float profileY = posY + height - 38.0f;
+            if (MouseUtils.isHovered(posX + 8.0f, profileY, SIDEBAR_WIDTH - 16.0f, 28.0f, mouseX, mouseY)) {
+                wtf.demise.features.modules.impl.visual.HeadBadge hb = Demise.INSTANCE.getModuleManager().getModule(wtf.demise.features.modules.impl.visual.HeadBadge.class);
+                if (hb != null) {
+                    hb.toggle();
+                }
             }
             return;
         }

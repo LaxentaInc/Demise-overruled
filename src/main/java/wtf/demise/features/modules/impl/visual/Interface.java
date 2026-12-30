@@ -37,7 +37,6 @@ public class Interface extends Module {
     public final MultiBoolValue elements = new MultiBoolValue("Elements", Arrays.asList(
             new BoolValue("Watermark", true),
             new BoolValue("Stats pill", true),
-            new BoolValue("Head badge", true),
             new BoolValue("Module list", true),
             new BoolValue("Armor", true),
             new BoolValue("Potion HUD", false),
@@ -140,17 +139,6 @@ public class Interface extends Module {
         }
     }
 
-    @EventTarget
-    public void onRender3D(Render3DEvent e) {
-        if (!elements.isEnabled("Head badge") || mc.thePlayer == null || mc.theWorld == null) {
-            return;
-        }
-        // render over self in third-person (other synced client users will plug in here)
-        if (mc.gameSettings.thirdPersonView != 0) {
-            renderHeadBadge(mc.thePlayer, e.partialTicks());
-        }
-    }
-
     private void drawFastPillWatermark() {
         long now = System.currentTimeMillis();
         if (now - lastStatsUpdateMs >= 100L || cachedStatsText.isEmpty()) {
@@ -185,42 +173,6 @@ public class Interface extends Module {
         RenderUtils.drawRect(x, y, w, 0.7f, PILL_BORDER);
         RenderUtils.drawRect(x, y + h - 0.7f, w, 0.7f, PILL_BORDER);
         Fonts.interRegular.get(15).drawString(cachedStatsText, x + 7.0f, y + 4.5f, WATERMARK_MAIN);
-    }
-
-    private void renderHeadBadge(EntityPlayer player, float partialTicks) {
-        double ix = player.lastTickPosX + (player.posX - player.lastTickPosX) * partialTicks - mc.getRenderManager().viewerPosX;
-        double iy = player.lastTickPosY + (player.posY - player.lastTickPosY) * partialTicks - mc.getRenderManager().viewerPosY + player.height + 0.58;
-        double iz = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * partialTicks - mc.getRenderManager().viewerPosZ;
-
-        String label = player.getName();
-        int textW = mc.fontRendererObj.getStringWidth(label);
-        int logoW = 11;
-        int totalW = logoW + textW + 8;
-
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(ix, iy, iz);
-        GL11.glNormal3f(0.0f, 1.0f, 0.0f);
-        GlStateManager.rotate(-mc.getRenderManager().playerViewY, 0.0f, 1.0f, 0.0f);
-        GlStateManager.rotate(mc.getRenderManager().playerViewX, 1.0f, 0.0f, 0.0f);
-        GlStateManager.scale(-0.022f, -0.022f, 0.022f);
-
-        GlStateManager.disableLighting();
-        GlStateManager.depthMask(false);
-        GlStateManager.disableDepth();
-        GlStateManager.enableBlend();
-        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-
-        int left = -totalW / 2;
-        Gui.drawRect(left, -6, left + totalW, 6, PILL_BG);
-        Gui.drawRect(left, -6, left + logoW, 6, BADGE_ACCENT);
-        mc.fontRendererObj.drawString("D", left + 3, -4, -1);
-        mc.fontRendererObj.drawStringWithShadow(label, left + logoW + 4, -4, -1);
-
-        GlStateManager.enableDepth();
-        GlStateManager.depthMask(true);
-        GlStateManager.enableLighting();
-        GlStateManager.disableBlend();
-        GlStateManager.popMatrix();
     }
 
     @EventTarget

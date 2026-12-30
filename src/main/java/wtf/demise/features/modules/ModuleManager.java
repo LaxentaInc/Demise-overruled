@@ -51,7 +51,7 @@ public class ModuleManager {
 
     private static final Set<Class<? extends Module>> COSMETICS_MODULES = Set.of(
             Animations.class, Breadcrumbs.class, Cape.class, ChinaHat.class, Cosmetics3D.class, CustomSkin.class,
-            ForceDinnerbone.class, ItemPhysics.class);
+            ForceDinnerbone.class, HeadBadge.class, ItemPhysics.class);
 
     private static final Set<Class<? extends Module>> VISUAL_MODULES = Set.of(
             Atmosphere.class, BlockOverlay.class, BreakProgress.class, ChestESP.class, ClickGUI.class,
