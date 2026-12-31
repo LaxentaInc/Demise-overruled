@@ -3,7 +3,6 @@ package wtf.demise.gui.click.components.config;
 import lombok.Getter;
 import lombok.Setter;
 import wtf.demise.Demise;
-import wtf.demise.features.config.impl.ModuleConfig;
 import wtf.demise.gui.click.IComponent;
 import wtf.demise.gui.click.PanelGui;
 import wtf.demise.gui.font.Fonts;
@@ -14,116 +13,130 @@ import wtf.demise.utils.render.MouseUtils;
 import wtf.demise.utils.render.RoundedUtils;
 
 import java.awt.*;
-import java.io.File;
 import java.util.Objects;
 
 @Getter
 @Setter
 public class ConfigComponent implements IComponent {
+    private static final Color CARD_BG = new Color(250, 247, 241, 185);
+    private static final Color CARD_BG_HOVER = new Color(241, 235, 223, 215);
+    private static final Color CARD_BORDER = new Color(214, 204, 186, 175);
+    private static final Color ACTIVE_BORDER = new Color(185, 56, 41, 180);
+    private static final Color ACCENT_RED = new Color(185, 56, 41, 255);
+    private static final Color TEXT_PRIMARY = new Color(28, 25, 23, 255);
+    private static final Color TEXT_MUTED = new Color(120, 113, 108, 255);
+
     private float x, y;
     private boolean isHovered, saveHovered, deleteHovered;
-    private Color interpolatedColor = new Color(20, 20, 20, 150);
-    private Color interpolatedColor1 = new Color(0, 0, 0, 0);
+    private Color interpolatedColor = CARD_BG;
     public boolean visible;
     private float slideProgress = 0f;
-    private String name;
+    private final String name;
+    private final Runnable onListChanged;
 
-    public ConfigComponent(String name) {
+    public ConfigComponent(String name, Runnable onListChanged) {
         this.name = name;
+        this.onListChanged = onListChanged;
     }
 
     public void initCategory() {
         slideProgress = 0;
     }
 
+    private float cardWidth() {
+        return Math.max(120.0f, PanelGui.width - PanelGui.SIDEBAR_WIDTH - 20.0f);
+    }
+
     public void render(boolean shader) {
-        float width = Math.max(250.0f, PanelGui.width - 20.0f);
-        slideProgress = MathUtils.interpolate(slideProgress, visible ? 1.0f : 0.0f, 0.15f);
-        float slideOffset = (width / 6.0f) * (1.0f - slideProgress);
+        float width = cardWidth();
+        slideProgress = MathUtils.interpolate(slideProgress, visible ? 1.0f : 0.0f, 0.20f);
+        float slideOffset = (width / 10.0f) * (1.0f - slideProgress);
 
         if (!shader) {
-            if (isHovered) {
-                interpolatedColor = ColorUtils.interpolateColorC(interpolatedColor, new Color(32, 35, 42, 230), 0.15f);
-            } else {
-                interpolatedColor = ColorUtils.interpolateColorC(interpolatedColor, new Color(24, 26, 32, 190), 0.15f);
-            }
-
+            interpolatedColor = ColorUtils.interpolateColorC(interpolatedColor, isHovered ? CARD_BG_HOVER : CARD_BG, 0.2f);
             boolean isCurrent = Objects.equals(Demise.INSTANCE.getConfigManager().getCurrentConfig(), name);
-            if (isCurrent) {
-                interpolatedColor1 = ColorUtils.interpolateColorC(interpolatedColor1, new Color(40, 50, 65, 180), 0.15f);
-            } else {
-                interpolatedColor1 = ColorUtils.interpolateColorC(interpolatedColor1, new Color(0, 0, 0, 0), 0.15f);
-            }
 
-            RoundedUtils.drawRound(x + slideOffset, y, width, 32.0f, 7.0f, interpolatedColor);
-            RoundedUtils.drawRound(x + slideOffset, y, width, 32.0f, 7.0f, interpolatedColor1);
+            RoundedUtils.drawRoundOutline(x + slideOffset, y, width, 32.0f, 6.0f, 0.8f,
+                    interpolatedColor, isCurrent ? ACTIVE_BORDER : CARD_BORDER);
 
             if (isCurrent) {
-                RoundedUtils.drawRound(x + slideOffset + 2.0f, y + 6.0f, 3.0f, 20.0f, 1.5f, new Color(56, 189, 248, 240));
+                RoundedUtils.drawRound(x + slideOffset + 4.0f, y + 7.0f, 2.5f, 18.0f, 1.2f, ACCENT_RED);
             }
 
-            // crisp urbanist typography matching client watermark
-            Fonts.urbanist.get(15.0f).drawString(name, x + 12.0f + slideOffset, y + 9.0f, Color.white.getRGB());
+            float labelX = x + slideOffset + (isCurrent ? 13.0f : 10.0f);
+            Fonts.outfitRegular.get(14.5f).drawString(name, labelX, y + 7.5f, TEXT_PRIMARY.getRGB());
 
-            float saveWidth = Fonts.urbanist.get(13.0f).getStringWidth("Save") + 14.0f;
-            float deleteWidth = Fonts.urbanist.get(13.0f).getStringWidth("Delete") + 14.0f;
+            String sub = "GoodConfig".equalsIgnoreCase(name)
+                    ? "Built-in preset"
+                    : (isCurrent ? "Active config" : "Click to load");
+            Fonts.outfitThin.get(11.5f).drawString(sub, labelX, y + 19.0f, isCurrent ? ACCENT_RED.getRGB() : TEXT_MUTED.getRGB());
 
-            float deleteX = x + width - 10.0f - deleteWidth + slideOffset;
-            float saveX = deleteX - 6.0f - saveWidth;
+            boolean canDelete = !"default".equalsIgnoreCase(name);
+            float saveW = 42.0f;
+            float deleteW = canDelete ? 46.0f : 0.0f;
+            float rightEdge = x + width - 8.0f + slideOffset;
+            float deleteX = rightEdge - deleteW;
+            float saveX = canDelete ? (deleteX - 5.0f - saveW) : (rightEdge - saveW);
 
-            Color saveBg = saveHovered ? new Color(56, 189, 248, 200) : new Color(38, 42, 50, 200);
-            Color deleteBg = deleteHovered ? new Color(239, 68, 68, 200) : new Color(38, 42, 50, 200);
+            Color saveBg = saveHovered ? new Color(185, 56, 41, 35) : new Color(237, 230, 216, 180);
+            Color saveBorder = saveHovered ? ACTIVE_BORDER : CARD_BORDER;
+            RoundedUtils.drawRoundOutline(saveX, y + 7.0f, saveW, 18.0f, 4.0f, 0.8f, saveBg, saveBorder);
+            Fonts.outfitRegular.get(12.5f).drawCenteredString("Save", saveX + saveW / 2.0f, y + 11.5f,
+                    saveHovered ? ACCENT_RED.getRGB() : TEXT_PRIMARY.getRGB());
 
-            RoundedUtils.drawRound(saveX, y + 7.0f, saveWidth, 18.0f, 4.0f, saveBg);
-            Fonts.urbanist.get(13.0f).drawString("Save", saveX + 7.0f, y + 9.5f, Color.white.getRGB());
-
-            RoundedUtils.drawRound(deleteX, y + 7.0f, deleteWidth, 18.0f, 4.0f, deleteBg);
-            Fonts.urbanist.get(13.0f).drawString("Delete", deleteX + 7.0f, y + 9.5f, Color.white.getRGB());
+            if (canDelete) {
+                Color delBg = deleteHovered ? new Color(185, 56, 41, 220) : new Color(237, 230, 216, 180);
+                Color delBorder = deleteHovered ? ACCENT_RED : CARD_BORDER;
+                RoundedUtils.drawRoundOutline(deleteX, y + 7.0f, deleteW, 18.0f, 4.0f, 0.8f, delBg, delBorder);
+                Fonts.outfitRegular.get(12.5f).drawCenteredString("Delete", deleteX + deleteW / 2.0f, y + 11.5f,
+                        deleteHovered ? Color.white.getRGB() : TEXT_MUTED.getRGB());
+            }
         } else {
-            RoundedUtils.drawShaderRound(x + slideOffset, y, width, 32.0f, 7.0f, Color.black);
+            RoundedUtils.drawShaderRound(x + slideOffset, y, width, 32.0f, 6.0f, Color.black);
         }
     }
 
     @Override
     public void drawScreen(int mouseX, int mouseY) {
-        float width = Math.max(250.0f, PanelGui.width - 20.0f);
-        float slideOffset = (width / 6.0f) * (1.0f - slideProgress);
-        float saveWidth = Fonts.urbanist.get(13.0f).getStringWidth("Save") + 14.0f;
-        float deleteWidth = Fonts.urbanist.get(13.0f).getStringWidth("Delete") + 14.0f;
+        float width = cardWidth();
+        float slideOffset = (width / 10.0f) * (1.0f - slideProgress);
+        boolean canDelete = !"default".equalsIgnoreCase(name);
+        float saveW = 42.0f;
+        float deleteW = canDelete ? 46.0f : 0.0f;
+        float rightEdge = x + width - 8.0f + slideOffset;
+        float deleteX = rightEdge - deleteW;
+        float saveX = canDelete ? (deleteX - 5.0f - saveW) : (rightEdge - saveW);
 
-        float deleteX = x + width - 10.0f - deleteWidth + slideOffset;
-        float saveX = deleteX - 6.0f - saveWidth;
-
-        this.isHovered = MouseUtils.isHovered(x + slideOffset, y, saveX - (x + slideOffset), 32.0f, mouseX, mouseY);
-        this.saveHovered = MouseUtils.isHovered(saveX, y + 7.0f, saveWidth, 18.0f, mouseX, mouseY);
-        this.deleteHovered = MouseUtils.isHovered(deleteX, y + 7.0f, deleteWidth, 18.0f, mouseX, mouseY);
+        this.isHovered = MouseUtils.isHovered(x + slideOffset, y, saveX - (x + slideOffset) - 4.0f, 32.0f, mouseX, mouseY);
+        this.saveHovered = MouseUtils.isHovered(saveX, y + 7.0f, saveW, 18.0f, mouseX, mouseY);
+        this.deleteHovered = canDelete && MouseUtils.isHovered(deleteX, y + 7.0f, deleteW, 18.0f, mouseX, mouseY);
     }
 
     @Override
     public void mouseClicked(int mouseX, int mouseY, int mouseButton) {
-        if (visible && mouseButton == 0) {
-            if (isHovered) {
-                if (Demise.INSTANCE.getConfigManager().loadConfig(new ModuleConfig(name))) {
-                    Demise.INSTANCE.getConfigManager().setCurrentConfig(name);
-                    ChatUtils.sendMessageClient("Loaded config " + name);
-                } else {
-                    ChatUtils.sendMessageClient("Failed to load config " + name + "!");
-                }
-            } else if (saveHovered) {
-                if (Demise.INSTANCE.getConfigManager().saveConfig(new ModuleConfig(name))) {
-                    ChatUtils.sendMessageClient("Saved config " + name);
-                } else {
-                    ChatUtils.sendMessageClient("Failed to save config " + name + "!");
-                }
-            } else if (deleteHovered) {
-                File configFile = new File(Demise.INSTANCE.getMainDir(), name + ".json");
-                if (!configFile.exists()) {
-                    ChatUtils.sendMessageClient("Config does not exist: " + name);
-                    return;
-                }
-
-                String message = configFile.delete() ? "Removed config: " + name : "Failed to remove config: " + name;
-                ChatUtils.sendMessageClient(message);
+        if (!visible || mouseButton != 0) {
+            return;
+        }
+        if (saveHovered) {
+            if (Demise.INSTANCE.getConfigManager().saveConfigByName(name)) {
+                ChatUtils.sendMessageClient("Saved config: " + name);
+                if (onListChanged != null) onListChanged.run();
+            } else {
+                ChatUtils.sendMessageClient("Failed to save config: " + name);
+            }
+        } else if (deleteHovered) {
+            if (Demise.INSTANCE.getConfigManager().deleteConfigByName(name)) {
+                ChatUtils.sendMessageClient("Deleted config: " + name);
+                if (onListChanged != null) onListChanged.run();
+            } else {
+                ChatUtils.sendMessageClient("Failed to delete config: " + name);
+            }
+        } else if (isHovered) {
+            if (Demise.INSTANCE.getConfigManager().loadConfigByName(name)) {
+                ChatUtils.sendMessageClient("Loaded config: " + name);
+                if (onListChanged != null) onListChanged.run();
+            } else {
+                ChatUtils.sendMessageClient("Failed to load config: " + name);
             }
         }
     }

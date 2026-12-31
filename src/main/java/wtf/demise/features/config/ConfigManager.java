@@ -14,19 +14,25 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Reader;
 import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 @Getter
 public class ConfigManager {
+    private static final String BUILTIN_PRESET_NAME = "GoodConfig";
+    private static final String BUILTIN_PRESET_RESOURCE = "/assets/minecraft/demise/configs/GoodConfig.json";
+
     private final ModuleConfig setting = new ModuleConfig("default");
     private final WidgetConfig elements = new WidgetConfig("elements");
 
@@ -37,7 +43,24 @@ public class ConfigManager {
     private String currentConfig = "default";
 
     public ConfigManager() {
+        ensureBuiltInConfigs();
         loadConfigs();
+    }
+
+    // copy bundled preset configs into mainDir if not already present so every player has them ready
+    public void ensureBuiltInConfigs() {
+        File target = new File(Demise.INSTANCE.getMainDir(), BUILTIN_PRESET_NAME + ".json");
+        if (target.exists()) {
+            return;
+        }
+        try (InputStream in = ConfigManager.class.getResourceAsStream(BUILTIN_PRESET_RESOURCE)) {
+            if (in != null) {
+                Files.copy(in, target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                Demise.LOGGER.info("Installed built-in preset config: {}", BUILTIN_PRESET_NAME);
+            }
+        } catch (Exception e) {
+            Demise.LOGGER.warn("Failed to install built-in preset config: {}", BUILTIN_PRESET_NAME, e);
+        }
     }
 
     public boolean loadConfig(Config config) {
@@ -106,6 +129,66 @@ public class ConfigManager {
         }
     }
 
+    public String sanitizeConfigName(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String cleaned = raw.trim().replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (cleaned.endsWith(".json")) {
+            cleaned = cleaned.substring(0, cleaned.length() - 5);
+        }
+        if (cleaned.equalsIgnoreCase("elements")) {
+            return "";
+        }
+        return cleaned;
+    }
+
+    public boolean saveConfigByName(String rawName) {
+        String name = sanitizeConfigName(rawName);
+        if (name.isEmpty()) {
+            return false;
+        }
+        boolean saved = saveConfig(new ModuleConfig(name));
+        if (saved) {
+            currentConfig = name;
+            saveConfig(elements);
+        }
+        return saved;
+    }
+
+    public boolean loadConfigByName(String rawName) {
+        String name = sanitizeConfigName(rawName);
+        if (name.isEmpty()) {
+            return false;
+        }
+        boolean loaded = loadConfig(new ModuleConfig(name));
+        if (loaded) {
+            currentConfig = name;
+        }
+        return loaded;
+    }
+
+    public boolean deleteConfigByName(String rawName) {
+        String name = sanitizeConfigName(rawName);
+        if (name.isEmpty() || "default".equalsIgnoreCase(name)) {
+            return false;
+        }
+        File file = new File(Demise.INSTANCE.getMainDir(), name + ".json");
+        if (!file.exists()) {
+            return false;
+        }
+        boolean deleted = file.delete();
+        if (deleted && name.equalsIgnoreCase(currentConfig)) {
+            currentConfig = "default";
+        }
+        return deleted;
+    }
+
+    public boolean saveCurrentConfig() {
+        String target = (currentConfig == null || currentConfig.isEmpty()) ? "default" : currentConfig;
+        return saveConfigByName(target);
+    }
+
     public void saveConfigs() {
         if (!saveConfig(setting)) {
             Demise.LOGGER.warn("Failed to save setting config.");
@@ -131,6 +214,15 @@ public class ConfigManager {
             return List.of();
         }
 
-        return Arrays.stream(files).filter(File::isFile).map(file -> file.getName().replace(".json", "")).collect(Collectors.toList());
+        return Arrays.stream(files)
+                .filter(File::isFile)
+                .map(file -> file.getName().replace(".json", ""))
+                .filter(name -> !name.equalsIgnoreCase("elements"))
+                .sorted(Comparator.comparingInt((String n) -> {
+                    if (n.equalsIgnoreCase("default")) return 0;
+                    if (n.equalsIgnoreCase(BUILTIN_PRESET_NAME)) return 1;
+                    return 2;
+                }).thenComparing(n -> n.toLowerCase(Locale.US)))
+                .collect(Collectors.toList());
     }
 }

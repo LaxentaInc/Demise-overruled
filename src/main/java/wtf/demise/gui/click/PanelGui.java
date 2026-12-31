@@ -130,6 +130,8 @@ public class PanelGui extends GuiScreen {
     private boolean closing;
     private boolean initializedPosition;
     private long lastSaveTime;
+    private boolean showSaveModal;
+    private String saveModalInput = "";
 
     public PanelGui() {
         for (ModuleCategory category : ModuleCategory.values()) {
@@ -350,12 +352,61 @@ public class PanelGui extends GuiScreen {
         drawPill("Search", search[0], search[1], search[2], search[3],
                 selectedSearchCategory != null, selectedSearchCategory != null ? ACCENT_CYAN : null);
 
-        // ---- about dialog ----
+        // ---- about & save dialogs ----
         if (showAboutModal) {
             drawAboutModal();
+        } else if (showSaveModal) {
+            drawSaveModal(mouseX, mouseY);
         }
 
         RenderUtils.scaleEnd();
+    }
+
+    private void drawSaveModal(int mouseX, int mouseY) {
+        RoundedUtils.drawRound(posX, posY, width, height, 10.0f, new Color(28, 25, 23, 95));
+
+        String current = Demise.INSTANCE.getConfigManager().getCurrentConfig();
+        if (current == null || current.isEmpty()) current = "default";
+        boolean hasSeparateDefault = !"default".equalsIgnoreCase(current);
+
+        float modalW = 240.0f;
+        float modalH = hasSeparateDefault ? 168.0f : 138.0f;
+        float modalX = posX + (width - modalW) / 2.0f;
+        float modalY = posY + (height - modalH) / 2.0f;
+
+        RoundedUtils.drawRound(modalX - 2.0f, modalY - 2.0f, modalW + 4.0f, modalH + 4.0f, 10.0f, new Color(28, 25, 23, 35));
+        RoundedUtils.drawRoundOutline(modalX, modalY, modalW, modalH, 8.0f, 0.8f, BG_WINDOW, BORDER_WINDOW);
+
+        Fonts.outfitThin.get(12.5f).drawString("SAVE CONFIG", modalX + 16.0f, modalY + 13.0f, TEXT_MUTED.getRGB());
+        RenderUtils.drawRect(modalX + 16.0f, modalY + 29.0f, modalW - 32.0f, 1.0f, DIVIDER.getRGB());
+
+        float btnX = modalX + 16.0f;
+        float btnW = modalW - 32.0f;
+        float curY = modalY + 37.0f;
+
+        boolean curHover = MouseUtils.isHovered(btnX, curY, btnW, 22.0f, mouseX, mouseY);
+        drawPill("Save to " + current, btnX, curY, btnW, 22.0f, curHover, curHover ? ACCENT_CYAN : null);
+        curY += 28.0f;
+
+        if (hasSeparateDefault) {
+            boolean defHover = MouseUtils.isHovered(btnX, curY, btnW, 22.0f, mouseX, mouseY);
+            drawPill("Save to default", btnX, curY, btnW, 22.0f, defHover, defHover ? ACCENT_CYAN : null);
+            curY += 28.0f;
+        }
+
+        Fonts.outfitThin.get(11.5f).drawString("Or create a new config:", btnX, curY + 2.0f, TEXT_MUTED.getRGB());
+        curY += 15.0f;
+
+        RoundedUtils.drawRoundOutline(btnX, curY, btnW, 22.0f, 4.0f, 0.8f, BUTTON_BG, PILL_ACTIVE_BORDER);
+        String disp = saveModalInput.isEmpty()
+                ? "|"
+                : (saveModalInput + ((System.currentTimeMillis() / 500L) % 2 == 0 ? "|" : ""));
+        Fonts.outfitRegular.get(13.0f).drawString(disp, btnX + 7.0f, curY + 6.5f,
+                saveModalInput.isEmpty() ? TEXT_MUTED.getRGB() : TEXT_PRIMARY.getRGB());
+        curY += 27.0f;
+
+        boolean newHover = MouseUtils.isHovered(btnX, curY, btnW, 22.0f, mouseX, mouseY);
+        drawPill("Save as New", btnX, curY, btnW, 22.0f, newHover, ACCENT_CYAN);
     }
 
     /**
@@ -429,11 +480,68 @@ public class PanelGui extends GuiScreen {
             return;
         }
 
-        // save button
+        // while the save dialog is open it captures all clicks
+        if (showSaveModal) {
+            String current = Demise.INSTANCE.getConfigManager().getCurrentConfig();
+            if (current == null || current.isEmpty()) current = "default";
+            boolean hasSeparateDefault = !"default".equalsIgnoreCase(current);
+
+            float modalW = 240.0f;
+            float modalH = hasSeparateDefault ? 168.0f : 138.0f;
+            float modalX = posX + (width - modalW) / 2.0f;
+            float modalY = posY + (height - modalH) / 2.0f;
+            if (!MouseUtils.isHovered(modalX, modalY, modalW, modalH, mouseX, mouseY)) {
+                showSaveModal = false;
+                return;
+            }
+
+            float btnX = modalX + 16.0f;
+            float btnW = modalW - 32.0f;
+            float curY = modalY + 37.0f;
+
+            if (MouseUtils.isHovered(btnX, curY, btnW, 22.0f, mouseX, mouseY)) {
+                Demise.INSTANCE.getConfigManager().saveConfigByName(current);
+                lastSaveTime = System.currentTimeMillis();
+                configCategoryComponent.initGui();
+                wtf.demise.utils.misc.ChatUtils.sendMessageClient("Saved config: " + current);
+                showSaveModal = false;
+                return;
+            }
+            curY += 28.0f;
+
+            if (hasSeparateDefault) {
+                if (MouseUtils.isHovered(btnX, curY, btnW, 22.0f, mouseX, mouseY)) {
+                    Demise.INSTANCE.getConfigManager().saveConfigByName("default");
+                    lastSaveTime = System.currentTimeMillis();
+                    configCategoryComponent.initGui();
+                    wtf.demise.utils.misc.ChatUtils.sendMessageClient("Saved config: default");
+                    showSaveModal = false;
+                    return;
+                }
+                curY += 28.0f;
+            }
+
+            curY += 15.0f + 27.0f;
+            if (MouseUtils.isHovered(btnX, curY, btnW, 22.0f, mouseX, mouseY)) {
+                String cleaned = Demise.INSTANCE.getConfigManager().sanitizeConfigName(saveModalInput);
+                if (!cleaned.isEmpty() && Demise.INSTANCE.getConfigManager().saveConfigByName(cleaned)) {
+                    lastSaveTime = System.currentTimeMillis();
+                    configCategoryComponent.initGui();
+                    wtf.demise.utils.misc.ChatUtils.sendMessageClient("Created & saved config: " + cleaned);
+                    saveModalInput = "";
+                    showSaveModal = false;
+                } else {
+                    wtf.demise.utils.misc.ChatUtils.sendMessageClient("Enter a valid config name first.");
+                }
+            }
+            return;
+        }
+
+        // save button opens the save choice modal
         float[] save = saveButtonRect();
         if (MouseUtils.isHovered(save[0], save[1], save[2], save[3], mouseX, mouseY)) {
-            Demise.INSTANCE.getConfigManager().saveConfigs();
-            lastSaveTime = System.currentTimeMillis();
+            saveModalInput = "";
+            showSaveModal = true;
             return;
         }
 
@@ -557,6 +665,10 @@ public class PanelGui extends GuiScreen {
     @Override
     public void keyTyped(char typedChar, int keyCode) {
         if (keyCode == Keyboard.KEY_RSHIFT || keyCode == Keyboard.KEY_ESCAPE) {
+            if (showSaveModal) {
+                showSaveModal = false;
+                return;
+            }
             if (showAboutModal) {
                 showAboutModal = false;
                 return;
@@ -577,6 +689,26 @@ public class PanelGui extends GuiScreen {
         }
 
         if (closing) return;
+
+        if (showSaveModal) {
+            if (keyCode == Keyboard.KEY_RETURN) {
+                String cleaned = Demise.INSTANCE.getConfigManager().sanitizeConfigName(saveModalInput);
+                if (!cleaned.isEmpty() && Demise.INSTANCE.getConfigManager().saveConfigByName(cleaned)) {
+                    lastSaveTime = System.currentTimeMillis();
+                    configCategoryComponent.initGui();
+                    wtf.demise.utils.misc.ChatUtils.sendMessageClient("Created & saved config: " + cleaned);
+                    saveModalInput = "";
+                    showSaveModal = false;
+                }
+            } else if (keyCode == Keyboard.KEY_BACK) {
+                if (!saveModalInput.isEmpty()) {
+                    saveModalInput = saveModalInput.substring(0, saveModalInput.length() - 1);
+                }
+            } else if (net.minecraft.util.ChatAllowedCharacters.isAllowedCharacter(typedChar) && saveModalInput.length() < 24) {
+                saveModalInput += typedChar;
+            }
+            return;
+        }
 
         // instant type-to-search: typing any printable character or ctrl+f opens search immediately
         boolean ctrlF = GuiScreen.isCtrlKeyDown() && keyCode == Keyboard.KEY_F;

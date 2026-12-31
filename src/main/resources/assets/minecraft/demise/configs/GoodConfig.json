@@ -1,0 +1,1657 @@
+{
+  "3D Cosmetics": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Frost Comet Wings": false,
+      "Midnight Santa Hat": false,
+      "Polar Star Crown": false,
+      "Reindeer Antlers": false,
+      "Frost Halo": false,
+      "Cozy Scarf": true,
+      "Festive Fir Pack": false,
+      "Christmas Lights": true,
+      "Gift Box": false,
+      "Snowball Pet": false,
+      "Snowfall Aura": false,
+      "Cyber Rings Aura": false,
+      "Galaxy Orbit Aura": false,
+      "Rune Circle Aura": false,
+      "Sakura Whirlwind": false,
+      "Phoenix Flame Aura": false,
+      "Storm Lightning": false,
+      "Crystal Aura": false,
+      "Heart Particles": false,
+      "Sparkle Particles": false,
+      "Smoke Particles": false,
+      "Angel Halo": false,
+      "Angel Wings": false,
+      "Dark Matter Wings": false,
+      "Demon Wings": false,
+      "Bone Wings": false,
+      "Clockwork Wings": false,
+      "Thermal Wings": false,
+      "Feathered Wings I": false,
+      "Feathered Wings II": false,
+      "Feathered Wings III": false,
+      "Feathered Wings IV": false,
+      "Feathered Wings V": false,
+      "Axolotl Bucket Hat": false,
+      "Royal Crown": false,
+      "Baby Crown": false,
+      "Clockwork Hat": false,
+      "Demon Horns": false,
+      "Headband": true,
+      "Cat Ears": false,
+      "Dog Ears": false,
+      "Bunny Ears I": false,
+      "Bunny Ears II": false,
+      "Bunny Ears III": false,
+      "Hair Bow I": false,
+      "Hair Bow II": false,
+      "Hair Bow III": true,
+      "Fox Tail": false,
+      "Cat Tail": false,
+      "Dog Tail": false,
+      "Bunny Tail": false,
+      "Backpack": false,
+      "Jetpack": false,
+      "Back Sword": false,
+      "Light Sword": false,
+      "Bone Shoulder": false,
+      "Boots": false,
+      "Glove I": true,
+      "Glove II": false,
+      "Cloud Kitten Pet": false
+    }
+  },
+  "AimAssist": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Only on click": true,
+      "Weapon Only": true,
+      "Team check": true,
+      "Target ESP": false
+    }
+  },
+  "AimRecorder": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "Aimbot": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Range": 4.5,
+      "FOV": 110.0,
+      "Track speed": 0.45,
+      "Triangle scale": 0.85,
+      "Only on click": false,
+      "Weapon only": true,
+      "Show triangle": true
+    }
+  },
+  "Animations": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Block on swing": true,
+      "Block animation": "Default",
+      "Translated X": 0.0,
+      "Translated Y": 0.0,
+      "Translated Z": 0.0
+    }
+  },
+  "AnnoyUtils": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Void freeze": true,
+      "Y level": -10.0,
+      "Anti death": true,
+      "Health to quit": 0.0
+    }
+  },
+  "AntiBot": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Options": ""
+    }
+  },
+  "AntiFlag": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "AntiVoid": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Collide",
+      "Min fall distance": 3.0
+    }
+  },
+  "Atmosphere": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Time Editor": true,
+      "Time": 18000.0,
+      "Weather Editor": true,
+      "Weather": "Clean",
+      "World Fog": false,
+      "World Fog RGB": {
+        "RGB": -1,
+        "Alpha": 1.0
+      }
+    }
+  },
+  "AutoBan": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "PacketFucker"
+    }
+  },
+  "AutoBlock": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "QuickTap",
+      "Max range": 3.6,
+      "Block hold min (ms)": 50.0,
+      "Block hold max (ms)": 95.0,
+      "Cooldown (ms)": 150.0,
+      "Imperfection (%)": 15.0,
+      "Ping-aware timing": true,
+      "Only while clicking": true,
+      "Quick tap (%)": 60.0,
+      "Quick tap hold (ms)": 22.0,
+      "Max tap streak": 2.0,
+      "Setback backoff": true
+    }
+  },
+  "AutoClicker": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Left click": true,
+      "Left min CPS": 10.0,
+      "Left max CPS": 17.0,
+      "Break blocks (left)": true,
+      "Right click": true,
+      "Right min CPS": 18.0,
+      "Right max CPS": 21.0,
+      "Inventory click": true
+    }
+  },
+  "AutoClutch": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Turn speed": 40.0,
+      "Reach": 4.2,
+      "Min fall distance": 0.35,
+      "Min drop distance": 2.5,
+      "Max blocks": 2.0,
+      "Place delay (ms)": 65.0,
+      "Void only": true,
+      "Auto switch": true,
+      "Switch back": true,
+      "Mouse GCD fix": true
+    }
+  },
+  "AutoHeal": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Head": true,
+      "Head health": 15.0,
+      "Min head delay": 1.0,
+      "Max head delay": 1.0,
+      "Soup": true,
+      "Soup health": 15.0,
+      "Min soup delay": 1.0,
+      "Max soup delay": 1.0,
+      "Refill": true,
+      "Open delay": 1.0,
+      "Refill delay": 1.0
+    }
+  },
+  "AutoKB": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Hits before KB (min)": 2.0,
+      "Hits before KB (max)": 3.0,
+      "Switch delay min (ms)": 55.0,
+      "Switch delay max (ms)": 110.0,
+      "Post-hit hold min (ms)": 160.0,
+      "Post-hit hold max (ms)": 240.0,
+      "Max hold timeout (ms)": 1200.0,
+      "Ping-based hold": true,
+      "Near edge/void only": true,
+      "Switch back": true
+    }
+  },
+  "AutoMeow": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Delay": 1.0,
+      "Min length": 5.0,
+      "Max length": 10.0
+    }
+  },
+  "AutoQueue": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Hypixel"
+    }
+  },
+  "AutoRegister": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Password": "FoxesAreCute",
+      "Delay": 5.0
+    }
+  },
+  "AutoRod": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Min range": 0.0,
+      "Max range": 8.0,
+      "Max delay": 100.0,
+      "Max recast delay": 100.0,
+      "Fov": 90.0,
+      "Rotate": true,
+      "Aim speed": 480.0,
+      "Aim tolerance": 3.0,
+      "Ping lead": true,
+      "Only on kill aura": false,
+      "Override kill aura rots": false,
+      "Allowed targets": "Players, Non players, Teams"
+    }
+  },
+  "AutoTool": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Spoof": false,
+      "Switch back": true,
+      "Switch delay (ms)": 55.0,
+      "Switch back delay (ms)": 130.0,
+      "Skip while hit": true
+    }
+  },
+  "AutoWalk": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Target player": false,
+      "Rotate": true,
+      "Silent": true,
+      "Extra smoothing factor": 0.15,
+      "Smooth mode": "Linear",
+      "Accelerate": false,
+      "Yaw accel factor": 0.25,
+      "Pitch accel factor": 0.25,
+      "Imperfect correlation": false,
+      "Yaw rotation speed (min)": 180.0,
+      "Yaw rotation speed (max)": 180.0,
+      "Pitch rotation speed (min)": 180.0,
+      "Pitch rotation speed (max)": 180.0,
+      "Distance based rotation speed": false,
+      "Min range": 1.5,
+      "Max range": 8.0,
+      "Decrement per cycle": 0.5,
+      "Movement correction": "None",
+      "Short stop": false,
+      "Duration": 50.0,
+      "Rotation diff buildup to stop": 180.0,
+      "Max threshold attempts to stop": 1.0,
+      "Allowed targets": "Players, Non players, Teams"
+    }
+  },
+  "AutoWeapon": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Switch delay min (ms)": 45.0,
+      "Switch delay max (ms)": 95.0,
+      "Switch back": false,
+      "Switch back delay (ms)": 240.0
+    }
+  },
+  "BackTrack": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Only when needed": false,
+      "Attack range": 3.0,
+      "Min range": 3.0,
+      "Max range": 6.0,
+      "Only double": true,
+      "Extra check": true,
+      "Delay ms": 50.0,
+      "Team check": false,
+      "Mode": "Box",
+      "Color": {
+        "RGB": -16777216,
+        "Alpha": 0.39215687
+      }
+    }
+  },
+  "BedBreaker": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Legit": false,
+      "Silent": true,
+      "Extra smoothing factor": 0.15,
+      "Smooth mode": "Linear",
+      "Accelerate": false,
+      "Yaw accel factor": 0.25,
+      "Pitch accel factor": 0.25,
+      "Imperfect correlation": false,
+      "Yaw rotation speed (min)": 180.0,
+      "Yaw rotation speed (max)": 180.0,
+      "Pitch rotation speed (min)": 180.0,
+      "Pitch rotation speed (max)": 180.0,
+      "Distance based rotation speed": false,
+      "Min range": 0.0,
+      "Max range": 8.0,
+      "Decrement per cycle": 0.5,
+      "Movement correction": "None",
+      "Short stop": false,
+      "Duration": 50.0,
+      "Rotation diff buildup to stop": 180.0,
+      "Max threshold attempts to stop": 1.0
+    }
+  },
+  "Blink": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Show Prev Pos": true
+    }
+  },
+  "BlockOverlay": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Outline": true,
+      "Filled": false,
+      "Sync Color": false,
+      "Color": {
+        "RGB": -1,
+        "Alpha": 1.0
+      },
+      "Interpolate": false,
+      "Interpolation Amount": 0.5
+    }
+  },
+  "BloxdPhysics": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "KeepSprint": true
+    }
+  },
+  "BowAssist": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "FOV": 45.0,
+      "Max range": 100.0,
+      "Aim speed": 220.0,
+      "Relax zone": 1.8,
+      "Hit chance": 100.0,
+      "Ping lead": true,
+      "Require LOS": true,
+      "Ignore teams": true,
+      "Ignore bots": true,
+      "Ignore invisibles": true
+    }
+  },
+  "Breadcrumbs": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Line",
+      "Time": 15.0
+    }
+  },
+  "BreakProgress": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "BridgeRecorder": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "Cape": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Cape mode": "Cosmetics",
+      "Cosmetics cape": "cape_azure_mascot",
+      "Rise cape mode": "Dogshit",
+      "Minecraft cape mode": "Prismarine",
+      "Enchanted": false,
+      "Cloth physics": true,
+      "Alternative cape physics": true,
+      "Cape tint": false,
+      "Tint color": {
+        "RGB": -1,
+        "Alpha": 1.0
+      }
+    }
+  },
+  "CheatDetector": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Checks": "Aim, Invalid interact, Motion, No fall, No slow, Omni sprint, Scaffold, Velocity, Legit scaffold",
+      "Check self": false,
+      "Alert Cooldown": 1000.0
+    }
+  },
+  "ChestESP": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "3D",
+      "Outline": false,
+      "Filled": true,
+      "Sync Color": false,
+      "Color": {
+        "RGB": -1,
+        "Alpha": 0.5019608
+      }
+    }
+  },
+  "ChinaHat": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Quality": "Smooth",
+      "Show in First Person": false,
+      "Rotate": false
+    }
+  },
+  "ClickGUI": {
+    "State": false,
+    "Key": 54,
+    "Hidden": false,
+    "Values": {}
+  },
+  "ClientSpoofer": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Lunar",
+      "Custom name": "A client"
+    }
+  },
+  "ClutchTimer": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Timer speed": 0.33,
+      "Min drop distance": 2.0,
+      "Min fall distance": 0.2,
+      "Sync placement": true,
+      "Fast place": true,
+      "Void only": true
+    }
+  },
+  "CombatRecorder": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "ComboOneHit": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Packets": 50.0
+    }
+  },
+  "Crasher": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "Criticals": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Jump",
+      "Static offset": false,
+      "Stop XZ on hit": true,
+      "Tick delay": 9.0
+    }
+  },
+  "CustomSkin": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Slim": true,
+      "Custom URL": false,
+      "Skin": "GommeHD",
+      "URL": "https://s.namemc.com/i/afd98273bb9a8b69.png"
+    }
+  },
+  "CustomWidgets": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Hotbar": true,
+      "Scoreboard": true,
+      "Chat": true,
+      "Inventory": false
+    }
+  },
+  "Disabler": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Options": "",
+      "Sprint": false,
+      "Reach": false,
+      "Auto clicker": false
+    }
+  },
+  "ExplosionBlock": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "TNT": true,
+      "TNT Range": 4.0,
+      "TNT Fuse": 5.0,
+      "Creeper": true,
+      "Creeper Range": 4.0,
+      "Creeper Fuse": 5.0,
+      "Spoof": false
+    }
+  },
+  "FakeLag": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Hold window (ms)": 180.0,
+      "Release pace (ms)": 14.0,
+      "Display real pos": true
+    }
+  },
+  "FastBow": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Speed": 32.0,
+      "Trigger (hood bypass)": true
+    }
+  },
+  "FastBreak": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Legit": true,
+      "Speed": 0.5
+    }
+  },
+  "FastPlace": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Right click delay": 1.0,
+      "Ignore tick cycle": false,
+      "Frame delay": 0.0,
+      "Swing": true
+    }
+  },
+  "FastUse": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Vanilla",
+      "Packets": 32.0,
+      "Timer": 1.0
+    }
+  },
+  "FlagDetector": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "Fly": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Vanilla",
+      "Speed": 1.5
+    }
+  },
+  "ForceDinnerbone": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "FreeCam": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Fly": true,
+      "Fly Speed": 1.0,
+      "No clip": true
+    }
+  },
+  "Freelook": {
+    "State": true,
+    "Key": 29,
+    "Hidden": false,
+    "Values": {}
+  },
+  "Freeze": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "FullBright": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Gamma"
+    }
+  },
+  "Gambling": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Bet Amount": 100.0,
+      "Bet (this is a button btw)": false
+    }
+  },
+  "HeadBadge": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Animate float \u0026 glow": true,
+      "Show in first person": false
+    }
+  },
+  "HitBox": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Expand": 0.5
+    }
+  },
+  "HitSelect": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Max wait ticks": 10.0,
+      "Engage range": 3.5,
+      "Health threshold": 16.0,
+      "Combo pacing": true,
+      "W-Tap on retaliate": true,
+      "Team check": false
+    }
+  },
+  "InfAura": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Attack delay": 50.0,
+      "Range": 500.0
+    }
+  },
+  "InputFix": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "Interface": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Elements": "Keystrokes",
+      "Watermark mode": "Text",
+      "Hide render": true,
+      "Notification sounds": true,
+      "Color mode": "Cotton candy",
+      "Fade speed": 1.0,
+      "Background style": "Transparent",
+      "Background color": {
+        "RGB": -15395563,
+        "Alpha": 1.0
+      },
+      "Chat combine": true,
+      "funy": false
+    }
+  },
+  "InvMove": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Safe": false
+    }
+  },
+  "InventorySync": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "Item Physics": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Rotation speed": 2.0
+    }
+  },
+  "ItemESP": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "Jesus": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Solid"
+    }
+  },
+  "JumpDelay": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Jump delay": 0.0
+    }
+  },
+  "JumpReset": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Chance": 80.0,
+      "Cooldown (Ticks)": 10.0,
+      "Reaction variance (0-1t)": true,
+      "Only moving forward": true,
+      "Combo jumps": false
+    }
+  },
+  "JumpResetRecorder": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "KeepSprint": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Smart",
+      "Motion": 0.6,
+      "HurtTime": 7.0,
+      "Sprint": true
+    }
+  },
+  "KillAura": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Attack range": 3.0,
+      "Search range": 4.0,
+      "Click mode": "Packet",
+      "Smart clicking": false,
+      "Force attack on BackTrack": false,
+      "Ignore blocking": true,
+      "Min CPS": 12.0,
+      "Max CPS": 16.0,
+      "1.9+ cooldown": false,
+      "Raytrace": false,
+      "Fail swing": false,
+      "Swing range": 3.5,
+      "AutoBlock": true,
+      "AutoBlock range": 3.5,
+      "AutoBlock mode": "Vanilla",
+      "Reblock ticks": 0.0,
+      "Always render blocking": false,
+      "Silent": true,
+      "Extra smoothing factor": 0.15,
+      "Smooth mode": "Linear",
+      "Accelerate": false,
+      "Yaw accel factor": 0.25,
+      "Pitch accel factor": 0.25,
+      "Imperfect correlation": false,
+      "Yaw rotation speed (min)": 180.0,
+      "Yaw rotation speed (max)": 180.0,
+      "Pitch rotation speed (min)": 180.0,
+      "Pitch rotation speed (max)": 180.0,
+      "Distance based rotation speed": false,
+      "Min range": 0.0,
+      "Max range": 8.0,
+      "Decrement per cycle": 0.5,
+      "Movement correction": "None",
+      "Short stop": false,
+      "Duration": 50.0,
+      "Rotation diff buildup to stop": 180.0,
+      "Max threshold attempts to stop": 1.0,
+      "Aim position": "Straight",
+      "Set min aim point": true,
+      "Y trim": 0.0,
+      "Rotation prediction": false,
+      "Predict ticks": 2.0,
+      "Normal target pos offset": 0.0,
+      "Static miss offset": true,
+      "Miss target pos offset": 0.0,
+      "Min miss offset": 0.0,
+      "max miss offset": 0.0,
+      "Miss offset lerp": 0.1,
+      "Delayed target pos": false,
+      "Delay updates": 1.0,
+      "Delay on hurtTime": true,
+      "Delay hurtTime": 5.0,
+      "Offset mode": "None",
+      "Not on first hit": false,
+      "Offset chance": 75.0,
+      "Min Yaw Factor": 0.25,
+      "Max Yaw Factor": 0.25,
+      "Min Pitch Factor": 0.25,
+      "Max Pitch Factor": 0.25,
+      "Interpolate vec": false,
+      "Amount": 0.5,
+      "Static X offset": 0.0,
+      "Static Y offset": 0.0,
+      "Only update on miss": false,
+      "Only rotate on miss": false,
+      "Pause rotations in hitbox": false,
+      "Target selection mode": "Single",
+      "Target Priority": "Distance",
+      "Target Switch Delay (ms)": 500.0,
+      "Target ESP": false,
+      "Allowed targets": "Players, Non players, Teams"
+    }
+  },
+  "KillInsults": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Rise 5"
+    }
+  },
+  "LegitScaffold": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Delay": 50.0,
+      "Blocks Only": true,
+      "Directional Check": true,
+      "SafeWalk": true
+    }
+  },
+  "LegitStrafe": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Target Angle": 55.0
+    }
+  },
+  "LongJump": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Vanilla",
+      "JumpOff amount": 1.25,
+      "Vertical motion": 0.25,
+      "Horizontal motion": 0.25
+    }
+  },
+  "MainMenuOptions": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Menu button style": "Custom"
+    }
+  },
+  "Manager": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Start delay": 1.0,
+      "Auto armor": true,
+      "Min armor delay": 1.0,
+      "Max armor delay": 1.0,
+      "Sort items": true,
+      "Min sort delay": 1.0,
+      "Max sort delay": 1.0,
+      "Drop items": true,
+      "Min drop delay": 1.0,
+      "Max drop delay": 1.0
+    }
+  },
+  "MotionBlur": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Amount": 1.0
+    }
+  },
+  "MotionModifier": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Motion multi": false,
+      "On air": true,
+      "XZ multi (air tick 1)": 1.0,
+      "XZ multi (air tick 2)": 1.0,
+      "XZ multi (air tick 3)": 1.0,
+      "XZ multi (air tick 4)": 1.0,
+      "XZ multi (air tick 5)": 1.0,
+      "XZ multi (air tick 6)": 1.0,
+      "XZ multi (air tick 7)": 1.0,
+      "XZ multi (air tick 8)": 1.0,
+      "XZ multi (air tick 9)": 1.0,
+      "XZ multi (air tick 10)": 1.0,
+      "XZ multi (air tick 11)": 1.0,
+      "XZ multi (air tick 12)": 1.0,
+      "On ground": false,
+      "XZ multi (ground tick 1)": 1.0,
+      "XZ multi (ground tick 2)": 1.0,
+      "XZ multi (ground tick 3)": 1.0,
+      "XZ multi (ground tick 4)": 1.0,
+      "XZ multi (ground tick 5)": 1.0,
+      "Pulldown on air": false,
+      "Pulldown (tick 1)": 0.0,
+      "Pulldown (tick 2)": 0.0,
+      "Pulldown (tick 3)": 0.0,
+      "Pulldown (tick 4)": 0.0,
+      "Pulldown (tick 5)": 0.0,
+      "Pulldown (tick 6)": 0.0,
+      "Pulldown (tick 7)": 0.0,
+      "Pulldown (tick 8)": 0.0,
+      "Pulldown (tick 9)": 0.0,
+      "Pulldown (tick 10)": 0.0,
+      "Pulldown (tick 11)": 0.0,
+      "Pulldown (tick 12)": 0.0,
+      "Strafe": false,
+      "Strafe (tick 1)": 0.0,
+      "Strafe (tick 2)": 0.0,
+      "Strafe (tick 3)": 0.0,
+      "Strafe (tick 4)": 0.0,
+      "Strafe (tick 5)": 0.0,
+      "Strafe (tick 6)": 0.0,
+      "Strafe (tick 7)": 0.0,
+      "Strafe (tick 8)": 0.0,
+      "Strafe (tick 9)": 0.0,
+      "Strafe (tick 10)": 0.0,
+      "Strafe (tick 11)": 0.0,
+      "Strafe (tick 12)": 0.0,
+      "Auto jump": false,
+      "Jump height": 0.42,
+      "Jumpoff": 0.2,
+      "Timer": 1.0
+    }
+  },
+  "Murder Mystery": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Murderer finder": true,
+      "Announce murderer": true,
+      "Detective finder": true,
+      "ESP": true,
+      "Wallhack skin": true,
+      "Head marker": true,
+      "Tracers": true,
+      "Render dropped bow": true,
+      "Gold ESP": true,
+      "Bow aim": true,
+      "Bow aim speed": 360.0,
+      "Show names": true,
+      "Proximity alert": true,
+      "Warn nearby players": false,
+      "Warn nearby players (Russian)": false,
+      "Warn nearby players (Spanish)": false,
+      "Display HUD": false,
+      "HUD X": 78.0,
+      "HUD Y": 98.0
+    }
+  },
+  "NameTags": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Modern",
+      "Offset Y": 0.0,
+      "Tags size": 1.0,
+      "Tags health": true,
+      "Tags background": true
+    }
+  },
+  "NoFall": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Packet",
+      "Fall distance": 3.0,
+      "Max predict ticks": 5.0,
+      "Keep ticks": 2.0
+    }
+  },
+  "NoGuiClose": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Chat Only": true
+    }
+  },
+  "NoHitDelay": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "NoHurtCam": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "NoRenderOffsetReset": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "NoSlow": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Sword": false,
+      "Sword mode": "Vanilla",
+      "Sword speed": 1.0,
+      "Sword sprint": true,
+      "Consumable": false,
+      "Consumable mode": "Vanilla",
+      "Consumable speed": 1.0,
+      "Consumable sprint": true,
+      "Bow": false,
+      "Bow mode": "Vanilla",
+      "Bow speed": 1.0,
+      "Bow sprint": true,
+      "Sneak": false,
+      "Sneak mode": "Vanilla",
+      "Sneak speed": 1.0
+    }
+  },
+  "NoWeb": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Vanilla",
+      "Safe jump": true
+    }
+  },
+  "Phase": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Vanilla"
+    }
+  },
+  "PingSpoof": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Ms": 100.0
+    }
+  },
+  "PlayerESP": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Chams",
+      "Color Visible": false,
+      "Sync Color": true,
+      "Color": {
+        "RGB": -1,
+        "Alpha": 0.7058824
+      },
+      "Friend Color": true,
+      "Show Self": false,
+      "Show Invisibles": true
+    }
+  },
+  "Reach": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Min Range": 3.1,
+      "Max Range": 3.3
+    }
+  },
+  "RealLag": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Ping": 100.0
+    }
+  },
+  "RealPos": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "Regen": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Vanilla",
+      "Health": 15.0,
+      "Speed": 20.0,
+      "Delay (ticks)": 1.0
+    }
+  },
+  "Render Profiler": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "ResetVL": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Timer": 1.0
+    }
+  },
+  "Rotation": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Render Body": true,
+      "Realistic": true
+    }
+  },
+  "SafeWalk": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Held Blocks Check": true,
+      "Pitch Check": true,
+      "Min Pitch": 55.0,
+      "Max Pitch": 75.0
+    }
+  },
+  "Scaffold": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Normal",
+      "Straight telly ticks": 4.0,
+      "Diagonal telly ticks": 2.0,
+      "Rotations": "Normal",
+      "Static-ify": false,
+      "Clutch": false,
+      "Clutch criteria": "MouseOver",
+      "Clutch rotation mode": "Center",
+      "Instant rot criteria": "",
+      "Auto sneak on clutch": false,
+      "Ground ticks to sneak": 5.0,
+      "Silent": true,
+      "Extra smoothing factor": 0.15,
+      "Smooth mode": "Linear",
+      "Accelerate": false,
+      "Yaw accel factor": 0.25,
+      "Pitch accel factor": 0.25,
+      "Imperfect correlation": false,
+      "Yaw rotation speed (min)": 180.0,
+      "Yaw rotation speed (max)": 180.0,
+      "Pitch rotation speed (min)": 180.0,
+      "Pitch rotation speed (max)": 180.0,
+      "Distance based rotation speed": false,
+      "Min range": 0.0,
+      "Max range": 8.0,
+      "Decrement per cycle": 0.5,
+      "Movement correction": "None",
+      "Short stop": false,
+      "Duration": 50.0,
+      "Rotation diff buildup to stop": 180.0,
+      "Max threshold attempts to stop": 1.0,
+      "Sprint mode": "Normal",
+      "Speed mode": "None",
+      "Addons": "Swing, RayTrace",
+      "Strict rayTrace": false,
+      "Blocks to jump": 6.0,
+      "Only straight": true,
+      "Blocks to sneak": 7.0,
+      "Only sneak on ground": true,
+      "Tower": "Jump",
+      "Tower move": "Jump",
+      "PullDown motion": 0.95
+    }
+  },
+  "Shaders": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Blur": false,
+      "Shadow": false,
+      "Bloom": false,
+      "Sync bloom color": true,
+      "Bloom color": {
+        "RGB": -16711681,
+        "Alpha": 1.0
+      }
+    }
+  },
+  "Sneak": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Legit"
+    }
+  },
+  "Spammer": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "String": "hi",
+      "Delay": 5.0
+    }
+  },
+  "Speaker": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Volume (%)": 60.0,
+      "Welcome line": true,
+      "Bedwars alerts": true,
+      "Hidden intruder ESP": true,
+      "Tactical alerts": true,
+      "Kill callouts": true,
+      "Flag alerts": true
+    }
+  },
+  "Speed": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Intave",
+      "Abide friction": true,
+      "Speed": 0.35,
+      "Randomize speed": 0.0,
+      "Motion multiplier": 1.0,
+      "Jump motion": 0.42,
+      "PullDown": false,
+      "PullDown tick": 2.0,
+      "PullDown motion": 0.4,
+      "Timer speed": 1.0,
+      "Timer random": 0.0,
+      "Ground strafe": true,
+      "Ground strength": 1.0,
+      "Air strafe": true,
+      "Air strength": 1.0,
+      "NCP mode": "Fast hop",
+      "Extra speed multiplier": 0.4,
+      "Verus mode": "Low",
+      "Custom gravity": false,
+      "Intave mode": "Safe",
+      "Timer": false,
+      "Boost multiplier": 1.0,
+      "BMC mode": "Low",
+      "Hop ticks": 5.0,
+      "Collide speed": 0.08,
+      "Damage boost": false,
+      "Boost speed": 0.5,
+      "Yaw offset": "Air",
+      "Min speed limiter": false,
+      "Min speed": 0.25,
+      "Move ticks for limit": 15.0,
+      "Print airTicks": false
+    }
+  },
+  "Sprint": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Omni": false,
+      "Silent": false
+    }
+  },
+  "SprintReset": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "ReSprint",
+      "Chance": 70.0,
+      "Fast": false,
+      "Min ticks": 1.0,
+      "Max ticks": 2.0,
+      "Fallback mode": "WTap",
+      "Angle diff check": false,
+      "Not while hurt": false
+    }
+  },
+  "Stealer": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Start Delay": 1.0,
+      "Close Delay": 1.0,
+      "Min Delay": 1.0,
+      "Max Delay": 1.0,
+      "Menu Check": true
+    }
+  },
+  "Step": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Vanilla",
+      "Height": 1.0,
+      "Timer": 1.0,
+      "Delay": 1000.0
+    }
+  },
+  "Strafe": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Ground": true,
+      "Ground strength": 1.0,
+      "Air": true,
+      "Air strength": 1.0
+    }
+  },
+  "TargetHud": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "TargetHUD tracking": false,
+      "ESP": false,
+      "Interpolation": 0.5,
+      "Center X": true,
+      "Offset X": 0.0,
+      "Offset Y": 100.0
+    }
+  },
+  "TargetStrafe": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Range": 1.0,
+      "Hold Jump": false,
+      "Render": true,
+      "Behind": true,
+      "Only speed": false
+    }
+  },
+  "TellyBridge": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Smooth",
+      "Hold LMB+RMB": true,
+      "Turn speed": 1650.0,
+      "Jump edge": 0.2,
+      "Aim relax": 0.45,
+      "Land pause ms": 95.0
+    }
+  },
+  "TellyRecorder": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "Test": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "ThirdPersonDistance": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Distance": 4.0
+    }
+  },
+  "TickBase": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Blatant",
+      "Max hold ms": 200.0,
+      "Pulse delay ms": 60.0,
+      "Start range": 5.0,
+      "Burst range": 3.2,
+      "Burst hits": 2.0,
+      "Hurt break": true,
+      "Team check": false,
+      "Display real pos": true,
+      "Render mode": "FakePlayer"
+    }
+  },
+  "Timer": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Speed": 0.4
+    }
+  },
+  "ToggleSprint": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "Trajectories": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "Translator": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {}
+  },
+  "TrapBlock": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Min Distance": 3.5,
+      "Max Distance": 7.0,
+      "Blocks to Place": 2.0,
+      "Cooldown (ms)": 1500.0,
+      "Team check": false
+    }
+  },
+  "Twerk": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Delay": 2.0
+    }
+  },
+  "Velocity": {
+    "State": true,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Reduce",
+      "Intave mode": "Reduce",
+      "Horizontal": 0.0,
+      "Vertical": 100.0,
+      "Chance": 73.0,
+      "Min hurtTime": 9.0,
+      "Max hurtTime": 10.0,
+      "Factor (min)": 0.6,
+      "Factor (max)": 0.6,
+      "Max attacks": 5.0,
+      "Ticks": 0.0,
+      "On swing": false
+    }
+  },
+  "ViewBobbing": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Smooth"
+    }
+  },
+  "VisualAimPoint": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Dot",
+      "Only silent": false,
+      "Not on miss": false,
+      "Size": 0.1,
+      "Custom Color": false,
+      "Color": {
+        "RGB": -1,
+        "Alpha": 1.0
+      }
+    }
+  },
+  "WallClimb": {
+    "State": false,
+    "Key": 0,
+    "Hidden": false,
+    "Values": {
+      "Mode": "Polar"
+    }
+  }
+}
