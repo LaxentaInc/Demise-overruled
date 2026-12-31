@@ -48,23 +48,11 @@ public class Velocity extends Module {
         if (onSwing.get() && !mc.thePlayer.isSwingInProgress) return;
 
         if (mc.thePlayer.maxHurtTime > 0) {
-            if (chance.get() != 100.0D && rand.nextInt(100) <= chance.get()) {
+            if (chance.get() < 100.0D && rand.nextInt(100) >= chance.get()) {
                 return;
             }
 
             switch (mode.get()) {
-                case "Normal":
-                    if (mc.thePlayer.hurtTime >= mc.thePlayer.maxHurtTime - 1) {
-                        if (horizontal.get() != 100.0D) {
-                            mc.thePlayer.motionX *= horizontal.get() / 100.0D;
-                            mc.thePlayer.motionZ *= horizontal.get() / 100.0D;
-                        }
-
-                        if (vertical.get() != 100.0D) {
-                            mc.thePlayer.motionY *= vertical.get() / 100.0D;
-                        }
-                    }
-                    break;
                 case "GrimC07":
                     if (velocity) {
                         PacketUtils.sendPacket(
@@ -90,8 +78,10 @@ public class Velocity extends Module {
                     break;
                 case "Legit":
                     if (mc.thePlayer.hurtTime != 0) {
-                        if (!attacked && sentPackets < maxAttacks.get() && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.ENTITY && !mc.thePlayer.isUsingItem()) {
-                            ChatUtils.sendMessageClient("Reduced");
+                        if (!attacked && sentPackets < maxAttacks.get()
+                                && mc.objectMouseOver != null
+                                && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.ENTITY
+                                && !mc.thePlayer.isUsingItem()) {
                             mc.clickMouse();
                             sentPackets++;
                         }
@@ -124,17 +114,21 @@ public class Velocity extends Module {
 
     @EventTarget
     public void onReceivePacket(PacketEvent e) {
-        if (e.getState() != PacketEvent.State.INCOMING) {
+        if (e.getState() != PacketEvent.State.INCOMING || mc.thePlayer == null) {
+            return;
+        }
+
+        if (chance.get() < 100.0D && rand.nextInt(100) >= chance.get()) {
             return;
         }
 
         switch (mode.get()) {
             case "Normal":
-                if (e.getPacket() instanceof S12PacketEntityVelocity packet) {
+                if (e.getPacket() instanceof S12PacketEntityVelocity packet && packet.getEntityID() == mc.thePlayer.getEntityId()) {
                     if (horizontal.get() != 100) {
                         if (horizontal.get() != 0) {
-                            packet.motionX *= (int) (horizontal.get() / 100);
-                            packet.motionZ *= (int) (horizontal.get() / 100);
+                            packet.motionX = (int) (packet.motionX * (horizontal.get() / 100.0D));
+                            packet.motionZ = (int) (packet.motionZ * (horizontal.get() / 100.0D));
                         } else {
                             packet.motionX = (int) (mc.thePlayer.motionX * 8000);
                             packet.motionZ = (int) (mc.thePlayer.motionZ * 8000);
@@ -143,7 +137,7 @@ public class Velocity extends Module {
 
                     if (vertical.get() != 100) {
                         if (vertical.get() != 0) {
-                            packet.motionY *= (int) (vertical.get() / 100);
+                            packet.motionY = (int) (packet.motionY * (vertical.get() / 100.0D));
                         } else {
                             packet.motionY = (int) (mc.thePlayer.motionY * 8000);
                         }
@@ -151,7 +145,7 @@ public class Velocity extends Module {
                 }
                 break;
             case "Cancel":
-                if (e.getPacket() instanceof S12PacketEntityVelocity) {
+                if (e.getPacket() instanceof S12PacketEntityVelocity packet && packet.getEntityID() == mc.thePlayer.getEntityId()) {
                     e.setCancelled(true);
                 }
                 break;
