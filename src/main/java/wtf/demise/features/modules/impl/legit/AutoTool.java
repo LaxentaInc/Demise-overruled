@@ -18,6 +18,7 @@ public class AutoTool extends Module {
     private final BoolValue switchBack = new BoolValue("Switch back", true, this, () -> !spoof.get());
     private final SliderValue switchDelay = new SliderValue("Switch delay (ms)", 120.0f, 0.0f, 300.0f, 5.0f, this);
     private final SliderValue switchBackDelay = new SliderValue("Switch back delay (ms)", 180.0f, 0.0f, 400.0f, 10.0f, this, () -> switchBack.get() || spoof.get());
+    private final BoolValue skipWhileHit = new BoolValue("Skip while hit", true, this);
 
     private int oldSlot = -1;
     private boolean wasDigging = false;
@@ -25,6 +26,7 @@ public class AutoTool extends Module {
     private long digStopTime = 0L;
     private long currentSwitchWait = 0L;
     private long currentBackWait = 0L;
+    private long lastHurtAt = 0L;
 
     @Override
     public void onDisable() {
@@ -46,9 +48,20 @@ public class AutoTool extends Module {
         }
 
         long now = System.currentTimeMillis();
+        if (mc.thePlayer.hurtTime > 0) {
+            lastHurtAt = now;
+        }
+        boolean inCombatGrace = skipWhileHit.get()
+                && (mc.thePlayer.hurtTime > 0 || (now - lastHurtAt) < 100L);
+
         boolean pointingAtBlock = mc.gameSettings.keyBindAttack.isKeyDown()
                 && mc.objectMouseOver != null
                 && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK;
+
+        // never interrupt active mining, only block starting a new switch during combat grace
+        if (!wasDigging && inCombatGrace) {
+            pointingAtBlock = false;
+        }
 
         int toolSlot = pointingAtBlock ? PlayerUtils.findTool(mc.objectMouseOver.getBlockPos()) : -1;
 
