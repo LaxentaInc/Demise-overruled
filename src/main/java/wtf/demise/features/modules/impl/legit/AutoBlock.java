@@ -214,6 +214,18 @@ public class AutoBlock extends Module {
         }
     }
 
+    public boolean isBlockingNow() {
+        return blocking;
+    }
+
+    public boolean isQuickTapMode() {
+        return mode.is("QuickTap");
+    }
+
+    public int getTapStreak() {
+        return tapStreak;
+    }
+
     private boolean isHoldingSword() {
         ItemStack held = mc.thePlayer.getHeldItem();
         return held != null && held.getItem() instanceof ItemSword;
