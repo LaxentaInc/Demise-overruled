@@ -207,16 +207,16 @@ public class CapeGalleryPage implements CosmeticPage {
                 GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
                 Minecraft.getMinecraft().getTextureManager().bindTexture(tex);
                 int[] grid = net.minecraft.client.renderer.entity.layers.LayerCape.detectBoundCapeGrid();
-                int cols = grid[0];
-                int rows = grid[1];
-                if (cols > 1 || rows > 1) {
-                    int totalFrames = cols * rows;
+                int sheetCols = grid[0];
+                int sheetRows = grid[1];
+                if (sheetCols > 1 || sheetRows > 1) {
+                    int totalFrames = sheetCols * sheetRows;
                     int frame = (int) ((System.currentTimeMillis() / 90L) % totalFrames);
-                    int colIdx = frame % cols;
-                    int rowIdx = frame / cols;
+                    int colIdx = frame % sheetCols;
+                    int rowIdx = frame / sheetCols;
                     Gui.drawScaledCustomSizeModalRect((int) capeDrawX, (int) capeDrawY,
                             colIdx * 64.0f + 1.0f, rowIdx * 32.0f + 1.0f, 10, 16,
-                            (int) capeDrawW, (int) capeDrawH, 64.0f * cols, 32.0f * rows);
+                            (int) capeDrawW, (int) capeDrawH, 64.0f * sheetCols, 32.0f * sheetRows);
                 } else {
                     Gui.drawScaledCustomSizeModalRect((int) capeDrawX, (int) capeDrawY, 1.0f, 1.0f, 10, 16,
                             (int) capeDrawW, (int) capeDrawH, 64.0f, 32.0f);
