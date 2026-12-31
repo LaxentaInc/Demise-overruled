@@ -23,22 +23,26 @@ public class SprintReset extends Module {
     private final ModeValue mode = new ModeValue("Mode", new String[]{"ReSprint", "WTap", "STap", "Sneak", "Block", "Packet", "LessPacket"}, "WTap", this);
     private final SliderValue chance = new SliderValue("Chance", 70, 1, 100, 1, this);
     private final BoolValue fast = new BoolValue("Fast", false, this, () -> mode.is("ReSprint"));
-    private final SliderValue minReSprintTime = new SliderValue("Min time", 40, 10, 200, 1, this, () -> mode.is("WTap") || mode.is("STap") || mode.is("Block") || mode.is("Sneak"));
-    private final SliderValue maxReSprintTime = new SliderValue("Max time", 80, 10, 200, 1, this, () -> mode.is("WTap") || mode.is("STap") || mode.is("Block") || mode.is("Sneak"));
+    private final SliderValue minTicks = new SliderValue("Min ticks", 1, 1, 4, 1, this, () -> mode.is("WTap") || mode.is("STap") || mode.is("Block") || mode.is("Sneak"));
+    private final SliderValue maxTicks = new SliderValue("Max ticks", 2, 1, 5, 1, this, () -> mode.is("WTap") || mode.is("STap") || mode.is("Block") || mode.is("Sneak"));
     private final ModeValue fallbackMode = new ModeValue("Fallback mode", new String[]{"ReSprint", "WTap", "STap", "Packet", "LessPacket"}, "WTap", this, () -> mode.is("Block"));
     private final BoolValue diffCheck = new BoolValue("Angle diff check", false, this);
     private final BoolValue notWhileHurt = new BoolValue("Not while hurt", false, this);
 
-    private final TimerUtils timer = new TimerUtils();
     private final TimerUtils combatTimer = new TimerUtils();
     private boolean isBlocking;
     private EntityLivingBase target;
-    private long currentResetDelay;
+    private int resetTicksRemaining = 0;
     private int hitCount;
 
     @Override
     public void onDisable() {
         hitCount = 0;
+        resetTicksRemaining = 0;
+        if (isBlocking && mc.gameSettings != null) {
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
+            isBlocking = false;
+        }
     }
 
     @EventTarget
@@ -79,29 +83,29 @@ public class SprintReset extends Module {
                 int effectiveChance = (hitCount <= 5) ? 100 : (int) chance.get();
 
                 if (MathUtils.randomizeInt(1, 100) <= effectiveChance) {
-                    currentResetDelay = (long) MathUtils.randomizeFloat(minReSprintTime.get(), maxReSprintTime.get());
+                    int lo = (int) Math.min(minTicks.get(), maxTicks.get());
+                    int hi = (int) Math.max(minTicks.get(), maxTicks.get());
                     switch (mode.get()) {
                         case "WTap", "STap", "Sneak":
-                            timer.reset();
+                            resetTicksRemaining = MathUtils.randomizeInt(lo, hi);
                             break;
                         case "Block":
                             if (PlayerUtils.isHoldingSword()) {
-                                timer.reset();
+                                resetTicksRemaining = MathUtils.randomizeInt(lo, hi);
                             } else {
-                                reset(true);
+                                reset(true, lo, hi);
                             }
                             break;
-                    }
-
-                    if (!mode.is("WTap") && !mode.is("STap") && !mode.is("Block") && !mode.is("Sneak")) {
-                        reset(false);
+                        default:
+                            reset(false, lo, hi);
+                            break;
                     }
                 }
             }
         }
     }
 
-    private void reset(boolean fallback) {
+    private void reset(boolean fallback, int loTicks, int hiTicks) {
         switch (fallback ? fallbackMode.get() : mode.get()) {
             case "ReSprint":
                 if (!fast.get()) {
@@ -111,7 +115,7 @@ public class SprintReset extends Module {
                 }
                 break;
             case "WTap", "STap", "Sneak":
-                timer.reset();
+                resetTicksRemaining = MathUtils.randomizeInt(loTicks, hiTicks);
                 break;
             case "Packet":
                 mc.thePlayer.sendQueue.addToSendQueue(new C0BPacketEntityAction(mc.thePlayer, C0BPacketEntityAction.Action.STOP_SPRINTING));
@@ -131,24 +135,35 @@ public class SprintReset extends Module {
     @EventTarget
     public void onGameEvent(GameEvent e) {
         if (mode.is("Block")) {
-            if (target != null) {
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), !timer.hasTimeElapsed(currentResetDelay));
-                isBlocking = !timer.hasTimeElapsed(currentResetDelay);
+            if (target != null && resetTicksRemaining > 0) {
+                int useKey = mc.gameSettings.keyBindUseItem.getKeyCode();
+                KeyBinding.setKeyBindState(useKey, true);
+                KeyBinding.onTick(useKey);
+                isBlocking = true;
             } else if (isBlocking) {
                 KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
+                isBlocking = false;
             }
         }
     }
 
     @EventTarget
     public void onMoveInput(MoveInputEvent e) {
-        if (!timer.hasTimeElapsed(currentResetDelay)) {
+        if (resetTicksRemaining > 0) {
+            resetTicksRemaining--;
             if (mode.is("WTap") || (mode.is("Block") && fallbackMode.is("WTap"))) {
                 e.setForward(0);
+                // ensure sprint actually drops on this tick so the server registers the re-sprint kb on the next hit
+                if (mc.thePlayer != null) {
+                    mc.thePlayer.setSprinting(false);
+                }
             }
 
             if (mode.is("STap") || (mode.is("Block") && fallbackMode.is("STap"))) {
                 e.setForward(-1);
+                if (mc.thePlayer != null) {
+                    mc.thePlayer.setSprinting(false);
+                }
             }
 
             if (mode.is("Sneak") || (mode.is("Block") && fallbackMode.is("Sneak"))) {
