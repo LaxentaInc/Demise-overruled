@@ -91,15 +91,18 @@ public class ConfigComponent implements IComponent {
             float saveX = canDelete ? (deleteX - 5.0f - saveW) : (rightEdge - saveW);
             float loadX = canSave ? (saveX - 5.0f - loadW) : (canDelete ? (deleteX - 5.0f - loadW) : (rightEdge - loadW));
 
+            float btnFontH = Fonts.outfitRegular.get(12.5f).getHeight();
+            float btnTextY = y + 7.0f + (18.0f - btnFontH) / 2.0f + 0.5f;
+
             Color loadBg = loadHovered ? ACCENT_RED : new Color(185, 56, 41, 210);
             RoundedUtils.drawRoundOutline(loadX, y + 7.0f, loadW, 18.0f, 4.0f, 0.8f, loadBg, ACCENT_RED);
-            Fonts.outfitRegular.get(12.5f).drawCenteredString("Load", loadX + loadW / 2.0f, y + 11.5f, Color.white.getRGB());
+            Fonts.outfitRegular.get(12.5f).drawCenteredString("Load", loadX + loadW / 2.0f, btnTextY, Color.white.getRGB());
 
             if (canSave) {
                 Color saveBg = saveHovered ? new Color(185, 56, 41, 35) : new Color(237, 230, 216, 180);
                 Color saveBorder = saveHovered ? ACTIVE_BORDER : CARD_BORDER;
                 RoundedUtils.drawRoundOutline(saveX, y + 7.0f, saveW, 18.0f, 4.0f, 0.8f, saveBg, saveBorder);
-                Fonts.outfitRegular.get(12.5f).drawCenteredString("Save", saveX + saveW / 2.0f, y + 11.5f,
+                Fonts.outfitRegular.get(12.5f).drawCenteredString("Save", saveX + saveW / 2.0f, btnTextY,
                         saveHovered ? ACCENT_RED.getRGB() : TEXT_PRIMARY.getRGB());
             }
 
@@ -107,7 +110,7 @@ public class ConfigComponent implements IComponent {
                 Color delBg = deleteHovered ? new Color(185, 56, 41, 220) : new Color(237, 230, 216, 180);
                 Color delBorder = deleteHovered ? ACCENT_RED : CARD_BORDER;
                 RoundedUtils.drawRoundOutline(deleteX, y + 7.0f, deleteW, 18.0f, 4.0f, 0.8f, delBg, delBorder);
-                Fonts.outfitRegular.get(12.5f).drawCenteredString("Delete", deleteX + deleteW / 2.0f, y + 11.5f,
+                Fonts.outfitRegular.get(12.5f).drawCenteredString("Delete", deleteX + deleteW / 2.0f, btnTextY,
                         deleteHovered ? Color.white.getRGB() : TEXT_MUTED.getRGB());
             }
         } else {

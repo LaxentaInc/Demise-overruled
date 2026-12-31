@@ -400,10 +400,11 @@ public class PanelGui extends GuiScreen {
         curY += 15.0f;
 
         RoundedUtils.drawRoundOutline(btnX, curY, btnW, 22.0f, 4.0f, 0.8f, BUTTON_BG, PILL_ACTIVE_BORDER);
+        float inputTextY = curY + (22.0f - Fonts.outfitRegular.get(13.0f).getHeight()) / 2.0f + 0.5f;
         String disp = saveModalInput.isEmpty()
                 ? "|"
                 : (saveModalInput + ((System.currentTimeMillis() / 500L) % 2 == 0 ? "|" : ""));
-        Fonts.outfitRegular.get(13.0f).drawString(disp, btnX + 7.0f, curY + 6.5f,
+        Fonts.outfitRegular.get(13.0f).drawString(disp, btnX + 7.0f, inputTextY,
                 saveModalInput.isEmpty() ? TEXT_MUTED.getRGB() : TEXT_PRIMARY.getRGB());
         curY += 27.0f;
 

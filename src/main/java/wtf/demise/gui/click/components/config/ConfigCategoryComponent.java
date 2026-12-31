@@ -100,15 +100,16 @@ public class ConfigCategoryComponent implements IComponent {
         RoundedUtils.drawRoundOutline(box[0], box[1], box[2], box[3], 5.0f, 0.8f,
                 INPUT_BG, inputFocused ? ACTIVE_BORDER : INPUT_BORDER);
 
+        float barTextY = box[1] + (box[3] - Fonts.outfitRegular.get(13.0f).getHeight()) / 2.0f + 0.5f;
         String display = newConfigName.isEmpty()
                 ? (inputFocused ? "|" : "New config name...")
                 : (newConfigName + (inputFocused && (System.currentTimeMillis() / 500L) % 2 == 0 ? "|" : ""));
-        Fonts.outfitRegular.get(13.0f).drawString(display, box[0] + 8.0f, box[1] + 7.5f,
+        Fonts.outfitRegular.get(13.0f).drawString(display, box[0] + 8.0f, barTextY,
                 newConfigName.isEmpty() ? TEXT_MUTED.getRGB() : TEXT_PRIMARY.getRGB());
 
         Color btnBg = createHovered ? ACCENT_RED : new Color(185, 56, 41, 220);
         RoundedUtils.drawRoundOutline(btn[0], btn[1], btn[2], btn[3], 5.0f, 0.8f, btnBg, ACCENT_RED);
-        Fonts.outfitRegular.get(13.0f).drawCenteredString("Create", btn[0] + btn[2] / 2.0f, btn[1] + 7.5f, Color.white.getRGB());
+        Fonts.outfitRegular.get(13.0f).drawCenteredString("Create", btn[0] + btn[2] / 2.0f, barTextY, Color.white.getRGB());
 
         float listStartY = topBarY + 30.0f;
         float viewHeight = Math.max(50.0f, PanelGui.height - PanelGui.TOP_BAR_HEIGHT - topPadding - 40.0f);
