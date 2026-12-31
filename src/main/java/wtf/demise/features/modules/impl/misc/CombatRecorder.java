@@ -29,6 +29,7 @@ import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.modules.impl.combat.AntiBot;
 import wtf.demise.features.modules.impl.legit.AutoBlock;
 import wtf.demise.utils.misc.ChatUtils;
+import wtf.demise.utils.player.PlayerUtils;
 
 import java.awt.Color;
 import java.io.BufferedWriter;
@@ -255,11 +256,18 @@ public class CombatRecorder extends Module {
 
         String oppName = opp != null ? opp.getName().replace("\"", "") : "";
         double oppDist = opp != null ? mc.thePlayer.getDistanceToEntity(opp) : -1.0;
+        double oppBoxDist = opp != null ? PlayerUtils.getDistanceToEntityBox(opp) : -1.0;
         int oppHurt = opp != null ? opp.hurtTime : 0;
         boolean oppBlocking = opp != null && opp.isBlocking();
         boolean oppUsing = opp != null && opp.isUsingItem();
         boolean oppSprint = opp != null && opp.isSprinting();
-        double oppSpd = opp != null ? Math.hypot(opp.posX - opp.lastTickPosX, opp.posZ - opp.lastTickPosZ) : 0.0;
+        boolean oppGround = opp != null && opp.onGround;
+        double oppVx = opp != null ? (opp.posX - opp.lastTickPosX) : 0.0;
+        double oppVy = opp != null ? (opp.posY - opp.lastTickPosY) : 0.0;
+        double oppVz = opp != null ? (opp.posZ - opp.lastTickPosZ) : 0.0;
+        double oppSpd = Math.hypot(oppVx, oppVz);
+        float oppYaw = opp != null ? opp.rotationYaw : 0.0f;
+        float oppPitch = opp != null ? opp.rotationPitch : 0.0f;
 
         String line = String.format(
                 Locale.US,
@@ -268,7 +276,8 @@ public class CombatRecorder extends Module {
                         + "\"mouseL\":%b,\"mouseR\":%b,\"using\":%b,\"blk\":%b,\"abOn\":%b,\"abBlk\":%b,\"abQt\":%b,\"abStk\":%d,"
                         + "\"c02\":%d,\"c0a\":%d,\"c08b\":%d,\"c07u\":%d,\"c0b\":%d,\"s08\":%d,"
                         + "\"selfHurt\":%b,\"selfDmg\":%.2f,\"selfKbH\":%.4f,\"selfKbY\":%.4f,"
-                        + "\"opp\":\"%s\",\"oppDist\":%.2f,\"oppHurt\":%d,\"oppBlk\":%b,\"oppUse\":%b,\"oppSpr\":%b,\"oppSpd\":%.4f,"
+                        + "\"opp\":\"%s\",\"oppDist\":%.2f,\"oppBox\":%.2f,\"oppHurt\":%d,\"oppBlk\":%b,\"oppUse\":%b,\"oppSpr\":%b,"
+                        + "\"oppGnd\":%b,\"oppVx\":%.4f,\"oppVy\":%.4f,\"oppVz\":%.4f,\"oppSpd\":%.4f,\"oppYaw\":%.1f,\"oppPitch\":%.1f,"
                         + "\"oppHit\":%b,\"oppKbH\":%.4f,\"oppKbY\":%.4f,\"oppSwg\":%b}",
                 tickIndex++, System.currentTimeMillis(),
                 mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, vx, vy, vz, spd,
@@ -279,7 +288,8 @@ public class CombatRecorder extends Module {
                 abEnabled, abBlocking, abQuickTap, abStreak,
                 c02Tick, c0aTick, c08BlockTick, c07UnblockTick, c0bTick, s08Tick,
                 selfHurtTick, selfDmgTick, selfKbH, selfKbY,
-                oppName, oppDist, oppHurt, oppBlocking, oppUsing, oppSprint, oppSpd,
+                oppName, oppDist, oppBoxDist, oppHurt, oppBlocking, oppUsing, oppSprint,
+                oppGround, oppVx, oppVy, oppVz, oppSpd, oppYaw, oppPitch,
                 oppHurtTick, oppKbH, oppKbY, oppSwingTick
         );
 
