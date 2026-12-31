@@ -366,7 +366,9 @@ public class PanelGui extends GuiScreen {
         RoundedUtils.drawRound(posX, posY, width, height, 10.0f, new Color(28, 25, 23, 95));
 
         String current = Demise.INSTANCE.getConfigManager().getCurrentConfig();
-        if (current == null || current.isEmpty()) current = "default";
+        if (current == null || current.isEmpty() || Demise.INSTANCE.getConfigManager().isBuiltInPreset(current)) {
+            current = "default";
+        }
         boolean hasSeparateDefault = !"default".equalsIgnoreCase(current);
 
         float modalW = 240.0f;
@@ -483,7 +485,9 @@ public class PanelGui extends GuiScreen {
         // while the save dialog is open it captures all clicks
         if (showSaveModal) {
             String current = Demise.INSTANCE.getConfigManager().getCurrentConfig();
-            if (current == null || current.isEmpty()) current = "default";
+            if (current == null || current.isEmpty() || Demise.INSTANCE.getConfigManager().isBuiltInPreset(current)) {
+                current = "default";
+            }
             boolean hasSeparateDefault = !"default".equalsIgnoreCase(current);
 
             float modalW = 240.0f;

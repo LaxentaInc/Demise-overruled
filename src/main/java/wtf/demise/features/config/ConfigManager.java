@@ -47,12 +47,14 @@ public class ConfigManager {
         loadConfigs();
     }
 
-    // copy bundled preset configs into mainDir if not already present so every player has them ready
+    public boolean isBuiltInPreset(String rawName) {
+        String name = sanitizeConfigName(rawName);
+        return BUILTIN_PRESET_NAME.equalsIgnoreCase(name);
+    }
+
+    // always ensure the built-in GoodConfig preset exists and stays read-only for every player
     public void ensureBuiltInConfigs() {
         File target = new File(Demise.INSTANCE.getMainDir(), BUILTIN_PRESET_NAME + ".json");
-        if (target.exists()) {
-            return;
-        }
         try (InputStream in = ConfigManager.class.getResourceAsStream(BUILTIN_PRESET_RESOURCE)) {
             if (in != null) {
                 Files.copy(in, target.toPath(), StandardCopyOption.REPLACE_EXISTING);
@@ -145,7 +147,7 @@ public class ConfigManager {
 
     public boolean saveConfigByName(String rawName) {
         String name = sanitizeConfigName(rawName);
-        if (name.isEmpty()) {
+        if (name.isEmpty() || isBuiltInPreset(name)) {
             return false;
         }
         boolean saved = saveConfig(new ModuleConfig(name));
@@ -170,7 +172,7 @@ public class ConfigManager {
 
     public boolean deleteConfigByName(String rawName) {
         String name = sanitizeConfigName(rawName);
-        if (name.isEmpty() || "default".equalsIgnoreCase(name)) {
+        if (name.isEmpty() || "default".equalsIgnoreCase(name) || isBuiltInPreset(name)) {
             return false;
         }
         File file = new File(Demise.INSTANCE.getMainDir(), name + ".json");
@@ -185,7 +187,9 @@ public class ConfigManager {
     }
 
     public boolean saveCurrentConfig() {
-        String target = (currentConfig == null || currentConfig.isEmpty()) ? "default" : currentConfig;
+        String target = (currentConfig == null || currentConfig.isEmpty() || isBuiltInPreset(currentConfig))
+                ? "default"
+                : currentConfig;
         return saveConfigByName(target);
     }
 

@@ -121,7 +121,7 @@ public class ConfigCategoryComponent implements IComponent {
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
 
         float componentOffsetY = listStartY + 2.0f;
-        for (ConfigComponent config : configs) {
+        for (ConfigComponent config : new ArrayList<>(configs)) {
             float moduleY = componentOffsetY - scrollOffset;
             config.setX(startX);
             config.setY(moduleY);
@@ -167,7 +167,10 @@ public class ConfigCategoryComponent implements IComponent {
                 return;
             }
         }
-        configs.forEach(moduleComponent -> moduleComponent.mouseClicked(mouseX, mouseY, mouseButton));
+        // iterate over a snapshot so loading/deleting inside mouseClicked never throws ConcurrentModificationException
+        for (ConfigComponent config : new ArrayList<>(configs)) {
+            config.mouseClicked(mouseX, mouseY, mouseButton);
+        }
     }
 
     @Override
@@ -186,12 +189,16 @@ public class ConfigCategoryComponent implements IComponent {
             }
             return;
         }
-        configs.forEach(moduleComponent -> moduleComponent.keyTyped(typedChar, keyCode));
+        for (ConfigComponent config : new ArrayList<>(configs)) {
+            config.keyTyped(typedChar, keyCode);
+        }
     }
 
     @Override
     public void mouseReleased(int mouseX, int mouseY, int state) {
-        configs.forEach(moduleComponent -> moduleComponent.mouseReleased(mouseX, mouseY, state));
+        for (ConfigComponent config : new ArrayList<>(configs)) {
+            config.mouseReleased(mouseX, mouseY, state);
+        }
     }
 
     public void handleScroll() {

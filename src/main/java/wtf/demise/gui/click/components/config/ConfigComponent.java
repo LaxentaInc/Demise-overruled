@@ -27,7 +27,7 @@ public class ConfigComponent implements IComponent {
     private static final Color TEXT_MUTED = new Color(120, 113, 108, 255);
 
     private float x, y;
-    private boolean isHovered, saveHovered, deleteHovered;
+    private boolean isHovered, loadHovered, saveHovered, deleteHovered;
     private Color interpolatedColor = CARD_BG;
     public boolean visible;
     private float slideProgress = 0f;
@@ -45,6 +45,14 @@ public class ConfigComponent implements IComponent {
 
     private float cardWidth() {
         return Math.max(120.0f, PanelGui.width - PanelGui.SIDEBAR_WIDTH - 20.0f);
+    }
+
+    private boolean isBuiltIn() {
+        return Demise.INSTANCE.getConfigManager().isBuiltInPreset(name);
+    }
+
+    private boolean isProtectedFromDelete() {
+        return "default".equalsIgnoreCase(name) || isBuiltIn();
     }
 
     public void render(boolean shader) {
@@ -66,23 +74,34 @@ public class ConfigComponent implements IComponent {
             float labelX = x + slideOffset + (isCurrent ? 13.0f : 10.0f);
             Fonts.outfitRegular.get(14.5f).drawString(name, labelX, y + 7.5f, TEXT_PRIMARY.getRGB());
 
-            String sub = "GoodConfig".equalsIgnoreCase(name)
-                    ? "Built-in preset"
-                    : (isCurrent ? "Active config" : "Click to load");
+            String sub = isBuiltIn()
+                    ? (isCurrent ? "Built-in preset (Active)" : "Built-in preset (Read-only)")
+                    : (isCurrent ? "Active config" : "Saved config");
             Fonts.outfitThin.get(11.5f).drawString(sub, labelX, y + 19.0f, isCurrent ? ACCENT_RED.getRGB() : TEXT_MUTED.getRGB());
 
-            boolean canDelete = !"default".equalsIgnoreCase(name);
-            float saveW = 42.0f;
+            boolean canSave = !isBuiltIn();
+            boolean canDelete = !isProtectedFromDelete();
+
+            float loadW = 40.0f;
+            float saveW = canSave ? 40.0f : 0.0f;
             float deleteW = canDelete ? 46.0f : 0.0f;
+
             float rightEdge = x + width - 8.0f + slideOffset;
             float deleteX = rightEdge - deleteW;
             float saveX = canDelete ? (deleteX - 5.0f - saveW) : (rightEdge - saveW);
+            float loadX = canSave ? (saveX - 5.0f - loadW) : (canDelete ? (deleteX - 5.0f - loadW) : (rightEdge - loadW));
 
-            Color saveBg = saveHovered ? new Color(185, 56, 41, 35) : new Color(237, 230, 216, 180);
-            Color saveBorder = saveHovered ? ACTIVE_BORDER : CARD_BORDER;
-            RoundedUtils.drawRoundOutline(saveX, y + 7.0f, saveW, 18.0f, 4.0f, 0.8f, saveBg, saveBorder);
-            Fonts.outfitRegular.get(12.5f).drawCenteredString("Save", saveX + saveW / 2.0f, y + 11.5f,
-                    saveHovered ? ACCENT_RED.getRGB() : TEXT_PRIMARY.getRGB());
+            Color loadBg = loadHovered ? ACCENT_RED : new Color(185, 56, 41, 210);
+            RoundedUtils.drawRoundOutline(loadX, y + 7.0f, loadW, 18.0f, 4.0f, 0.8f, loadBg, ACCENT_RED);
+            Fonts.outfitRegular.get(12.5f).drawCenteredString("Load", loadX + loadW / 2.0f, y + 11.5f, Color.white.getRGB());
+
+            if (canSave) {
+                Color saveBg = saveHovered ? new Color(185, 56, 41, 35) : new Color(237, 230, 216, 180);
+                Color saveBorder = saveHovered ? ACTIVE_BORDER : CARD_BORDER;
+                RoundedUtils.drawRoundOutline(saveX, y + 7.0f, saveW, 18.0f, 4.0f, 0.8f, saveBg, saveBorder);
+                Fonts.outfitRegular.get(12.5f).drawCenteredString("Save", saveX + saveW / 2.0f, y + 11.5f,
+                        saveHovered ? ACCENT_RED.getRGB() : TEXT_PRIMARY.getRGB());
+            }
 
             if (canDelete) {
                 Color delBg = deleteHovered ? new Color(185, 56, 41, 220) : new Color(237, 230, 216, 180);
@@ -100,15 +119,21 @@ public class ConfigComponent implements IComponent {
     public void drawScreen(int mouseX, int mouseY) {
         float width = cardWidth();
         float slideOffset = (width / 10.0f) * (1.0f - slideProgress);
-        boolean canDelete = !"default".equalsIgnoreCase(name);
-        float saveW = 42.0f;
+
+        boolean canSave = !isBuiltIn();
+        boolean canDelete = !isProtectedFromDelete();
+        float loadW = 40.0f;
+        float saveW = canSave ? 40.0f : 0.0f;
         float deleteW = canDelete ? 46.0f : 0.0f;
+
         float rightEdge = x + width - 8.0f + slideOffset;
         float deleteX = rightEdge - deleteW;
         float saveX = canDelete ? (deleteX - 5.0f - saveW) : (rightEdge - saveW);
+        float loadX = canSave ? (saveX - 5.0f - loadW) : (canDelete ? (deleteX - 5.0f - loadW) : (rightEdge - loadW));
 
-        this.isHovered = MouseUtils.isHovered(x + slideOffset, y, saveX - (x + slideOffset) - 4.0f, 32.0f, mouseX, mouseY);
-        this.saveHovered = MouseUtils.isHovered(saveX, y + 7.0f, saveW, 18.0f, mouseX, mouseY);
+        this.isHovered = MouseUtils.isHovered(x + slideOffset, y, loadX - (x + slideOffset) - 4.0f, 32.0f, mouseX, mouseY);
+        this.loadHovered = MouseUtils.isHovered(loadX, y + 7.0f, loadW, 18.0f, mouseX, mouseY);
+        this.saveHovered = canSave && MouseUtils.isHovered(saveX, y + 7.0f, saveW, 18.0f, mouseX, mouseY);
         this.deleteHovered = canDelete && MouseUtils.isHovered(deleteX, y + 7.0f, deleteW, 18.0f, mouseX, mouseY);
     }
 
@@ -117,26 +142,26 @@ public class ConfigComponent implements IComponent {
         if (!visible || mouseButton != 0) {
             return;
         }
-        if (saveHovered) {
+        if (loadHovered || isHovered) {
+            if (Demise.INSTANCE.getConfigManager().loadConfigByName(name)) {
+                ChatUtils.sendMessageClient("Loaded config: " + name);
+                if (onListChanged != null) onListChanged.run();
+            } else {
+                ChatUtils.sendMessageClient("Failed to load config: " + name);
+            }
+        } else if (saveHovered && !isBuiltIn()) {
             if (Demise.INSTANCE.getConfigManager().saveConfigByName(name)) {
                 ChatUtils.sendMessageClient("Saved config: " + name);
                 if (onListChanged != null) onListChanged.run();
             } else {
                 ChatUtils.sendMessageClient("Failed to save config: " + name);
             }
-        } else if (deleteHovered) {
+        } else if (deleteHovered && !isProtectedFromDelete()) {
             if (Demise.INSTANCE.getConfigManager().deleteConfigByName(name)) {
                 ChatUtils.sendMessageClient("Deleted config: " + name);
                 if (onListChanged != null) onListChanged.run();
             } else {
                 ChatUtils.sendMessageClient("Failed to delete config: " + name);
-            }
-        } else if (isHovered) {
-            if (Demise.INSTANCE.getConfigManager().loadConfigByName(name)) {
-                ChatUtils.sendMessageClient("Loaded config: " + name);
-                if (onListChanged != null) onListChanged.run();
-            } else {
-                ChatUtils.sendMessageClient("Failed to load config: " + name);
             }
         }
     }
