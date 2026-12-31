@@ -43,12 +43,15 @@ public class AutoBlock extends Module {
     private long blockEndAt = 0L;
     private long nextAllowedAt = 0L;
     private long quickTapBackoffUntil = 0L;
+    private long lastTradeAt = 0L;
+    private boolean idleResetActive = false;
 
     @Override
     public void onDisable() {
         releaseBlockKey();
         pendingBlock = false;
         currentIsQuickTap = false;
+        idleResetActive = false;
         tapStreak = 0;
     }
 
@@ -84,9 +87,11 @@ public class AutoBlock extends Module {
         }
 
         long now = System.currentTimeMillis();
+        lastTradeAt = now;
         if (blocking || pendingBlock || now < nextAllowedAt) {
             return;
         }
+        idleResetActive = false;
 
         // occasional intentional skip so blockhit rhythm is never 100% mechanical
         if (ThreadLocalRandom.current().nextDouble() < (imperfection.get() / 100.0)) {
@@ -119,7 +124,34 @@ public class AutoBlock extends Module {
             return;
         }
 
-        if (mc.currentScreen != null || !isHoldingSword() || (onlyOnClick.get() && !Mouse.isButtonDown(0))) {
+        long now = System.currentTimeMillis();
+        if (mc.thePlayer.hurtTime > 0) {
+            lastTradeAt = now;
+        }
+        int useKey = mc.gameSettings.keyBindUseItem.getKeyCode();
+
+        if (mc.currentScreen != null || !isHoldingSword()) {
+            if (blocking) {
+                releaseBlockKey();
+            }
+            pendingBlock = false;
+            currentIsQuickTap = false;
+            idleResetActive = false;
+            return;
+        }
+
+        // if user stopped clicking while not being hit and we built a quick-tap streak, do one short normal block to reset ac buffer
+        if (mode.is("QuickTap") && tapStreak > 0 && !blocking && !pendingBlock
+                && !Mouse.isButtonDown(0) && mc.thePlayer.hurtTime == 0 && now - lastTradeAt >= 450L) {
+            tapStreak = 0;
+            blocking = true;
+            idleResetActive = true;
+            KeyBinding.setKeyBindState(useKey, true);
+            blockEndAt = now + ThreadLocalRandom.current().nextLong(40L, 66L);
+            return;
+        }
+
+        if (!idleResetActive && onlyOnClick.get() && !Mouse.isButtonDown(0)) {
             if (blocking) {
                 releaseBlockKey();
             }
@@ -127,9 +159,6 @@ public class AutoBlock extends Module {
             currentIsQuickTap = false;
             return;
         }
-
-        long now = System.currentTimeMillis();
-        int useKey = mc.gameSettings.keyBindUseItem.getKeyCode();
 
         if (pendingBlock && now >= blockStartAt) {
             pendingBlock = false;
@@ -140,10 +169,12 @@ public class AutoBlock extends Module {
                 long jitteredTap = (long) quickTapHoldMs.get() + ThreadLocalRandom.current().nextLong(-3L, 5L);
                 blockEndAt = now + Math.max(10L, jitteredTap);
             } else {
-                // in quick-tap mode, recovery holds stay shorter than a full block; legit mode uses full hold range
+                // when not actively being hit, hold slightly longer to clear buffer cleanly; mid-trade stays crisp
                 tapStreak = 0;
                 if (mode.is("QuickTap")) {
-                    blockEndAt = now + ThreadLocalRandom.current().nextLong(24L, 35L);
+                    blockEndAt = mc.thePlayer.hurtTime == 0
+                            ? now + ThreadLocalRandom.current().nextLong(38L, 56L)
+                            : now + ThreadLocalRandom.current().nextLong(24L, 35L);
                 } else {
                     blockEndAt = now + sampleDelay(holdMinMs.get(), holdMaxMs.get());
                 }
@@ -158,6 +189,7 @@ public class AutoBlock extends Module {
                 long cdJitter = currentIsQuickTap ? ThreadLocalRandom.current().nextLong(0L, 20L) : ThreadLocalRandom.current().nextLong(0L, 30L);
                 nextAllowedAt = now + baseCd + cdJitter;
                 currentIsQuickTap = false;
+                idleResetActive = false;
             } else {
                 KeyBinding.setKeyBindState(useKey, true);
             }
