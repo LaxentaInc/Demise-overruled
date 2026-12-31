@@ -117,19 +117,19 @@ public class LayerCape implements LayerRenderer<AbstractClientPlayer> {
                 GlStateManager.rotate(-f3 / 2.0F, 0.0F, 1.0F, 0.0F);
                 GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
             }
-            boolean auroraSheet = (isSelf
-                    && visualTweaks.isEnabled()
-                    && visualTweaks.capeMode.is("Cosmetics")
-                    && visualTweaks.cosmeticsMode.is("winterfest_aurora"))
-                    || (hasSyncedCape && "winterfest_aurora".equals(synced.cape));
-            if (auroraSheet) {
-                int frame = (int) ((System.currentTimeMillis() / 80L) % 24);
-                int colIdx = frame % 4;
-                int rowIdx = frame / 4;
+            int[] grid = detectBoundCapeGrid();
+            int cols = grid[0];
+            int rows = grid[1];
+            boolean animatedSheet = cols > 1 || rows > 1;
+            if (animatedSheet) {
+                int totalFrames = cols * rows;
+                int frame = (int) ((System.currentTimeMillis() / 90L) % totalFrames);
+                int colIdx = frame % cols;
+                int rowIdx = frame / cols;
                 GlStateManager.matrixMode(GL11.GL_TEXTURE);
                 GlStateManager.pushMatrix();
-                GlStateManager.translate(colIdx * 0.25F, rowIdx / 6.0F, 0.0F);
-                GlStateManager.scale(0.25F, 1.0F / 6.0F, 1.0F);
+                GlStateManager.translate(colIdx / (float) cols, rowIdx / (float) rows, 0.0F);
+                GlStateManager.scale(1.0F / cols, 1.0F / rows, 1.0F);
                 GlStateManager.matrixMode(GL11.GL_MODELVIEW);
             }
 
@@ -139,7 +139,7 @@ public class LayerCape implements LayerRenderer<AbstractClientPlayer> {
                 this.playerRenderer.getMainModel().renderCape(0.0625F);
             }
 
-            if (auroraSheet) {
+            if (animatedSheet) {
                 GlStateManager.matrixMode(GL11.GL_TEXTURE);
                 GlStateManager.popMatrix();
                 GlStateManager.matrixMode(GL11.GL_MODELVIEW);
@@ -167,6 +167,23 @@ public class LayerCape implements LayerRenderer<AbstractClientPlayer> {
 
             GlStateManager.popMatrix();
         }
+    }
+
+    // auto-detects sprite-sheet grid (cols, rows) from the currently bound cape texture's pixel dimensions
+    public static int[] detectBoundCapeGrid() {
+        int texW = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+        int texH = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+        if (texW <= 0 || texH <= 0) {
+            return new int[]{1, 1};
+        }
+        if (texW * 3 == texH * 4) {
+            return new int[]{4, 6};
+        }
+        int tileH = texW / 2;
+        if (tileH > 0 && texH > tileH && texH % tileH == 0) {
+            return new int[]{1, texH / tileH};
+        }
+        return new int[]{1, 1};
     }
 
     public boolean shouldCombineTextures() {

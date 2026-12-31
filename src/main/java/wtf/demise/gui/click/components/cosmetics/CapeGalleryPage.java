@@ -206,13 +206,17 @@ public class CapeGalleryPage implements CosmeticPage {
                 GlStateManager.enableBlend();
                 GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
                 Minecraft.getMinecraft().getTextureManager().bindTexture(tex);
-                if ("winterfest_aurora".equals(entry.subMode)) {
-                    int frame = (int) ((System.currentTimeMillis() / 80L) % 24);
-                    int colIdx = frame % 4;
-                    int rowIdx = frame / 4;
+                int[] grid = net.minecraft.client.renderer.entity.layers.LayerCape.detectBoundCapeGrid();
+                int cols = grid[0];
+                int rows = grid[1];
+                if (cols > 1 || rows > 1) {
+                    int totalFrames = cols * rows;
+                    int frame = (int) ((System.currentTimeMillis() / 90L) % totalFrames);
+                    int colIdx = frame % cols;
+                    int rowIdx = frame / cols;
                     Gui.drawScaledCustomSizeModalRect((int) capeDrawX, (int) capeDrawY,
                             colIdx * 64.0f + 1.0f, rowIdx * 32.0f + 1.0f, 10, 16,
-                            (int) capeDrawW, (int) capeDrawH, 256.0f, 192.0f);
+                            (int) capeDrawW, (int) capeDrawH, 64.0f * cols, 32.0f * rows);
                 } else {
                     Gui.drawScaledCustomSizeModalRect((int) capeDrawX, (int) capeDrawY, 1.0f, 1.0f, 10, 16,
                             (int) capeDrawW, (int) capeDrawH, 64.0f, 32.0f);
