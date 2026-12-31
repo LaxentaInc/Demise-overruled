@@ -744,7 +744,7 @@
     "Key": 0,
     "Hidden": false,
     "Values": {
-      "Animate float \u0026 glow": true,
+      "Animate float & glow": true,
       "Show in first person": false
     }
   },
@@ -1608,7 +1608,7 @@
     "Key": 0,
     "Hidden": false,
     "Values": {
-      "Mode": "Reduce",
+      "Mode": "Legit",
       "Intave mode": "Reduce",
       "Horizontal": 0.0,
       "Vertical": 100.0,
