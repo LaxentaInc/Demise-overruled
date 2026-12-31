@@ -75,11 +75,14 @@ public class LegitScaffold extends Module {
         }
     }
 
-    // check both direct foot position and a small velocity lookahead so sneak triggers before slipping off
+    // with safewalk on, wait until center crosses the edge; without safewalk, use velocity lookahead so we don't slip off
     private boolean isAtBlockEdge() {
         double y = mc.thePlayer.posY - 1.0;
         if (isAirAt(mc.thePlayer.posX, y, mc.thePlayer.posZ)) {
             return true;
+        }
+        if (safeWalk.get()) {
+            return false;
         }
         double nextX = mc.thePlayer.posX + mc.thePlayer.motionX * 0.45;
         double nextZ = mc.thePlayer.posZ + mc.thePlayer.motionZ * 0.45;
