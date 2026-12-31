@@ -15,24 +15,25 @@ import wtf.demise.events.impl.player.AttackEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.values.impl.BoolValue;
+import wtf.demise.features.values.impl.ModeValue;
 import wtf.demise.features.values.impl.SliderValue;
 
 import java.util.concurrent.ThreadLocalRandom;
 
 @ModuleInfo(name = "AutoBlock", description = "Humanized ping-aware blockhitting during sword trades.")
 public class AutoBlock extends Module {
+    private final ModeValue mode = new ModeValue("Mode", new String[]{"Legit", "QuickTap"}, "QuickTap", this);
     private final SliderValue maxRange = new SliderValue("Max range", 3.6f, 2.5f, 4.5f, 0.1f, this);
-    private final SliderValue holdMinMs = new SliderValue("Block hold min (ms)", 32.0f, 20.0f, 150.0f, 5.0f, this);
-    private final SliderValue holdMaxMs = new SliderValue("Block hold max (ms)", 50.0f, 25.0f, 200.0f, 5.0f, this);
+    private final SliderValue holdMinMs = new SliderValue("Block hold min (ms)", 45.0f, 20.0f, 150.0f, 5.0f, this);
+    private final SliderValue holdMaxMs = new SliderValue("Block hold max (ms)", 80.0f, 25.0f, 200.0f, 5.0f, this);
     private final SliderValue cooldownMs = new SliderValue("Cooldown (ms)", 120.0f, 50.0f, 400.0f, 10.0f, this);
     private final SliderValue imperfection = new SliderValue("Imperfection (%)", 10.0f, 0.0f, 50.0f, 5.0f, this);
     private final BoolValue pingAware = new BoolValue("Ping-aware timing", true, this);
     private final BoolValue onlyOnClick = new BoolValue("Only while clicking", true, this);
-    private final BoolValue quickTap = new BoolValue("Quick tap", true, this);
-    private final SliderValue quickTapChance = new SliderValue("Quick tap (%)", 90.0f, 10.0f, 100.0f, 5.0f, this, quickTap::get);
-    private final SliderValue quickTapHoldMs = new SliderValue("Quick tap hold (ms)", 18.0f, 8.0f, 45.0f, 2.0f, this, quickTap::get);
-    private final SliderValue maxTapStreak = new SliderValue("Max tap streak", 6.0f, 1.0f, 10.0f, 1.0f, this, quickTap::get);
-    private final BoolValue setbackBackoff = new BoolValue("Setback backoff", true, this, quickTap::get);
+    private final SliderValue quickTapChance = new SliderValue("Quick tap (%)", 90.0f, 10.0f, 100.0f, 5.0f, this, () -> mode.is("QuickTap"));
+    private final SliderValue quickTapHoldMs = new SliderValue("Quick tap hold (ms)", 18.0f, 8.0f, 45.0f, 2.0f, this, () -> mode.is("QuickTap"));
+    private final SliderValue maxTapStreak = new SliderValue("Max tap streak", 6.0f, 1.0f, 10.0f, 1.0f, this, () -> mode.is("QuickTap"));
+    private final BoolValue setbackBackoff = new BoolValue("Setback backoff", true, this, () -> mode.is("QuickTap"));
 
     private boolean blocking = false;
     private boolean pendingBlock = false;
@@ -53,7 +54,7 @@ public class AutoBlock extends Module {
 
     @EventTarget
     public void onPacket(PacketEvent e) {
-        if (!setbackBackoff.get() || mc.thePlayer == null) {
+        if (!mode.is("QuickTap") || !setbackBackoff.get() || mc.thePlayer == null) {
             return;
         }
         // back off from 1-tick taps if the server sends a position setback
@@ -139,9 +140,13 @@ public class AutoBlock extends Module {
                 long jitteredTap = (long) quickTapHoldMs.get() + ThreadLocalRandom.current().nextLong(-3L, 5L);
                 blockEndAt = now + Math.max(10L, jitteredTap);
             } else {
-                // normal hold resets the quick-tap streak so server violation buffers decay
+                // in quick-tap mode, recovery holds stay shorter than a full block; legit mode uses full hold range
                 tapStreak = 0;
-                blockEndAt = now + sampleDelay(holdMinMs.get(), holdMaxMs.get());
+                if (mode.is("QuickTap")) {
+                    blockEndAt = now + ThreadLocalRandom.current().nextLong(24L, 35L);
+                } else {
+                    blockEndAt = now + sampleDelay(holdMinMs.get(), holdMaxMs.get());
+                }
             }
             return;
         }
@@ -160,7 +165,7 @@ public class AutoBlock extends Module {
     }
 
     private boolean shouldUseQuickTap(long now) {
-        if (!quickTap.get() || now < quickTapBackoffUntil) {
+        if (!mode.is("QuickTap") || now < quickTapBackoffUntil) {
             return false;
         }
         if (tapStreak >= (int) maxTapStreak.get()) {
