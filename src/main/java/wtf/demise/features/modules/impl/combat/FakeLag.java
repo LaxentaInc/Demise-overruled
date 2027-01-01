@@ -16,6 +16,7 @@ import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.modules.impl.misc.CombatRecorder;
 import wtf.demise.features.values.impl.BoolValue;
+import wtf.demise.features.values.impl.ModeValue;
 import wtf.demise.features.values.impl.SliderValue;
 import wtf.demise.utils.math.MathUtils;
 import wtf.demise.utils.packet.PacketUtils;
@@ -27,10 +28,14 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import static org.lwjgl.opengl.GL11.GL_ALL_ATTRIB_BITS;
 
-@ModuleInfo(name = "FakeLag", description = "Pre-hit movement hold with staggered slow release on hit for Vulcan.")
+@ModuleInfo(name = "FakeLag", description = "Slows timer and queues outgoing packets in FIFO order for burst teleport peeks.")
 public class FakeLag extends Module {
-    private final SliderValue delay = new SliderValue("Hold window (ms)", 180, 60, 350, 10, this);
-    private final SliderValue releasePace = new SliderValue("Release pace (ms)", 14, 5, 35, 1, this);
+    private final ModeValue mode = new ModeValue("Mode", new String[]{"BurstTeleport", "StaggerVulcan"}, "BurstTeleport", this);
+    private final SliderValue delay = new SliderValue("Hold window (ms)", 240, 60, 600, 10, this);
+    private final SliderValue slowTimer = new SliderValue("Slow timer", 0.65f, 0.45f, 1.0f, 0.05f, this, () -> mode.is("BurstTeleport"));
+    private final SliderValue maxPackets = new SliderValue("Max packets", 14, 6, 30, 1, this, () -> mode.is("BurstTeleport"));
+    private final BoolValue flushOnHit = new BoolValue("Flush on hit", true, this, () -> mode.is("BurstTeleport"));
+    private final SliderValue releasePace = new SliderValue("Release pace (ms)", 14, 5, 35, 1, this, () -> mode.is("StaggerVulcan"));
     private final BoolValue realPos = new BoolValue("Display real pos", true, this);
 
     private final Deque<Packet<?>> packetQueue = new ArrayDeque<>();
@@ -74,6 +79,9 @@ public class FakeLag extends Module {
     }
 
     private void resetState() {
+        if (mc.timer != null) {
+            mc.timer.timerSpeed = 1.0f;
+        }
         synchronized (lock) {
             packetQueue.clear();
             queueSize = 0;
@@ -133,6 +141,9 @@ public class FakeLag extends Module {
     }
 
     private void flushAll(String reason) {
+        if (mc.timer != null) {
+            mc.timer.timerSpeed = 1.0f;
+        }
         int count;
         int atks;
         synchronized (lock) {
@@ -162,10 +173,28 @@ public class FakeLag extends Module {
 
         synchronized (lock) {
             if (packetQueue.isEmpty()) {
+                if (mc.timer != null) {
+                    mc.timer.timerSpeed = 1.0f;
+                }
                 blinking = false;
                 picked = false;
                 queueSize = 0;
                 draining = false;
+                return;
+            }
+
+            if (mode.is("BurstTeleport")) {
+                boolean hitTrigger = flushOnHit.get() && queuedAttacks >= 1;
+                boolean capTrigger = packetQueue.size() >= (int) maxPackets.get();
+                boolean timeTrigger = holdUntilTime > 0L && now >= holdUntilTime;
+
+                if (hitTrigger || capTrigger || timeTrigger) {
+                    String why = hitTrigger ? "burst_hit" : (capTrigger ? "burst_cap" : "burst_time");
+                    flushAll(why);
+                    setbackCooldownUntil = now + randomRange(30L, 65L);
+                } else if (mc.timer != null) {
+                    mc.timer.timerSpeed = slowTimer.get();
+                }
                 return;
             }
 
