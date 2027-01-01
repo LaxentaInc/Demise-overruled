@@ -28,6 +28,7 @@ import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.modules.impl.combat.AntiBot;
 import wtf.demise.features.modules.impl.legit.AutoBlock;
+import wtf.demise.features.modules.impl.legit.BackTrack;
 import wtf.demise.utils.misc.ChatUtils;
 import wtf.demise.utils.player.PlayerUtils;
 
@@ -249,6 +250,13 @@ public class CombatRecorder extends Module {
         boolean abQuickTap = ab != null && ab.isQuickTapMode();
         int abStreak = ab != null ? ab.getTapStreak() : 0;
 
+        BackTrack bt = getModule(BackTrack.class);
+        boolean btOn = bt != null && bt.isEnabled();
+        boolean btLag = btOn && BackTrack.shouldLag;
+        double btRealDist = (btOn && opp != null && BackTrack.realPosition != null)
+                ? PlayerUtils.getCustomDistanceToEntityBox(BackTrack.realPosition.add(0, opp.getEyeHeight(), 0), mc.thePlayer)
+                : -1.0;
+
         double vx = mc.thePlayer.motionX;
         double vy = mc.thePlayer.motionY;
         double vz = mc.thePlayer.motionZ;
@@ -274,6 +282,7 @@ public class CombatRecorder extends Module {
                 "{\"t\":%d,\"ms\":%d,\"x\":%.3f,\"y\":%.3f,\"z\":%.3f,\"vx\":%.4f,\"vy\":%.4f,\"vz\":%.4f,\"spd\":%.4f,"
                         + "\"yaw\":%.2f,\"pitch\":%.2f,\"onGround\":%b,\"sprint\":%b,\"sneak\":%b,\"hurt\":%d,\"hp\":%.2f,\"ping\":%d,"
                         + "\"mouseL\":%b,\"mouseR\":%b,\"using\":%b,\"blk\":%b,\"abOn\":%b,\"abBlk\":%b,\"abQt\":%b,\"abStk\":%d,"
+                        + "\"btOn\":%b,\"btLag\":%b,\"btReal\":%.2f,"
                         + "\"c02\":%d,\"c0a\":%d,\"c08b\":%d,\"c07u\":%d,\"c0b\":%d,\"s08\":%d,"
                         + "\"selfHurt\":%b,\"selfDmg\":%.2f,\"selfKbH\":%.4f,\"selfKbY\":%.4f,"
                         + "\"opp\":\"%s\",\"oppDist\":%.2f,\"oppBox\":%.2f,\"oppHurt\":%d,\"oppBlk\":%b,\"oppUse\":%b,\"oppSpr\":%b,"
@@ -286,6 +295,7 @@ public class CombatRecorder extends Module {
                 mc.thePlayer.hurtTime, mc.thePlayer.getHealth(), getPingMs(),
                 Mouse.isButtonDown(0), Mouse.isButtonDown(1), mc.thePlayer.isUsingItem(), mc.thePlayer.isBlocking(),
                 abEnabled, abBlocking, abQuickTap, abStreak,
+                btOn, btLag, btRealDist,
                 c02Tick, c0aTick, c08BlockTick, c07UnblockTick, c0bTick, s08Tick,
                 selfHurtTick, selfDmgTick, selfKbH, selfKbY,
                 oppName, oppDist, oppBoxDist, oppHurt, oppBlocking, oppUsing, oppSprint,
