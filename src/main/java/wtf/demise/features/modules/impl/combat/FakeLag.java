@@ -57,6 +57,7 @@ public class FakeLag extends Module {
     private int queuedAttacks = 0;
     private int targetBurstHits = 2;
     private boolean draining = false;
+    private static int lastKnownPingMs = 80;
 
     private static double x, y, z;
     private double lerpX, lerpY, lerpZ;
@@ -124,17 +125,20 @@ public class FakeLag extends Module {
 
     private int getPingMs() {
         if (mc.getNetHandler() == null || mc.thePlayer == null) {
-            return 0;
+            return lastKnownPingMs;
         }
         NetworkPlayerInfo info = mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID());
-        return info == null ? 0 : MathHelper.clamp_int(info.getResponseTime(), 0, 1000);
+        if (info != null && info.getResponseTime() > 0) {
+            lastKnownPingMs = MathHelper.clamp_int(info.getResponseTime(), 1, 1000);
+        }
+        return lastKnownPingMs;
     }
 
     private void startHoldCycle(long now) {
         int pingMs = pingAware.get() ? getPingMs() : 0;
-        // trim hold window by natural ping so total server-side lag stays inside polar tolerance
+        // trim hold window gently by ping, using lastKnownPingMs when tablist ping reports 0
         long baseHold = pingAware.get()
-                ? Math.max(45L, (long) delay.get() - (long) (pingMs * 0.55))
+                ? Math.max(70L, (long) delay.get() - (long) (pingMs * 0.35))
                 : (long) delay.get();
         long minHold = Math.max(40L, (long) (baseHold * 0.8));
         long maxHold = Math.max(minHold + 15L, (long) (baseHold * 1.2));
@@ -207,9 +211,9 @@ public class FakeLag extends Module {
                 int pingMs = pingAware.get() ? getPingMs() : 0;
                 int cfgCap = (int) maxPackets.get();
                 int effectiveCap = pingAware.get()
-                        ? (pingMs >= 110 ? Math.min(cfgCap, 2) : (pingMs >= 65 ? Math.min(cfgCap, 2) : cfgCap))
+                        ? (pingMs >= 135 ? Math.min(cfgCap, 2) : Math.min(cfgCap, 3))
                         : cfgCap;
-                long baseCd = (long) pulseCooldown.get() + (pingAware.get() ? (long) (pingMs * 0.8) : 0L);
+                long baseCd = (long) pulseCooldown.get() + (pingAware.get() ? (long) (pingMs * 0.5) : 0L);
 
                 // if hurt or backtrack became active mid-hold, drain 1 packet at a time with cooldown instead of dumping a burst
                 boolean yieldNow = (mc.thePlayer != null && mc.thePlayer.hurtTime > 0) || BackTrack.shouldLag;
