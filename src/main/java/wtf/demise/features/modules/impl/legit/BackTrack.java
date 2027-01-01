@@ -95,7 +95,7 @@ public class BackTrack extends Module {
                     ChatUtils.sendMessageClient("Attacked from " + realDistance + " blocks");
                 }
 
-                // only delay incoming PLAYERS packets; keep REGULAR (C0F/C00) untouched so grim pong order never breaks
+                // only delay incoming player packets; keep normal (C0F/C00) untouched so ac pong order never breaks
                 LagUtils.spoof((int) ms.get(), false, false, false, true, false, false);
                 dispatched = false;
             } else {
@@ -114,15 +114,15 @@ public class BackTrack extends Module {
             realLastPos = realPosition;
 
             if (e.getPacket() instanceof S14PacketEntity s14PacketEntity) {
-                if (s14PacketEntity.getEntityId() == target.getEntityId()) {
+                if (target != null && s14PacketEntity.getEntityId() == target.getEntityId()) {
                     realPosition = realPosition.addVector(s14PacketEntity.getX() / 32.0D, s14PacketEntity.getY() / 32.0D, s14PacketEntity.getZ() / 32.0D);
                 }
             } else if (e.getPacket() instanceof S18PacketEntityTeleport s18PacketEntityTeleport) {
-                if (s18PacketEntityTeleport.getEntityId() == target.getEntityId()) {
+                if (target != null && s18PacketEntityTeleport.getEntityId() == target.getEntityId()) {
                     realPosition = new Vec3(s18PacketEntityTeleport.getX() / 32D, s18PacketEntityTeleport.getY() / 32D, s18PacketEntityTeleport.getZ() / 32D);
                 }
 
-                if (s18PacketEntityTeleport.getEntityId() == mc.thePlayer.getEntityId()) {
+                if (mc.thePlayer != null && s18PacketEntityTeleport.getEntityId() == mc.thePlayer.getEntityId()) {
                     dispatched = false;
                     shouldLag = false;
                 }
