@@ -1,11 +1,13 @@
 package wtf.demise.features.modules.impl.combat;
 
+import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.*;
 import net.minecraft.network.play.server.S08PacketPlayerPosLook;
 import net.minecraft.util.BlockPos;
+import net.minecraft.util.MathHelper;
 import org.lwjgl.opengl.GL11;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.misc.WorldChangeEvent;
@@ -38,6 +40,7 @@ public class FakeLag extends Module {
     private final SliderValue maxPackets = new SliderValue("Max packets", 4, 2, 16, 1, this, () -> mode.is("BurstTeleport"));
     private final BoolValue flushOnHit = new BoolValue("Flush on hit", true, this, () -> mode.is("BurstTeleport"));
     private final SliderValue releasePace = new SliderValue("Release pace (ms)", 14, 5, 35, 1, this, () -> mode.is("StaggerVulcan"));
+    private final BoolValue pingAware = new BoolValue("Ping aware", true, this);
     private final BoolValue realPos = new BoolValue("Display real pos", true, this);
 
     private final Deque<Packet<?>> packetQueue = new ArrayDeque<>();
@@ -119,9 +122,21 @@ public class FakeLag extends Module {
         return ThreadLocalRandom.current().nextLong(minMs, maxMs + 1L);
     }
 
+    private int getPingMs() {
+        if (mc.getNetHandler() == null || mc.thePlayer == null) {
+            return 0;
+        }
+        NetworkPlayerInfo info = mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID());
+        return info == null ? 0 : MathHelper.clamp_int(info.getResponseTime(), 0, 1000);
+    }
+
     private void startHoldCycle(long now) {
-        long baseHold = (long) delay.get();
-        long minHold = Math.max(50L, (long) (baseHold * 0.8));
+        int pingMs = pingAware.get() ? getPingMs() : 0;
+        // trim hold window by natural ping so total server-side lag stays inside polar tolerance
+        long baseHold = pingAware.get()
+                ? Math.max(45L, (long) delay.get() - (long) (pingMs * 0.55))
+                : (long) delay.get();
+        long minHold = Math.max(40L, (long) (baseHold * 0.8));
         long maxHold = Math.max(minHold + 15L, (long) (baseHold * 1.2));
         holdStartTime = now;
         holdUntilTime = now + randomRange(minHold, maxHold);
@@ -134,10 +149,13 @@ public class FakeLag extends Module {
         if (pkt == null || mc.getNetHandler() == null) {
             return;
         }
-        if (pkt instanceof C03PacketPlayer c03 && c03.isMoving()) {
-            x = c03.getPositionX();
-            y = c03.getPositionY();
-            z = c03.getPositionZ();
+        if (pkt instanceof C03PacketPlayer c03) {
+            if (c03.isMoving()) {
+                x = c03.getPositionX();
+                y = c03.getPositionY();
+                z = c03.getPositionZ();
+            }
+            CombatRecorder.recordFakeLagFlushC03();
         }
         PacketUtils.sendPacketNoEvent(pkt);
     }
@@ -186,15 +204,45 @@ public class FakeLag extends Module {
             }
 
             if (mode.is("BurstTeleport")) {
+                int pingMs = pingAware.get() ? getPingMs() : 0;
+                int cfgCap = (int) maxPackets.get();
+                int effectiveCap = pingAware.get()
+                        ? (pingMs >= 110 ? Math.min(cfgCap, 2) : (pingMs >= 65 ? Math.min(cfgCap, 2) : cfgCap))
+                        : cfgCap;
+                long baseCd = (long) pulseCooldown.get() + (pingAware.get() ? (long) (pingMs * 0.8) : 0L);
+
+                // if hurt or backtrack became active mid-hold, drain 1 packet at a time with cooldown instead of dumping a burst
+                boolean yieldNow = (mc.thePlayer != null && mc.thePlayer.hurtTime > 0) || BackTrack.shouldLag;
+                if (yieldNow) {
+                    if (now >= nextReleaseTime) {
+                        Packet<?> pkt = packetQueue.pollFirst();
+                        if (pkt != null) {
+                            dispatchPacket(pkt);
+                            if (pkt instanceof C02PacketUseEntity use && use.getAction() == C02PacketUseEntity.Action.ATTACK) {
+                                queuedAttacks = Math.max(0, queuedAttacks - 1);
+                            }
+                        }
+                        nextReleaseTime = now + 45L;
+                        queueSize = packetQueue.size();
+                        if (packetQueue.isEmpty()) {
+                            blinking = false;
+                            picked = false;
+                            draining = false;
+                            lastAction = BackTrack.shouldLag ? "yield_bt" : "yield_hurt";
+                            setbackCooldownUntil = now + 350L + pingMs;
+                        }
+                    }
+                    return;
+                }
+
                 boolean hitTrigger = flushOnHit.get() && queuedAttacks >= 1;
-                boolean capTrigger = packetQueue.size() >= (int) maxPackets.get();
+                boolean capTrigger = packetQueue.size() >= effectiveCap;
                 boolean timeTrigger = holdUntilTime > 0L && now >= holdUntilTime;
 
                 if (hitTrigger || capTrigger || timeTrigger) {
                     String why = hitTrigger ? "burst_hit" : (capTrigger ? "burst_cap" : "burst_time");
                     flushAll(why);
-                    long cd = (long) pulseCooldown.get();
-                    setbackCooldownUntil = now + randomRange(Math.max(40L, (long) (cd * 0.8)), (long) (cd * 1.2));
+                    setbackCooldownUntil = now + randomRange(Math.max(50L, (long) (baseCd * 0.8)), (long) (baseCd * 1.2));
                 } else if (mc.timer != null && slowTimer.get() < 0.99f) {
                     mc.timer.timerSpeed = slowTimer.get();
                 }
@@ -347,12 +395,26 @@ public class FakeLag extends Module {
         boolean inCombatRange = target != null && !target.isDead && mc.thePlayer.getDistanceToEntity(target) <= 8.5f;
         boolean takingKnockback = mc.thePlayer.hurtTime > 0;
         boolean backtrackActive = BackTrack.shouldLag;
+        int pingMs = pingAware.get() ? getPingMs() : 0;
 
-        if (!inCombatRange || takingKnockback || backtrackActive || (!isMoving && queuedAttacks == 0 && !blinking)) {
+        // on very high ping, natural latency already covers lag-peeking so extra holding just triggers setbacks
+        boolean highPingSkip = pingAware.get() && pingMs >= 180;
+
+        if (!inCombatRange || (!isMoving && queuedAttacks == 0 && !blinking)) {
             if (blinking) {
-                String reason = !inCombatRange ? "out_of_range" : (takingKnockback ? "hurt" : (backtrackActive ? "backtrack" : "idle"));
-                flushAll(reason);
+                flushAll(!inCombatRange ? "out_of_range" : "idle");
             }
+            return;
+        }
+
+        // never start a new hold while taking knockback, while backtrack is lagging, or on high ping
+        if (packetQueue.isEmpty() && (takingKnockback || backtrackActive || highPingSkip)) {
+            return;
+        }
+
+        // if already holding when knockback or backtrack starts, let processSchedule drain 1-by-1 instead of queuing more
+        if (!packetQueue.isEmpty() && (takingKnockback || backtrackActive)) {
+            processSchedule();
             return;
         }
 
