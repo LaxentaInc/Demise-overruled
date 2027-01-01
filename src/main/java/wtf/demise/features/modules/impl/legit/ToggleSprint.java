@@ -20,6 +20,13 @@ public class ToggleSprint extends Module {
             return;
         }
 
+        SprintReset sprintReset = getModule(SprintReset.class);
+        if (sprintReset != null && sprintReset.isResetting()) {
+            int sprintKey = mc.gameSettings.keyBindSprint.getKeyCode();
+            KeyBinding.setKeyBindState(sprintKey, false);
+            return;
+        }
+
         if (!isEnabled(Scaffold.class)) {
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), true);
         }

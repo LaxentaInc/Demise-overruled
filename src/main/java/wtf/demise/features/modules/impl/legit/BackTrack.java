@@ -54,6 +54,15 @@ public class BackTrack extends Module {
     private boolean outOfRange;
 
     @Override
+    public void onEnable() {
+        Reach reach = getModule(Reach.class);
+        if (reach != null && reach.isEnabled()) {
+            reach.setEnabled(false);
+            ChatUtils.sendMessageClient("Disabled Reach while BackTrack is active.");
+        }
+    }
+
+    @Override
     public void onDisable() {
         LagUtils.disable();
         LagUtils.dispatch();

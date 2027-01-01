@@ -24,21 +24,27 @@ public class SprintReset extends Module {
     private final SliderValue chance = new SliderValue("Chance", 70, 1, 100, 1, this);
     private final BoolValue fast = new BoolValue("Fast", false, this, () -> mode.is("ReSprint"));
     private final SliderValue minTicks = new SliderValue("Min ticks", 1, 1, 4, 1, this, () -> mode.is("WTap") || mode.is("STap") || mode.is("Block") || mode.is("Sneak"));
-    private final SliderValue maxTicks = new SliderValue("Max ticks", 2, 1, 5, 1, this, () -> mode.is("WTap") || mode.is("STap") || mode.is("Block") || mode.is("Sneak"));
+    private final SliderValue maxTicks = new SliderValue("Max ticks", 1, 1, 5, 1, this, () -> mode.is("WTap") || mode.is("STap") || mode.is("Block") || mode.is("Sneak"));
     private final ModeValue fallbackMode = new ModeValue("Fallback mode", new String[]{"ReSprint", "WTap", "STap", "Packet", "LessPacket"}, "WTap", this, () -> mode.is("Block"));
     private final BoolValue diffCheck = new BoolValue("Angle diff check", false, this);
     private final BoolValue notWhileHurt = new BoolValue("Not while hurt", false, this);
 
     private final TimerUtils combatTimer = new TimerUtils();
+    private final TimerUtils resetCooldown = new TimerUtils();
     private boolean isBlocking;
     private EntityLivingBase target;
     private int resetTicksRemaining = 0;
     private int hitCount;
 
+    public boolean isResetting() {
+        return isEnabled() && resetTicksRemaining > 0;
+    }
+
     @Override
     public void onDisable() {
         hitCount = 0;
         resetTicksRemaining = 0;
+        resetCooldown.reset();
         if (isBlocking && mc.gameSettings != null) {
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
             isBlocking = false;
@@ -74,8 +80,9 @@ public class SprintReset extends Module {
                 }
             }
             
-            // Only sprint reset if this is a valid hit (avoids i-frame spam jumping from autoclickers)
-            if (attackedTarget.hurtTime <= 3) {
+            // use hurtTime <= 6 + 350ms cooldown so high-ping combo hits still reset without autoclicker spam
+            if (attackedTarget.hurtTime <= 6 && resetCooldown.hasTimeElapsed(350)) {
+                resetCooldown.reset();
                 combatTimer.reset();
                 hitCount++;
 
