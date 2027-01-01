@@ -28,12 +28,13 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import static org.lwjgl.opengl.GL11.GL_ALL_ATTRIB_BITS;
 
-@ModuleInfo(name = "FakeLag", description = "Slows timer and queues outgoing packets in FIFO order for burst teleport peeks.")
+@ModuleInfo(name = "FakeLag", description = "FIFO pulse lag-peek that stutters your movement to opponents without breaking tick order.")
 public class FakeLag extends Module {
     private final ModeValue mode = new ModeValue("Mode", new String[]{"BurstTeleport", "StaggerVulcan"}, "BurstTeleport", this);
-    private final SliderValue delay = new SliderValue("Hold window (ms)", 240, 60, 600, 10, this);
-    private final SliderValue slowTimer = new SliderValue("Slow timer", 0.65f, 0.45f, 1.0f, 0.05f, this, () -> mode.is("BurstTeleport"));
-    private final SliderValue maxPackets = new SliderValue("Max packets", 14, 6, 30, 1, this, () -> mode.is("BurstTeleport"));
+    private final SliderValue delay = new SliderValue("Hold window (ms)", 135, 60, 400, 5, this);
+    private final SliderValue pulseCooldown = new SliderValue("Pulse cooldown (ms)", 170, 50, 400, 10, this, () -> mode.is("BurstTeleport"));
+    private final SliderValue slowTimer = new SliderValue("Slow timer", 1.0f, 0.50f, 1.0f, 0.05f, this, () -> mode.is("BurstTeleport"));
+    private final SliderValue maxPackets = new SliderValue("Max packets", 4, 2, 16, 1, this, () -> mode.is("BurstTeleport"));
     private final BoolValue flushOnHit = new BoolValue("Flush on hit", true, this, () -> mode.is("BurstTeleport"));
     private final SliderValue releasePace = new SliderValue("Release pace (ms)", 14, 5, 35, 1, this, () -> mode.is("StaggerVulcan"));
     private final BoolValue realPos = new BoolValue("Display real pos", true, this);
@@ -191,8 +192,9 @@ public class FakeLag extends Module {
                 if (hitTrigger || capTrigger || timeTrigger) {
                     String why = hitTrigger ? "burst_hit" : (capTrigger ? "burst_cap" : "burst_time");
                     flushAll(why);
-                    setbackCooldownUntil = now + randomRange(30L, 65L);
-                } else if (mc.timer != null) {
+                    long cd = (long) pulseCooldown.get();
+                    setbackCooldownUntil = now + randomRange(Math.max(40L, (long) (cd * 0.8)), (long) (cd * 1.2));
+                } else if (mc.timer != null && slowTimer.get() < 0.99f) {
                     mc.timer.timerSpeed = slowTimer.get();
                 }
                 return;
