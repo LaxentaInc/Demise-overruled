@@ -1,8 +1,10 @@
 package wtf.demise.features.modules.impl.legit;
 
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.util.MovingObjectPosition;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.misc.TickEvent;
+import wtf.demise.events.impl.player.AttackEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.values.impl.BoolValue;
@@ -17,7 +19,7 @@ public class AutoTool extends Module {
     private final BoolValue spoof = new BoolValue("Spoof", false, this);
     private final BoolValue switchBack = new BoolValue("Switch back", true, this, () -> !spoof.get());
     private final SliderValue switchDelay = new SliderValue("Switch delay (ms)", 120.0f, 0.0f, 300.0f, 5.0f, this);
-    private final SliderValue switchBackDelay = new SliderValue("Switch back delay (ms)", 180.0f, 0.0f, 400.0f, 10.0f, this, () -> switchBack.get() || spoof.get());
+    private final SliderValue switchBackDelay = new SliderValue("Switch back delay (ms)", 80.0f, 0.0f, 400.0f, 10.0f, this, () -> switchBack.get() || spoof.get());
     private final BoolValue skipWhileHit = new BoolValue("Skip while hit", true, this);
 
     private int oldSlot = -1;
@@ -27,6 +29,7 @@ public class AutoTool extends Module {
     private long currentSwitchWait = 0L;
     private long currentBackWait = 0L;
     private long lastHurtAt = 0L;
+    private long lastAttackAt = 0L;
 
     @Override
     public void onDisable() {
@@ -35,6 +38,24 @@ public class AutoTool extends Module {
         }
         resetState();
         SpoofSlotUtils.stopSpoofing();
+    }
+
+    @EventTarget
+    public void onAttack(AttackEvent e) {
+        if (!isEnabled() || mc.thePlayer == null || !(e.getTargetEntity() instanceof EntityLivingBase)) {
+            return;
+        }
+        lastAttackAt = System.currentTimeMillis();
+
+        // if we accidentally switched to a tool right as a fight started, snap back to sword immediately
+        if (wasDigging && (switchBack.get() || spoof.get())) {
+            if (oldSlot != -1 && mc.thePlayer.inventory.currentItem != oldSlot) {
+                mc.thePlayer.inventory.currentItem = oldSlot;
+                mc.playerController.syncCurrentPlayItem();
+            }
+            SpoofSlotUtils.stopSpoofing();
+            resetState();
+        }
     }
 
     @EventTarget
@@ -51,15 +72,24 @@ public class AutoTool extends Module {
         if (mc.thePlayer.hurtTime > 0) {
             lastHurtAt = now;
         }
-        boolean inCombatGrace = skipWhileHit.get()
-                && (mc.thePlayer.hurtTime > 0 || (now - lastHurtAt) < 100L);
+        boolean aimingAtEntity = mc.objectMouseOver != null
+                && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.ENTITY
+                && mc.objectMouseOver.entityHit instanceof EntityLivingBase;
+        boolean recentlyAttacked = (now - lastAttackAt) < 450L;
+        boolean recentlyHurt = mc.thePlayer.hurtTime > 0 || (now - lastHurtAt) < 100L;
+        boolean inCombatGrace = skipWhileHit.get() && (recentlyHurt || recentlyAttacked || aimingAtEntity);
 
         boolean pointingAtBlock = mc.gameSettings.keyBindAttack.isKeyDown()
                 && mc.objectMouseOver != null
                 && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK;
 
-        // never interrupt active mining, only block starting a new switch during combat grace
+        // never interrupt active mining outside combat, but block starting a new switch during combat
         if (!wasDigging && inCombatGrace) {
+            pointingAtBlock = false;
+        }
+
+        // if a fight starts while holding a tool from a brief block flick, force immediate switch-back
+        if (wasDigging && (aimingAtEntity || recentlyAttacked)) {
             pointingAtBlock = false;
         }
 
@@ -90,9 +120,10 @@ public class AutoTool extends Module {
                 currentBackWait = jitterDelay(switchBackDelay.get());
             }
 
-            if (now - digStopTime >= currentBackWait) {
-                if (oldSlot != -1) {
+            if (aimingAtEntity || recentlyAttacked || now - digStopTime >= currentBackWait) {
+                if (oldSlot != -1 && mc.thePlayer.inventory.currentItem != oldSlot) {
                     mc.thePlayer.inventory.currentItem = oldSlot;
+                    mc.playerController.syncCurrentPlayItem();
                 }
                 SpoofSlotUtils.stopSpoofing();
                 resetState();
@@ -100,7 +131,9 @@ public class AutoTool extends Module {
         } else {
             digStartTime = 0L;
             digStopTime = 0L;
-            if (!wasDigging) {
+            if (wasDigging) {
+                resetState();
+            } else {
                 oldSlot = mc.thePlayer.inventory.currentItem;
             }
         }
