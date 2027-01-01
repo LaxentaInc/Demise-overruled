@@ -105,7 +105,6 @@ import wtf.demise.events.impl.misc.GameEvent;
 import wtf.demise.events.impl.misc.KeyPressEvent;
 import wtf.demise.events.impl.misc.StaticTickEvent;
 import wtf.demise.events.impl.misc.TickEvent;
-import wtf.demise.features.modules.impl.combat.TickBase;
 import wtf.demise.features.modules.impl.legit.HitSelect;
 import wtf.demise.gui.mainmenu.GuiMainMenu;
 import wtf.demise.utils.render.RenderUtils;
@@ -813,15 +812,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
             Demise.INSTANCE.getEventManager().call(new StaticTickEvent());
         }
 
-        TickBase tickBase = Demise.INSTANCE.getModuleManager().getModule(TickBase.class);
-
         long profTick = wtf.demise.utils.render.FrameProfiler.begin();
         for (int j = 0; j < this.timer.elapsedTicks; ++j) {
-            skippedTick = tickBase.skipTick();
-            if (skippedTick) {
-                continue;
-            }
-
             this.runTick();
         }
         wtf.demise.utils.render.FrameProfiler.endStage("tick", profTick);
