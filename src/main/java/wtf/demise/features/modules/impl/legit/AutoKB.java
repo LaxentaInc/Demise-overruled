@@ -25,12 +25,12 @@ import java.util.concurrent.ThreadLocalRandom;
 public class AutoKB extends Module {
     private final SliderValue hitsMin = new SliderValue("Hits before KB (min)", 2.0f, 1.0f, 6.0f, 1.0f, this);
     private final SliderValue hitsMax = new SliderValue("Hits before KB (max)", 3.0f, 1.0f, 8.0f, 1.0f, this);
-    private final SliderValue switchDelayMin = new SliderValue("Switch delay min (ms)", 45.0f, 0.0f, 200.0f, 5.0f, this);
-    private final SliderValue switchDelayMax = new SliderValue("Switch delay max (ms)", 85.0f, 0.0f, 250.0f, 5.0f, this);
-    private final SliderValue postHitHoldMin = new SliderValue("Post-hit hold min (ms)", 160.0f, 60.0f, 400.0f, 10.0f, this);
-    private final SliderValue postHitHoldMax = new SliderValue("Post-hit hold max (ms)", 240.0f, 80.0f, 500.0f, 10.0f, this);
-    private final SliderValue maxHoldMs = new SliderValue("Max hold timeout (ms)", 1200.0f, 400.0f, 2500.0f, 50.0f, this);
-    private final BoolValue pingBasedHold = new BoolValue("Ping-based hold", true, this);
+    private final SliderValue switchDelayMin = new SliderValue("Switch delay min (ms)", 0.0f, 0.0f, 200.0f, 5.0f, this);
+    private final SliderValue switchDelayMax = new SliderValue("Switch delay max (ms)", 25.0f, 0.0f, 250.0f, 5.0f, this);
+    private final SliderValue postHitHoldMin = new SliderValue("Post-hit hold min (ms)", 35.0f, 0.0f, 400.0f, 5.0f, this);
+    private final SliderValue postHitHoldMax = new SliderValue("Post-hit hold max (ms)", 65.0f, 0.0f, 500.0f, 5.0f, this);
+    private final SliderValue maxHoldMs = new SliderValue("Max hold timeout (ms)", 450.0f, 150.0f, 2500.0f, 50.0f, this);
+    private final BoolValue pingBasedHold = new BoolValue("Ping-based hold", false, this);
     private final BoolValue edgeOnly = new BoolValue("Near edge/void only", false, this);
     private final BoolValue switchBack = new BoolValue("Switch back", true, this);
 
@@ -42,6 +42,7 @@ public class AutoKB extends Module {
     private int nextTriggerHits = 2;
     private boolean holdingKb = false;
     private long kbSwitchedAt = 0L;
+    private long lastAttackAt = 0L;
     private boolean kbHitLanded = false;
     private long kbReturnAt = 0L;
 
@@ -67,6 +68,7 @@ public class AutoKB extends Module {
         }
 
         long now = System.currentTimeMillis();
+        lastAttackAt = now;
         ItemStack held = mc.thePlayer.getHeldItem();
         int heldKb = held != null ? InventoryUtils.getEnchantment(held, Enchantment.knockback) : 0;
 
@@ -100,10 +102,13 @@ public class AutoKB extends Module {
 
         if (holdingKb) {
             boolean doneWaitingHit = kbHitLanded && now >= kbReturnAt;
+            boolean lostTarget = !kbHitLanded && (now - kbSwitchedAt >= 200L) && getAimedTarget() == null;
             boolean timedOut = now - kbSwitchedAt >= (long) maxHoldMs.get();
-            if (doneWaitingHit || timedOut) {
+            if (doneWaitingHit || lostTarget || timedOut) {
                 if (switchBack.get() && previousSlot != -1 && mc.thePlayer.inventory.currentItem != previousSlot) {
                     mc.thePlayer.inventory.currentItem = previousSlot;
+                    // sync slot immediately so the server sees sword before next click
+                    mc.playerController.syncCurrentPlayItem();
                 }
                 holdingKb = false;
                 kbHitLanded = false;
@@ -114,7 +119,8 @@ public class AutoKB extends Module {
             return;
         }
 
-        if (swordHits < nextTriggerHits || !Mouse.isButtonDown(0)) {
+        boolean activelyFighting = Mouse.isButtonDown(0) || (now - lastAttackAt <= 350L);
+        if (swordHits < nextTriggerHits || !activelyFighting) {
             pendingSlot = -1;
             return;
         }
@@ -139,9 +145,12 @@ public class AutoKB extends Module {
         if (pendingSlot != kbSlot) {
             pendingSlot = kbSlot;
             pendingAt = now + sampleDelay(switchDelayMin.get(), switchDelayMax.get());
-        } else if (now >= pendingAt) {
+        }
+        if (now >= pendingAt) {
             previousSlot = mc.thePlayer.inventory.currentItem;
             mc.thePlayer.inventory.currentItem = kbSlot;
+            // push C09 right away so the next attack packet uses the kb stick
+            mc.playerController.syncCurrentPlayItem();
             holdingKb = true;
             kbSwitchedAt = now;
             kbHitLanded = false;
@@ -251,6 +260,7 @@ public class AutoKB extends Module {
         swordHits = 0;
         holdingKb = false;
         kbSwitchedAt = 0L;
+        lastAttackAt = 0L;
         kbHitLanded = false;
         kbReturnAt = 0L;
     }
