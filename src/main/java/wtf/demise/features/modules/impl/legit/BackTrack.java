@@ -33,7 +33,7 @@ public class BackTrack extends Module {
     private final BoolValue onlyWhenNeeded = new BoolValue("Only when needed", false, this);
     private final SliderValue attackRange = new SliderValue("Attack range", 3, 0.1f, 8, 0.1f, this, onlyWhenNeeded::get);
     private final SliderValue minRange = new SliderValue("Min range", 3, 1, 8, 0.1f, this, () -> !onlyWhenNeeded.get());
-    private final SliderValue maxRange = new SliderValue("Max range", 6, 1, 8, 0.1f, this, () -> !onlyWhenNeeded.get());
+    private final SliderValue maxRange = new SliderValue("Max range", 4, 1, 8, 0.1f, this, () -> !onlyWhenNeeded.get());
     private final BoolValue onlyDouble = new BoolValue("Only double", true, this, onlyWhenNeeded::get);
     private final BoolValue extraCheck = new BoolValue("Extra check", true, this);
     private final SliderValue ms = new SliderValue("Delay ms", 50, 0, 5000, 5, this);
