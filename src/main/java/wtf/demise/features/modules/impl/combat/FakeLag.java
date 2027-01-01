@@ -16,7 +16,6 @@ import wtf.demise.events.impl.player.UpdateEvent;
 import wtf.demise.events.impl.render.Render3DEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
-import wtf.demise.features.modules.impl.legit.BackTrack;
 import wtf.demise.features.modules.impl.misc.CombatRecorder;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.ModeValue;
@@ -34,11 +33,12 @@ import static org.lwjgl.opengl.GL11.GL_ALL_ATTRIB_BITS;
 @ModuleInfo(name = "FakeLag", description = "FIFO pulse lag-peek that stutters your movement to opponents without breaking tick order.")
 public class FakeLag extends Module {
     private final ModeValue mode = new ModeValue("Mode", new String[]{"BurstTeleport", "StaggerVulcan"}, "BurstTeleport", this);
-    private final SliderValue delay = new SliderValue("Hold window (ms)", 135, 60, 400, 5, this);
+    private final SliderValue delay = new SliderValue("Hold window (ms)", 180, 60, 400, 5, this);
     private final SliderValue pulseCooldown = new SliderValue("Pulse cooldown (ms)", 200, 50, 400, 10, this, () -> mode.is("BurstTeleport"));
     private final SliderValue slowTimer = new SliderValue("Slow timer", 1.0f, 0.50f, 1.0f, 0.05f, this, () -> mode.is("BurstTeleport")); // might wanna do 0.8 ngl
     private final SliderValue maxPackets = new SliderValue("Max packets", 4, 2, 16, 1, this, () -> mode.is("BurstTeleport"));
-    private final BoolValue flushOnHit = new BoolValue("Flush on hit", true, this, () -> mode.is("BurstTeleport"));
+    private final BoolValue approachOnly = new BoolValue("Approach only", true, this, () -> mode.is("BurstTeleport"));
+    private final BoolValue flushOnHit = new BoolValue("Flush on hit", false, this, () -> mode.is("BurstTeleport"));
     private final SliderValue releasePace = new SliderValue("Release pace (ms)", 14, 5, 35, 1, this, () -> mode.is("StaggerVulcan"));
     private final BoolValue pingAware = new BoolValue("Ping aware", true, this);
     private final BoolValue realPos = new BoolValue("Display real pos", true, this);
@@ -215,8 +215,8 @@ public class FakeLag extends Module {
                         : cfgCap;
                 long baseCd = (long) pulseCooldown.get() + (pingAware.get() ? (long) (pingMs * 0.5) : 0L);
 
-                // if hurt or backtrack became active mid-hold, drain 1 packet at a time with cooldown instead of dumping a burst
-                boolean yieldNow = (mc.thePlayer != null && mc.thePlayer.hurtTime > 0) || BackTrack.shouldLag;
+                // if hurt became active mid-hold, drain 1 packet at a time with cooldown instead of dumping a burst
+                boolean yieldNow = mc.thePlayer != null && mc.thePlayer.hurtTime > 0;
                 if (yieldNow) {
                     if (now >= nextReleaseTime) {
                         Packet<?> pkt = packetQueue.pollFirst();
@@ -232,19 +232,21 @@ public class FakeLag extends Module {
                             blinking = false;
                             picked = false;
                             draining = false;
-                            lastAction = BackTrack.shouldLag ? "yield_bt" : "yield_hurt";
+                            lastAction = "yield_hurt";
                             setbackCooldownUntil = now + 350L + pingMs;
                         }
                     }
                     return;
                 }
 
+                boolean enteredHitRange = approachOnly.get() && target != null && mc.thePlayer != null
+                        && mc.thePlayer.getDistanceToEntity(target) <= 3.1f;
                 boolean hitTrigger = flushOnHit.get() && queuedAttacks >= 1;
                 boolean capTrigger = packetQueue.size() >= effectiveCap;
                 boolean timeTrigger = holdUntilTime > 0L && now >= holdUntilTime;
 
-                if (hitTrigger || capTrigger || timeTrigger) {
-                    String why = hitTrigger ? "burst_hit" : (capTrigger ? "burst_cap" : "burst_time");
+                if (enteredHitRange || hitTrigger || capTrigger || timeTrigger) {
+                    String why = enteredHitRange ? "burst_range" : (hitTrigger ? "burst_hit" : (capTrigger ? "burst_cap" : "burst_time"));
                     flushAll(why);
                     setbackCooldownUntil = now + randomRange(Math.max(50L, (long) (baseCd * 0.8)), (long) (baseCd * 1.2));
                 } else if (mc.timer != null && slowTimer.get() < 0.99f) {
@@ -396,9 +398,10 @@ public class FakeLag extends Module {
         }
 
         boolean isMoving = mc.thePlayer.moveForward != 0.0f || mc.thePlayer.moveStrafing != 0.0f;
-        boolean inCombatRange = target != null && !target.isDead && mc.thePlayer.getDistanceToEntity(target) <= 8.5f;
+        double distToTarget = (target != null && !target.isDead) ? mc.thePlayer.getDistanceToEntity(target) : 999.0;
+        boolean inCombatRange = distToTarget <= 8.5;
         boolean takingKnockback = mc.thePlayer.hurtTime > 0;
-        boolean backtrackActive = BackTrack.shouldLag;
+        boolean alreadyInMeleeRange = approachOnly.get() && distToTarget <= 3.1;
         int pingMs = pingAware.get() ? getPingMs() : 0;
 
         // on very high ping, natural latency already covers lag-peeking so extra holding just triggers setbacks
@@ -411,13 +414,13 @@ public class FakeLag extends Module {
             return;
         }
 
-        // never start a new hold while taking knockback, while backtrack is lagging, or on high ping
-        if (packetQueue.isEmpty() && (takingKnockback || backtrackActive || highPingSkip)) {
+        // never start a new hold while taking knockback, already inside melee range (in approachOnly), or on high ping
+        if (packetQueue.isEmpty() && (takingKnockback || alreadyInMeleeRange || highPingSkip)) {
             return;
         }
 
-        // if already holding when knockback or backtrack starts, let processSchedule drain 1-by-1 instead of queuing more
-        if (!packetQueue.isEmpty() && (takingKnockback || backtrackActive)) {
+        // if already holding when knockback starts, let processSchedule drain 1-by-1 instead of queuing more
+        if (!packetQueue.isEmpty() && takingKnockback) {
             processSchedule();
             return;
         }
