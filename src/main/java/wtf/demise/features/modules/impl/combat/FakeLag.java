@@ -136,9 +136,9 @@ public class FakeLag extends Module {
 
     private void startHoldCycle(long now) {
         int pingMs = pingAware.get() ? getPingMs() : 0;
-        // trim hold window gently by ping, using lastKnownPingMs when tablist ping reports 0
+        // trim hold window gently by ping without ever neutering the burst
         long baseHold = pingAware.get()
-                ? Math.max(70L, (long) delay.get() - (long) (pingMs * 0.35))
+                ? Math.max(85L, (long) delay.get() - (long) (pingMs * 0.25))
                 : (long) delay.get();
         long minHold = Math.max(40L, (long) (baseHold * 0.8));
         long maxHold = Math.max(minHold + 15L, (long) (baseHold * 1.2));
@@ -211,9 +211,9 @@ public class FakeLag extends Module {
                 int pingMs = pingAware.get() ? getPingMs() : 0;
                 int cfgCap = (int) maxPackets.get();
                 int effectiveCap = pingAware.get()
-                        ? (pingMs >= 135 ? Math.min(cfgCap, 2) : Math.min(cfgCap, 3))
+                        ? (pingMs >= 160 ? Math.min(cfgCap, Math.max(3, cfgCap - 1)) : cfgCap)
                         : cfgCap;
-                long baseCd = (long) pulseCooldown.get() + (pingAware.get() ? (long) (pingMs * 0.5) : 0L);
+                long baseCd = (long) pulseCooldown.get() + (pingAware.get() ? (long) (pingMs * 0.35) : 0L);
 
                 // if hurt became active mid-hold, drain 1 packet at a time with cooldown instead of dumping a burst
                 boolean yieldNow = mc.thePlayer != null && mc.thePlayer.hurtTime > 0;
@@ -240,7 +240,7 @@ public class FakeLag extends Module {
                 }
 
                 boolean enteredHitRange = approachOnly.get() && target != null && mc.thePlayer != null
-                        && mc.thePlayer.getDistanceToEntity(target) <= 3.1f;
+                        && mc.thePlayer.getDistanceToEntity(target) <= 2.6f;
                 boolean hitTrigger = flushOnHit.get() && queuedAttacks >= 1;
                 boolean capTrigger = packetQueue.size() >= effectiveCap;
                 boolean timeTrigger = holdUntilTime > 0L && now >= holdUntilTime;
@@ -401,11 +401,8 @@ public class FakeLag extends Module {
         double distToTarget = (target != null && !target.isDead) ? mc.thePlayer.getDistanceToEntity(target) : 999.0;
         boolean inCombatRange = distToTarget <= 8.5;
         boolean takingKnockback = mc.thePlayer.hurtTime > 0;
-        boolean alreadyInMeleeRange = approachOnly.get() && distToTarget <= 3.1;
+        boolean alreadyInMeleeRange = approachOnly.get() && distToTarget <= 2.6;
         int pingMs = pingAware.get() ? getPingMs() : 0;
-
-        // on very high ping, natural latency already covers lag-peeking so extra holding just triggers setbacks
-        boolean highPingSkip = pingAware.get() && pingMs >= 180;
 
         if (!inCombatRange || (!isMoving && queuedAttacks == 0 && !blinking)) {
             if (blinking) {
@@ -414,8 +411,8 @@ public class FakeLag extends Module {
             return;
         }
 
-        // never start a new hold while taking knockback, already inside melee range (in approachOnly), or on high ping
-        if (packetQueue.isEmpty() && (takingKnockback || alreadyInMeleeRange || highPingSkip)) {
+        // never start a new hold while taking knockback or already inside close melee range (in approachOnly)
+        if (packetQueue.isEmpty() && (takingKnockback || alreadyInMeleeRange)) {
             return;
         }
 
