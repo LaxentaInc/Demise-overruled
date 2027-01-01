@@ -27,6 +27,7 @@ import wtf.demise.events.impl.render.Render2DEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
 import wtf.demise.features.modules.impl.combat.AntiBot;
+import wtf.demise.features.modules.impl.combat.FakeLag;
 import wtf.demise.features.modules.impl.legit.AutoBlock;
 import wtf.demise.features.modules.impl.legit.BackTrack;
 import wtf.demise.utils.misc.ChatUtils;
@@ -257,6 +258,11 @@ public class CombatRecorder extends Module {
                 ? PlayerUtils.getCustomDistanceToEntityBox(BackTrack.realPosition.add(0, opp.getEyeHeight(), 0), mc.thePlayer)
                 : -1.0;
 
+        FakeLag fl = getModule(FakeLag.class);
+        boolean flOn = fl != null && fl.isEnabled();
+        boolean flBlk = flOn && FakeLag.blinking;
+        int flQ = flOn ? FakeLag.queueSize : 0;
+
         double vx = mc.thePlayer.motionX;
         double vy = mc.thePlayer.motionY;
         double vz = mc.thePlayer.motionZ;
@@ -283,6 +289,7 @@ public class CombatRecorder extends Module {
                         + "\"yaw\":%.2f,\"pitch\":%.2f,\"onGround\":%b,\"sprint\":%b,\"sneak\":%b,\"hurt\":%d,\"hp\":%.2f,\"ping\":%d,"
                         + "\"mouseL\":%b,\"mouseR\":%b,\"using\":%b,\"blk\":%b,\"abOn\":%b,\"abBlk\":%b,\"abQt\":%b,\"abStk\":%d,"
                         + "\"btOn\":%b,\"btLag\":%b,\"btReal\":%.2f,"
+                        + "\"flOn\":%b,\"flBlk\":%b,\"flQ\":%d,"
                         + "\"c02\":%d,\"c0a\":%d,\"c08b\":%d,\"c07u\":%d,\"c0b\":%d,\"s08\":%d,"
                         + "\"selfHurt\":%b,\"selfDmg\":%.2f,\"selfKbH\":%.4f,\"selfKbY\":%.4f,"
                         + "\"opp\":\"%s\",\"oppDist\":%.2f,\"oppBox\":%.2f,\"oppHurt\":%d,\"oppBlk\":%b,\"oppUse\":%b,\"oppSpr\":%b,"
@@ -296,6 +303,7 @@ public class CombatRecorder extends Module {
                 Mouse.isButtonDown(0), Mouse.isButtonDown(1), mc.thePlayer.isUsingItem(), mc.thePlayer.isBlocking(),
                 abEnabled, abBlocking, abQuickTap, abStreak,
                 btOn, btLag, btRealDist,
+                flOn, flBlk, flQ,
                 c02Tick, c0aTick, c08BlockTick, c07UnblockTick, c0bTick, s08Tick,
                 selfHurtTick, selfDmgTick, selfKbH, selfKbY,
                 oppName, oppDist, oppBoxDist, oppHurt, oppBlocking, oppUsing, oppSprint,
