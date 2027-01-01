@@ -19,11 +19,15 @@ public class ClutchTimer extends Module {
     private final SliderValue speed = new SliderValue("Timer speed", 0.3f, 0.1f, 0.9f, 0.01f, this);
     private final SliderValue minDrop = new SliderValue("Min drop distance", 2.0f, 1.0f, 8.0f, 0.5f, this);
     private final SliderValue minFallDistance = new SliderValue("Min fall distance", 0.4f, 0.1f, 3.0f, 0.05f, this);
+    private final SliderValue maxFallDistance = new SliderValue("Max fall distance", 8.5f, 3.0f, 15.0f, 0.5f, this);
+    private final SliderValue maxSlowMs = new SliderValue("Max slow time (ms)", 1500.0f, 400.0f, 4000.0f, 100.0f, this);
     private final BoolValue syncPlacement = new BoolValue("Sync placement", true, this);
     private final BoolValue fastPlace = new BoolValue("Fast place", true, this);
     private final BoolValue voidOnly = new BoolValue("Void only", false, this);
 
     private boolean active = false;
+    private long activeStartTime = 0L;
+    private boolean timedOutThisFall = false;
     private long lastPlaceTime = 0L;
 
     @Override
@@ -36,6 +40,7 @@ public class ClutchTimer extends Module {
     public void onWorldChange(WorldChangeEvent e) {
         // ensure game speed returns to normal on world reloads or respawns
         resetTimer();
+        timedOutThisFall = false;
         lastPlaceTime = 0L;
     }
 
@@ -58,6 +63,13 @@ public class ClutchTimer extends Module {
 
         // guard clause: if on ground, on ladder, or in liquid, cancel slow motion and resume full speed
         if (mc.thePlayer == null || mc.theWorld == null || mc.thePlayer.onGround || mc.thePlayer.isOnLadder() || mc.thePlayer.isInWater() || mc.thePlayer.isInLava()) {
+            timedOutThisFall = false;
+            resetTimer();
+            return;
+        }
+
+        // cutoff when player is already below reachable void/clutch height or fell too far
+        if (mc.thePlayer.posY < 0.0 || mc.thePlayer.fallDistance > maxFallDistance.get()) {
             resetTimer();
             return;
         }
@@ -98,7 +110,16 @@ public class ClutchTimer extends Module {
             shouldSlow = isDropDeepEnough();
         }
 
-        if (shouldSlow) {
+        if (shouldSlow && !timedOutThisFall) {
+            long now = System.currentTimeMillis();
+            if (!active) {
+                activeStartTime = now;
+            } else if (now - activeStartTime >= (long) maxSlowMs.get()) {
+                // stop slowing once the reaction window expires so void falls finish at normal speed
+                timedOutThisFall = true;
+                resetTimer();
+                return;
+            }
             // apply slow motion to extend physical reaction window for clutching
             mc.timer.timerSpeed = speed.get();
             active = true;
@@ -127,6 +148,7 @@ public class ClutchTimer extends Module {
             mc.timer.timerSpeed = 1.0f;
             active = false;
         }
+        activeStartTime = 0L;
     }
 }
 
