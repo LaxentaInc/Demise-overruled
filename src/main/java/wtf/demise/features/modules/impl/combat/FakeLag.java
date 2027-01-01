@@ -33,7 +33,7 @@ public class FakeLag extends Module {
     private final ModeValue mode = new ModeValue("Mode", new String[]{"BurstTeleport", "StaggerVulcan"}, "BurstTeleport", this);
     private final SliderValue delay = new SliderValue("Hold window (ms)", 135, 60, 400, 5, this);
     private final SliderValue pulseCooldown = new SliderValue("Pulse cooldown (ms)", 170, 50, 400, 10, this, () -> mode.is("BurstTeleport"));
-    private final SliderValue slowTimer = new SliderValue("Slow timer", 1.0f, 0.50f, 1.0f, 0.05f, this, () -> mode.is("BurstTeleport"));
+    private final SliderValue slowTimer = new SliderValue("Slow timer", 1.0f, 0.50f, 1.0f, 0.05f, this, () -> mode.is("BurstTeleport")); // might wanna do 0.8 ngl
     private final SliderValue maxPackets = new SliderValue("Max packets", 4, 2, 16, 1, this, () -> mode.is("BurstTeleport"));
     private final BoolValue flushOnHit = new BoolValue("Flush on hit", true, this, () -> mode.is("BurstTeleport"));
     private final SliderValue releasePace = new SliderValue("Release pace (ms)", 14, 5, 35, 1, this, () -> mode.is("StaggerVulcan"));
