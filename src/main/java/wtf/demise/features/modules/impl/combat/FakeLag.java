@@ -6,6 +6,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.*;
 import net.minecraft.network.play.server.S08PacketPlayerPosLook;
+import net.minecraft.network.play.server.S12PacketEntityVelocity;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.MathHelper;
 import org.lwjgl.opengl.GL11;
@@ -55,6 +56,7 @@ public class FakeLag extends Module {
     private long lastAttackTime = 0L;
     private long setbackCooldownUntil = 0L;
     private int queuedAttacks = 0;
+    private int queuedMoves = 0;
     private int targetBurstHits = 2;
     private boolean draining = false;
     private static int lastKnownPingMs = 80;
@@ -92,6 +94,7 @@ public class FakeLag extends Module {
             packetQueue.clear();
             queueSize = 0;
             queuedAttacks = 0;
+            queuedMoves = 0;
         }
         blinking = false;
         picked = false;
@@ -177,6 +180,7 @@ public class FakeLag extends Module {
                 dispatchPacket(packetQueue.pollFirst());
             }
             queuedAttacks = 0;
+            queuedMoves = 0;
             queueSize = 0;
             blinking = false;
             picked = false;
@@ -215,34 +219,10 @@ public class FakeLag extends Module {
                         : cfgCap;
                 long baseCd = (long) pulseCooldown.get() + (pingAware.get() ? (long) (pingMs * 0.35) : 0L);
 
-                // if hurt became active mid-hold, drain 1 packet at a time with cooldown instead of dumping a burst
-                boolean yieldNow = mc.thePlayer != null && mc.thePlayer.hurtTime > 0;
-                if (yieldNow) {
-                    if (now >= nextReleaseTime) {
-                        Packet<?> pkt = packetQueue.pollFirst();
-                        if (pkt != null) {
-                            dispatchPacket(pkt);
-                            if (pkt instanceof C02PacketUseEntity use && use.getAction() == C02PacketUseEntity.Action.ATTACK) {
-                                queuedAttacks = Math.max(0, queuedAttacks - 1);
-                            }
-                        }
-                        nextReleaseTime = now + 45L;
-                        queueSize = packetQueue.size();
-                        if (packetQueue.isEmpty()) {
-                            blinking = false;
-                            picked = false;
-                            draining = false;
-                            lastAction = "yield_hurt";
-                            setbackCooldownUntil = now + 350L + pingMs;
-                        }
-                    }
-                    return;
-                }
-
                 boolean enteredHitRange = approachOnly.get() && target != null && mc.thePlayer != null
                         && mc.thePlayer.getDistanceToEntity(target) <= 2.6f;
                 boolean hitTrigger = flushOnHit.get() && queuedAttacks >= 1;
-                boolean capTrigger = packetQueue.size() >= effectiveCap;
+                boolean capTrigger = queuedMoves >= effectiveCap;
                 boolean timeTrigger = holdUntilTime > 0L && now >= holdUntilTime;
 
                 if (enteredHitRange || hitTrigger || capTrigger || timeTrigger) {
@@ -280,6 +260,9 @@ public class FakeLag extends Module {
                 if (pkt != null) {
                     dispatchPacket(pkt);
                     released++;
+                    if (pkt instanceof C03PacketPlayer) {
+                        queuedMoves = Math.max(0, queuedMoves - 1);
+                    }
                     if (pkt instanceof C02PacketUseEntity use && use.getAction() == C02PacketUseEntity.Action.ATTACK) {
                         queuedAttacks = Math.max(0, queuedAttacks - 1);
                     }
@@ -371,6 +354,11 @@ public class FakeLag extends Module {
             if (packet instanceof S08PacketPlayerPosLook) {
                 setbackCooldownUntil = System.currentTimeMillis() + 500L;
                 flushAll("setback");
+            } else if (packet instanceof S12PacketEntityVelocity s12 && s12.getEntityID() == mc.thePlayer.getEntityId()) {
+                // flush in strict fifo order as soon as knockback arrives so we never desync kb ticks
+                int pingMs = pingAware.get() ? getPingMs() : 0;
+                setbackCooldownUntil = System.currentTimeMillis() + 450L + pingMs;
+                flushAll("kb_s12");
             }
             return;
         }
@@ -411,14 +399,17 @@ public class FakeLag extends Module {
             return;
         }
 
-        // never start a new hold while taking knockback or already inside close melee range (in approachOnly)
-        if (packetQueue.isEmpty() && (takingKnockback || alreadyInMeleeRange)) {
+        // never hold during knockback; if anything is still queued, flush in strict fifo order so packets never reorder
+        if (takingKnockback) {
+            if (!packetQueue.isEmpty()) {
+                flushAll("yield_hurt");
+                setbackCooldownUntil = now + 450L + pingMs;
+            }
             return;
         }
 
-        // if already holding when knockback starts, let processSchedule drain 1-by-1 instead of queuing more
-        if (!packetQueue.isEmpty() && takingKnockback) {
-            processSchedule();
+        // never start a new hold while already inside close melee range (in approachOnly)
+        if (packetQueue.isEmpty() && alreadyInMeleeRange) {
             return;
         }
 
@@ -428,6 +419,9 @@ public class FakeLag extends Module {
                 startHoldCycle(now);
             }
             packetQueue.addLast(packet);
+            if (isMove) {
+                queuedMoves++;
+            }
             if (isAttack) {
                 queuedAttacks++;
                 lastAttackTime = now;
