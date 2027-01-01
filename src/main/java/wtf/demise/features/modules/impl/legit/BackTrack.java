@@ -8,6 +8,7 @@ import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.Vec3;
 import org.lwjgl.opengl.GL11;
 import wtf.demise.events.annotations.EventTarget;
+import wtf.demise.events.impl.misc.WorldChangeEvent;
 import wtf.demise.events.impl.packet.PacketEvent;
 import wtf.demise.events.impl.player.MotionEvent;
 import wtf.demise.events.impl.player.UpdateEvent;
@@ -42,6 +43,7 @@ public class BackTrack extends Module {
     private final ColorValue color = new ColorValue("Color", new Color(0, 0, 0, 100), this, () -> esp.is("Box"));
 
     private EntityPlayer target;
+    private int lastTargetId = -1;
     public static Vec3 realPosition = new Vec3(0, 0, 0);
     public static Vec3 realLastPos = new Vec3(0, 0, 0);
     private final ContinualAnimation animatedX = new ContinualAnimation();
@@ -56,6 +58,18 @@ public class BackTrack extends Module {
         LagUtils.disable();
         LagUtils.dispatch();
         shouldLag = false;
+        lastTargetId = -1;
+        dispatched = true;
+    }
+
+    @EventTarget
+    public void onWorldChange(WorldChangeEvent e) {
+        LagUtils.disable();
+        LagUtils.dispatch();
+        shouldLag = false;
+        target = null;
+        lastTargetId = -1;
+        dispatched = true;
     }
 
     @EventTarget
@@ -66,11 +80,44 @@ public class BackTrack extends Module {
     @EventTarget
     public void onMotion(MotionEvent e) {
         if (e.isPost()) {
-            if (mc.thePlayer.isDead) return;
+            if (mc.thePlayer == null || mc.theWorld == null || mc.thePlayer.isDead) {
+                shouldLag = false;
+                lastTargetId = -1;
+                if (!dispatched) {
+                    LagUtils.disable();
+                    LagUtils.dispatch();
+                    dispatched = true;
+                }
+                return;
+            }
 
-            target = PlayerUtils.getTarget(8, teamCheck.get());
+            EntityPlayer nextTarget = PlayerUtils.getTarget(8, teamCheck.get());
 
-            if (target == null) return;
+            if (nextTarget == null) {
+                target = null;
+                shouldLag = false;
+                lastTargetId = -1;
+                if (!dispatched) {
+                    LagUtils.disable();
+                    LagUtils.dispatch();
+                    dispatched = true;
+                }
+                return;
+            }
+
+            if (nextTarget.getEntityId() != lastTargetId) {
+                // seed realPosition from the new target instead of keeping the previous target's coords
+                lastTargetId = nextTarget.getEntityId();
+                realPosition = new Vec3(nextTarget.posX, nextTarget.posY, nextTarget.posZ);
+                realLastPos = realPosition;
+                outOfRange = false;
+            }
+            target = nextTarget;
+
+            // when not actively lagging packets, keep realPosition synced to client pos so s14 never drifts
+            if (!shouldLag && dispatched) {
+                realPosition = new Vec3(target.posX, target.posY, target.posZ);
+            }
 
             double realDistance = PlayerUtils.getCustomDistanceToEntityBox(realPosition.add(0, target.getEyeHeight(), 0), mc.thePlayer);
             double clientDistance = PlayerUtils.getDistToTargetFromMouseOver(target);
