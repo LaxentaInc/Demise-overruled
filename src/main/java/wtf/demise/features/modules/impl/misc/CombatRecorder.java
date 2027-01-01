@@ -4,6 +4,7 @@ import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemSword;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.C02PacketUseEntity;
@@ -53,6 +54,8 @@ public class CombatRecorder extends Module {
 
     private EntityPlayer trackedOpponent = null;
     private float prevHp = -1.0f;
+    private int prevOppId = -1;
+    private float prevOppHp = -1.0f;
 
     // per-tick outgoing packet counters
     private int c02Tick = 0;
@@ -139,6 +142,8 @@ public class CombatRecorder extends Module {
         tickIndex = 0;
         trackedOpponent = null;
         prevHp = -1.0f;
+        prevOppId = -1;
+        prevOppHp = -1.0f;
         totalC02 = 0;
         totalC08Block = 0;
         totalS08 = 0;
@@ -314,25 +319,44 @@ public class CombatRecorder extends Module {
         double oppSpd = Math.hypot(oppVx, oppVz);
         float oppYaw = opp != null ? opp.rotationYaw : 0.0f;
         float oppPitch = opp != null ? opp.rotationPitch : 0.0f;
+        float oppHp = opp != null ? (opp.getHealth() + opp.getAbsorptionAmount()) : -1.0f;
+        float oppDmg = 0.0f;
+        if (opp != null) {
+            if (opp.getEntityId() == prevOppId && prevOppHp >= 0.0f && oppHp < prevOppHp) {
+                oppDmg = prevOppHp - oppHp;
+            }
+            prevOppId = opp.getEntityId();
+            prevOppHp = oppHp;
+        } else {
+            prevOppId = -1;
+            prevOppHp = -1.0f;
+        }
+
+        int heldSlot = mc.thePlayer.inventory.currentItem;
+        ItemStack heldStack = mc.thePlayer.getHeldItem();
+        String heldName = (heldStack != null && heldStack.getItem() != null)
+                ? heldStack.getItem().getUnlocalizedName().replace("item.", "").replace("tile.", "").replace("\"", "")
+                : "fist";
 
         String line = String.format(
                 Locale.US,
                 "{\"t\":%d,\"ms\":%d,\"x\":%.3f,\"y\":%.3f,\"z\":%.3f,\"vx\":%.4f,\"vy\":%.4f,\"vz\":%.4f,\"spd\":%.4f,"
                         + "\"yaw\":%.2f,\"pitch\":%.2f,\"onGround\":%b,\"sprint\":%b,\"sneak\":%b,\"hurt\":%d,\"hp\":%.2f,\"ping\":%d,"
-                        + "\"mouseL\":%b,\"mouseR\":%b,\"using\":%b,\"blk\":%b,\"abOn\":%b,\"abBlk\":%b,\"abQt\":%b,\"abStk\":%d,"
+                        + "\"mouseL\":%b,\"mouseR\":%b,\"using\":%b,\"blk\":%b,\"slot\":%d,\"held\":\"%s\",\"abOn\":%b,\"abBlk\":%b,\"abQt\":%b,\"abStk\":%d,"
                         + "\"btOn\":%b,\"btLag\":%b,\"btReal\":%.2f,"
                         + "\"flOn\":%b,\"flBlk\":%b,\"flQ\":%d,\"flMs\":%d,\"flAct\":\"%s\",\"flFlush\":%d,"
                         + "\"c02\":%d,\"c03\":%d,\"c03Hold\":%d,\"c0f\":%d,\"c0a\":%d,\"c08b\":%d,\"c07u\":%d,\"c0b\":%d,\"timer\":%.2f,\"s08\":%d,\"s08Dist\":%.2f,"
                         + "\"selfHurt\":%b,\"selfDmg\":%.2f,\"selfKbH\":%.4f,\"selfKbY\":%.4f,"
                         + "\"opp\":\"%s\",\"oppDist\":%.2f,\"oppBox\":%.2f,\"oppHurt\":%d,\"oppBlk\":%b,\"oppUse\":%b,\"oppSpr\":%b,"
                         + "\"oppGnd\":%b,\"oppVx\":%.4f,\"oppVy\":%.4f,\"oppVz\":%.4f,\"oppSpd\":%.4f,\"oppYaw\":%.1f,\"oppPitch\":%.1f,"
-                        + "\"oppHit\":%b,\"oppKbH\":%.4f,\"oppKbY\":%.4f,\"oppSwg\":%b}",
+                        + "\"oppHit\":%b,\"oppHp\":%.2f,\"oppDmg\":%.2f,\"oppKbH\":%.4f,\"oppKbY\":%.4f,\"oppSwg\":%b}",
                 tickIndex++, System.currentTimeMillis(),
                 mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, vx, vy, vz, spd,
                 mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch,
                 mc.thePlayer.onGround, mc.thePlayer.isSprinting(), mc.thePlayer.isSneaking(),
                 mc.thePlayer.hurtTime, mc.thePlayer.getHealth(), getPingMs(),
                 Mouse.isButtonDown(0), Mouse.isButtonDown(1), mc.thePlayer.isUsingItem(), mc.thePlayer.isBlocking(),
+                heldSlot, heldName,
                 abEnabled, abBlocking, abQuickTap, abStreak,
                 btOn, btLag, btRealDist,
                 flOn, flBlk, flQ, flMs, flAct, flFlush,
@@ -340,7 +364,7 @@ public class CombatRecorder extends Module {
                 selfHurtTick, selfDmgTick, selfKbH, selfKbY,
                 oppName, oppDist, oppBoxDist, oppHurt, oppBlocking, oppUsing, oppSprint,
                 oppGround, oppVx, oppVy, oppVz, oppSpd, oppYaw, oppPitch,
-                oppHurtTick, oppKbH, oppKbY, oppSwingTick
+                oppHurtTick, oppHp, oppDmg, oppKbH, oppKbY, oppSwingTick
         );
 
         writer.println(line);
