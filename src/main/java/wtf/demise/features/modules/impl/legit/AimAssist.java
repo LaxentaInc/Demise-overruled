@@ -41,6 +41,13 @@ public class AimAssist extends Module {
 
     @EventTarget
     public void onUpdate(UpdateEvent e) {
+        CornerTrap ct = getModule(CornerTrap.class);
+        if (ct != null && ct.isTrapping()) {
+            target = null;
+            isActive = false;
+            return;
+        }
+
         // ensure player is holding a weapon if setting is enabled
         if (weaponOnly.get()) {
             net.minecraft.item.ItemStack heldItem = mc.thePlayer.getHeldItem();

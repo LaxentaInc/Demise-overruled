@@ -152,10 +152,10 @@ public class CornerTrap extends Module {
                 handleSingleBlock(now);
                 break;
             case POUR_1:
-                handlePour(now, lavaFirst ? Items.lava_bucket : Items.water_bucket, Stage.POUR_2);
+                handlePour(now, Items.lava_bucket, Stage.POUR_2);
                 break;
             case POUR_2:
-                handlePour(now, lavaFirst ? Items.water_bucket : Items.lava_bucket, Stage.FINISH);
+                handlePour(now, Items.water_bucket, Stage.FINISH);
                 break;
             case FINISH:
                 if (now >= nextActionAt) {
@@ -201,19 +201,18 @@ public class CornerTrap extends Module {
         int waterSlot = findHotbarItem(Items.water_bucket);
         int blockSlot = findSolidBlockSlot();
 
-        // phase 2: once boxed on 3+ sides at y+1, pour lava (y+1) + water (y+2 over lava)
+        // phase 2: once boxed on 3+ sides at y+1, always pour lava first at y+1 then water over it at y+2
         Long pourCd = pourCooldowns.get(candidate.getEntityId());
         if (solidAroundHead >= 3 && lavaSlot != -1 && waterSlot != -1 && (pourCd == null || now >= pourCd)) {
-            if (findWallAnchorFor(feet.up(), candidate) != null) {
+            if (findWallAnchorFor(feet.up()) != null) {
                 savedSlot = mc.thePlayer.inventory.currentItem;
                 lockedTarget = candidate;
                 trapFeet = feet;
-                lavaFirst = ThreadLocalRandom.current().nextBoolean();
                 startedAt = now;
                 nextActionAt = now;
                 pourCooldowns.put(candidate.getEntityId(), now + (long) pourCooldownMs.get());
                 stage = Stage.POUR_1;
-                logDebug(now, "POUR on " + candidate.getName() + " boxedSides=" + solidAroundHead);
+                logDebug(now, "POUR lava(y+1)->water(y+2) on " + candidate.getName() + " boxedSides=" + solidAroundHead);
                 return;
             }
         }
@@ -328,7 +327,9 @@ public class CornerTrap extends Module {
                         // remember placed cell for 1.5s so breaking it does not cause inhuman instant re-placing
                         cellCooldowns.put(singleBlockGoal, now + 1500L);
                     }
-                    finishTrap();
+                    // hold briefly before switching back to sword so the switch looks human
+                    stage = Stage.FINISH;
+                    nextActionAt = now + ThreadLocalRandom.current().nextLong(85L, 140L);
                 }
             }
         }
@@ -342,14 +343,12 @@ public class CornerTrap extends Module {
             return;
         }
 
-        // lava at y+1 slows/burns them; water at y+2 flows fast down onto lava to form obsidian
+        // lava ALWAYS goes at y+1 (2nd block from enemy's feet); water ALWAYS goes over it at y+2
         BlockPos pourAir = (bucketItem == Items.lava_bucket) ? trapFeet.up() : trapFeet.up(2);
-        PlaceTarget pt = findWallAnchorFor(pourAir, lockedTarget);
-        if (pt == null) {
-            pt = findPlacementFor(pourAir);
-        }
+        PlaceTarget pt = findWallAnchorFor(pourAir);
         if (pt == null && bucketItem == Items.water_bucket) {
-            pt = findWallAnchorFor(trapFeet.up(), lockedTarget);
+            // if no y+2 wall exists, aim at top of the y+1 wall/lava block to place water at y+2
+            pt = findWallAnchorFor(trapFeet.up());
         }
         if (pt == null) {
             stage = nextStage;
@@ -371,10 +370,8 @@ public class CornerTrap extends Module {
                 return;
             }
             BlockPos landPos = mop.getBlockPos().offset(mop.sideHit);
-            boolean insideTrap = mop.getBlockPos().equals(pt.support)
-                    || landPos.equals(trapFeet.up())
-                    || landPos.equals(trapFeet.up(2));
-            if (!insideTrap) {
+            // require landing strictly inside pourAir (y+1 for lava, y+2 for water) so it never spills on the outside of a front wall
+            if (!landPos.equals(pourAir)) {
                 if (now - nextActionAt > 200L) {
                     stage = nextStage;
                     nextActionAt = now + (long) stepDelayMs.get();
@@ -387,7 +384,10 @@ public class CornerTrap extends Module {
                 mc.thePlayer.swingItem();
             }
             stage = nextStage;
-            nextActionAt = now + (long) stepDelayMs.get();
+            long delay = (nextStage == Stage.FINISH)
+                    ? ThreadLocalRandom.current().nextLong(95L, 150L)
+                    : (long) stepDelayMs.get();
+            nextActionAt = now + delay;
         }
     }
 
@@ -423,7 +423,8 @@ public class CornerTrap extends Module {
                     EnumFacing face = offsetDir.getOpposite();
                     float[] rot = RotationUtils.getRotations(getFaceCenter(neighbor, face));
                     MovingObjectPosition mop = rayTraceBlocks(rot[0], rot[1], range.get());
-                    if (mop != null && mop.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK && mop.getBlockPos().equals(neighbor)) {
+                    if (mop != null && mop.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
+                            && mop.getBlockPos().equals(neighbor) && mop.sideHit == face) {
                         return new PlaceTarget(neighbor, face);
                     }
                 }
@@ -432,10 +433,10 @@ public class CornerTrap extends Module {
         return null;
     }
 
-    // anchor onto the visible inside wall of the trap independent of which angle the player is standing at
-    private PlaceTarget findWallAnchorFor(BlockPos airPos, EntityPlayer target) {
+    // anchor ONLY onto vertical walls (N/S/E/W) around the exact column the enemy is standing on
+    private PlaceTarget findWallAnchorFor(BlockPos airPos) {
         EnumFacing[] order = {
-                EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.EAST, EnumFacing.WEST, EnumFacing.DOWN
+                EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.EAST, EnumFacing.WEST
         };
         double maxDistSq = range.get() * range.get();
         for (EnumFacing offsetDir : order) {
@@ -446,7 +447,8 @@ public class CornerTrap extends Module {
                     EnumFacing face = offsetDir.getOpposite();
                     float[] rot = RotationUtils.getRotations(getFaceCenter(neighbor, face));
                     MovingObjectPosition mop = rayTraceBlocks(rot[0], rot[1], range.get());
-                    if (mop != null && mop.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK && mop.getBlockPos().equals(neighbor)) {
+                    if (mop != null && mop.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
+                            && mop.getBlockPos().equals(neighbor) && mop.sideHit == face) {
                         return new PlaceTarget(neighbor, face);
                     }
                 }

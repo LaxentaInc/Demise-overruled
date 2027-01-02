@@ -15,6 +15,7 @@ import wtf.demise.events.impl.player.UpdateEvent;
 import wtf.demise.events.impl.render.Render3DEvent;
 import wtf.demise.features.modules.Module;
 import wtf.demise.features.modules.ModuleInfo;
+import wtf.demise.features.modules.impl.legit.CornerTrap;
 import wtf.demise.features.values.impl.BoolValue;
 import wtf.demise.features.values.impl.SliderValue;
 import wtf.demise.utils.math.TimerUtils;
@@ -45,6 +46,12 @@ public class Aimbot extends Module {
 
     @EventTarget
     public void onUpdate(UpdateEvent e) {
+        CornerTrap ct = getModule(CornerTrap.class);
+        if (ct != null && ct.isTrapping()) {
+            target = null;
+            return;
+        }
+
         if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null) {
             target = null;
             return;
