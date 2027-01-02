@@ -35,10 +35,9 @@ public class Velocity extends Module {
     private final SliderValue mmHurtTime = new SliderValue("Max hurtTime", 10, 1, 10, 1, this, () -> (mode.is("Intave") && intaveMode.is("Tick Reduce")));
     public final SliderValue rFactorMin = new SliderValue("Factor (min)", 0.6f, 0, 1, 0.05f, this, () -> mode.is("Reduce") || (mode.is("Intave") && !intaveMode.is("Test")));
     public final SliderValue rFactorMax = new SliderValue("Factor (max)", 0.6f, 0, 1, 0.05f, this, () -> mode.is("Reduce") || (mode.is("Intave") && !intaveMode.is("Test")));
-    private final SliderValue maxAttacks = new SliderValue("Max attacks", 5, 1, 10, 1, this, () -> mode.is("Legit"));
+    private final SliderValue maxAttacks = new SliderValue("Max attacks", 4, 1, 10, 1, this, () -> mode.is("Legit"));
     private final SliderValue ticks = new SliderValue("Ticks", 0, 0, 6, 1, this, () -> mode.is("ReStrafe"));
     private final BoolValue onSwing = new BoolValue("On swing", false, this);
-
     private boolean attacked;
     private boolean velocity;
     private int sentPackets;
