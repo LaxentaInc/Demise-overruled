@@ -74,6 +74,7 @@ public class CornerTrap extends Module {
     private int savedSlot = -1;
     private long nextActionAt = 0L;
     private long startedAt = 0L;
+    private long slotSwitchedAt = 0L;
     private long nextBoxAllowedAt = 0L;
     private long lastDebugAt = 0L;
     private final Map<Integer, Long> pourCooldowns = new HashMap<>();
@@ -342,12 +343,14 @@ public class CornerTrap extends Module {
         if (mc.thePlayer.inventory.currentItem != blockSlot) {
             mc.thePlayer.inventory.currentItem = blockSlot;
             mc.playerController.syncCurrentPlayItem();
+            slotSwitchedAt = now;
         }
 
         float[] rot = RotationUtils.getRotations(getFaceCenter(pt.support, pt.facing));
         boolean aimed = rotateSmoothly(rot[0], rot[1]);
 
-        if (aimed && now >= nextActionAt) {
+        // wait at least ~1-2 ticks after switching slot so we never look like placing blocks with a sword
+        if (aimed && now >= nextActionAt && now - slotSwitchedAt >= 65L) {
             MovingObjectPosition mop = rayTraceBlocks(mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch, range.get());
             if (mop != null && mop.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) {
                 BlockPos placedAt = mop.getBlockPos().offset(mop.sideHit);
@@ -359,9 +362,9 @@ public class CornerTrap extends Module {
                         // remember placed cell for 1.5s so breaking it does not cause inhuman instant re-placing
                         cellCooldowns.put(singleBlockGoal, now + 1500L);
                     }
-                    // hold briefly before switching back to sword so the switch looks human
+                    // hold block briefly (120..175ms) before switching back to sword so hotswap looks natural
                     stage = Stage.FINISH;
-                    nextActionAt = now + ThreadLocalRandom.current().nextLong(85L, 140L);
+                    nextActionAt = now + ThreadLocalRandom.current().nextLong(120L, 175L);
                 }
             }
         }
@@ -387,12 +390,13 @@ public class CornerTrap extends Module {
         if (mc.thePlayer.inventory.currentItem != slot) {
             mc.thePlayer.inventory.currentItem = slot;
             mc.playerController.syncCurrentPlayItem();
+            slotSwitchedAt = now;
         }
 
         float[] rot = RotationUtils.getRotations(getFaceCenter(pt.support, pt.facing));
         boolean aimed = rotateSmoothly(rot[0], rot[1]);
 
-        if (aimed && now >= nextActionAt) {
+        if (aimed && now >= nextActionAt && now - slotSwitchedAt >= 65L) {
             MovingObjectPosition mop = rayTraceBlocks(mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch, range.get());
             if (mop == null || mop.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) {
                 return;
@@ -594,5 +598,6 @@ public class CornerTrap extends Module {
         savedSlot = -1;
         nextActionAt = 0L;
         startedAt = 0L;
+        slotSwitchedAt = 0L;
     }
 }

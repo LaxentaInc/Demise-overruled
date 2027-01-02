@@ -41,9 +41,9 @@ public class AutoRod extends Module {
     private final SliderValue maxDelay = new SliderValue("Max delay", 150, 0, 1000, 10, this);
     private final SliderValue maxRecastDelay = new SliderValue("Max recast delay", 550, 100, 1500, 25, this);
     private final SliderValue fov = new SliderValue("Fov", 90, 0, 360, 1, this);
-    private final BoolValue rotate = new BoolValue("Rotate", false, this);
+    private final BoolValue rotate = new BoolValue("Rotate", true, this);
     private final SliderValue aimSpeed = new SliderValue("Aim speed", 480, 120, 900, 10, this, rotate::get);
-    private final SliderValue aimTolerance = new SliderValue("Aim tolerance", 6.0f, 1.0f, 20.0f, 0.5f, this);
+    private final SliderValue aimTolerance = new SliderValue("Aim tolerance", 12.0f, 1.0f, 25.0f, 0.5f, this);
     private final BoolValue pingComp = new BoolValue("Ping lead", true, this);
     private final BoolValue onlyOnKillAura = new BoolValue("Only on kill aura", false, this);
     // referenced by KillAura to yield aura rotations while AutoRod is aiming or throwing
@@ -563,10 +563,11 @@ public class AutoRod extends Module {
             return;
         }
 
-        SpoofSlotUtils.startSpoofing(mc.thePlayer.inventory.currentItem);
         oldSlot = mc.thePlayer.inventory.currentItem;
 
         mc.thePlayer.inventory.currentItem = rod - 36;
+        // sync C09 slot packet before sendUseItem so the server actually sees the fishing rod
+        mc.playerController.syncCurrentPlayItem();
         mc.playerController.sendUseItem(mc.thePlayer, mc.theWorld, mc.thePlayer.inventoryContainer.getSlot(rod).getStack());
     }
 }
