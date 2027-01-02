@@ -30,7 +30,7 @@ public class Velocity extends Module {
     public final ModeValue intaveMode = new ModeValue("Intave mode", new String[]{"Tick Reduce", "Reduce"}, "Reduce", this, () -> mode.is("Intave"));
     private final SliderValue horizontal = new SliderValue("Horizontal", 0, 0, 100, 1, this, () -> mode.is("Normal"));
     private final SliderValue vertical = new SliderValue("Vertical", 100, 0, 100, 1, this, () -> mode.is("Normal") || mode.is("ReStrafe"));
-    private final SliderValue chance = new SliderValue("Chance", 100, 0, 100, 1, this);
+    private final SliderValue chance = new SliderValue("Chance", 60, 0, 100, 1, this);
     private final SliderValue mHurtTime = new SliderValue("Min hurtTime", 9, 1, 10, 1, this, () -> (mode.is("Intave") && intaveMode.is("Tick Reduce")));
     private final SliderValue mmHurtTime = new SliderValue("Max hurtTime", 10, 1, 10, 1, this, () -> (mode.is("Intave") && intaveMode.is("Tick Reduce")));
     public final SliderValue rFactorMin = new SliderValue("Factor (min)", 0.6f, 0, 1, 0.05f, this, () -> mode.is("Reduce") || (mode.is("Intave") && !intaveMode.is("Test")));
