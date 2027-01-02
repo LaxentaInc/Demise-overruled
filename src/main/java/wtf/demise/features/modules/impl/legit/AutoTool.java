@@ -1,6 +1,7 @@
 package wtf.demise.features.modules.impl.legit;
 
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.util.BlockPos;
 import net.minecraft.util.MovingObjectPosition;
 import wtf.demise.events.annotations.EventTarget;
 import wtf.demise.events.impl.misc.TickEvent;
@@ -19,11 +20,12 @@ public class AutoTool extends Module {
     private final BoolValue spoof = new BoolValue("Spoof", false, this);
     private final BoolValue switchBack = new BoolValue("Switch back", true, this, () -> !spoof.get());
     private final SliderValue switchDelay = new SliderValue("Switch delay (ms)", 120.0f, 0.0f, 300.0f, 5.0f, this);
-    private final SliderValue switchBackDelay = new SliderValue("Switch back delay (ms)", 80.0f, 0.0f, 400.0f, 10.0f, this, () -> switchBack.get() || spoof.get());
+    private final SliderValue switchBackDelay = new SliderValue("Switch back delay (ms)", 50.0f, 0.0f, 400.0f, 10.0f, this, () -> switchBack.get() || spoof.get());
     private final BoolValue skipWhileHit = new BoolValue("Skip while hit", true, this);
 
     private int oldSlot = -1;
     private boolean wasDigging = false;
+    private BlockPos targetBlockPos = null;
     private long digStartTime = 0L;
     private long digStopTime = 0L;
     private long currentSwitchWait = 0L;
@@ -79,9 +81,14 @@ public class AutoTool extends Module {
         boolean recentlyHurt = mc.thePlayer.hurtTime > 0 || (now - lastHurtAt) < 100L;
         boolean inCombatGrace = skipWhileHit.get() && (recentlyHurt || recentlyAttacked || aimingAtEntity);
 
+        boolean actuallyMining = mc.playerController != null
+                && mc.playerController.getIsHittingBlock()
+                && mc.playerController.curBlockDamageMP > 0.0f;
+
         boolean pointingAtBlock = mc.gameSettings.keyBindAttack.isKeyDown()
                 && mc.objectMouseOver != null
-                && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK;
+                && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
+                && actuallyMining;
 
         // never interrupt active mining outside combat, but block starting a new switch during combat
         if (!wasDigging && inCombatGrace) {
@@ -93,12 +100,15 @@ public class AutoTool extends Module {
             pointingAtBlock = false;
         }
 
-        int toolSlot = pointingAtBlock ? PlayerUtils.findTool(mc.objectMouseOver.getBlockPos()) : -1;
+        BlockPos hitPos = pointingAtBlock ? mc.objectMouseOver.getBlockPos() : null;
+        int toolSlot = hitPos != null ? PlayerUtils.findTool(hitPos) : -1;
 
-        if (pointingAtBlock && toolSlot != -1) {
+        if (hitPos != null && toolSlot != -1) {
             digStopTime = 0L;
 
-            if (!wasDigging && digStartTime == 0L) {
+            // reset wait timer if crosshair sweeps onto a different block so random flicks never stack up
+            if (!wasDigging && (digStartTime == 0L || !hitPos.equals(targetBlockPos))) {
+                targetBlockPos = hitPos;
                 digStartTime = now;
                 currentSwitchWait = jitterDelay(switchDelay.get());
                 oldSlot = mc.thePlayer.inventory.currentItem;
@@ -129,6 +139,7 @@ public class AutoTool extends Module {
                 resetState();
             }
         } else {
+            targetBlockPos = null;
             digStartTime = 0L;
             digStopTime = 0L;
             if (wasDigging) {
@@ -150,6 +161,7 @@ public class AutoTool extends Module {
     private void resetState() {
         oldSlot = -1;
         wasDigging = false;
+        targetBlockPos = null;
         digStartTime = 0L;
         digStopTime = 0L;
         currentSwitchWait = 0L;
