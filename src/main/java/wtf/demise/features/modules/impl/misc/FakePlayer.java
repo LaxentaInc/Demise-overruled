@@ -18,6 +18,7 @@ public class FakePlayer extends Module {
     private static final int ENTITY_ID = -4242;
 
     private final BoolValue takeKnockback = new BoolValue("Take knockback", true, this);
+    private final BoolValue lookAtPlayer = new BoolValue("Look at player", true, this);
     private EntityOtherPlayerMP dummy = null;
 
     @Override
@@ -47,34 +48,62 @@ public class FakePlayer extends Module {
         if (!isEnabled() || dummy == null || e.getTargetEntity() != dummy || !takeKnockback.get()) {
             return;
         }
-        // simulate simple 1.8 knockback on the local dummy so wall/corner trapping can be tested offline
+        // match realistic 1.8.9 knockback strength instead of launching across the room
         float yawRad = mc.thePlayer.rotationYaw * 0.017453292f;
-        dummy.motionX = -MathHelper.sin(yawRad) * 0.42;
-        dummy.motionY = 0.36;
-        dummy.motionZ = MathHelper.cos(yawRad) * 0.42;
+        double hKb = mc.thePlayer.isSprinting() ? 0.36 : 0.28;
+        dummy.motionX = -MathHelper.sin(yawRad) * hKb;
+        dummy.motionY = dummy.onGround ? 0.34 : Math.max(dummy.motionY, 0.22);
+        dummy.motionZ = MathHelper.cos(yawRad) * hKb;
         dummy.hurtTime = 10;
         dummy.maxHurtTime = 10;
+        dummy.swingItem();
     }
 
     @EventTarget
     public void onTick(TickEvent e) {
-        if (!isEnabled() || dummy == null || mc.theWorld == null) {
+        if (!isEnabled() || dummy == null || mc.theWorld == null || mc.thePlayer == null) {
             return;
         }
+
+        // update lastTick and prev fields before moving so 144fps rendering interpolates smoothly
+        dummy.prevPosX = dummy.lastTickPosX = dummy.posX;
+        dummy.prevPosY = dummy.lastTickPosY = dummy.posY;
+        dummy.prevPosZ = dummy.lastTickPosZ = dummy.posZ;
+        dummy.prevRotationYaw = dummy.rotationYaw;
+        dummy.prevRotationPitch = dummy.rotationPitch;
+        dummy.prevRotationYawHead = dummy.rotationYawHead;
+
         if (dummy.hurtTime > 0) {
             dummy.hurtTime--;
         }
-        // apply gravity, friction, and world collision so the dummy actually hits walls and lands on ground
+
+        if (lookAtPlayer.get()) {
+            double dx = mc.thePlayer.posX - dummy.posX;
+            double dy = (mc.thePlayer.posY + mc.thePlayer.getEyeHeight()) - (dummy.posY + dummy.getEyeHeight());
+            double dz = mc.thePlayer.posZ - dummy.posZ;
+            double horiz = Math.hypot(dx, dz);
+            float targetYaw = (float) (Math.atan2(dz, dx) * 180.0 / Math.PI) - 90.0f;
+            float targetPitch = (float) -(Math.atan2(dy, horiz) * 180.0 / Math.PI);
+
+            float yawStep = MathHelper.clamp_float(MathHelper.wrapAngleTo180_float(targetYaw - dummy.rotationYaw), -20.0f, 20.0f);
+            float pitchStep = MathHelper.clamp_float(targetPitch - dummy.rotationPitch, -15.0f, 15.0f);
+            dummy.rotationYaw += yawStep;
+            dummy.rotationYawHead = dummy.rotationYaw;
+            dummy.renderYawOffset = dummy.rotationYaw;
+            dummy.rotationPitch = MathHelper.clamp_float(dummy.rotationPitch + pitchStep, -90.0f, 90.0f);
+        }
+
         dummy.moveEntity(dummy.motionX, dummy.motionY, dummy.motionZ);
         if (dummy.onGround) {
-            dummy.motionX *= 0.6;
-            dummy.motionZ *= 0.6;
+            dummy.motionX *= 0.55;
+            dummy.motionZ *= 0.55;
             dummy.motionY = 0.0;
         } else {
             dummy.motionY = (dummy.motionY - 0.08) * 0.98;
             dummy.motionX *= 0.91;
             dummy.motionZ *= 0.91;
         }
+        dummy.onUpdate();
     }
 
     private void spawnDummy() {
@@ -82,6 +111,9 @@ public class FakePlayer extends Module {
         GameProfile profile = new GameProfile(UUID.randomUUID(), "TestDummy");
         dummy = new EntityOtherPlayerMP(mc.theWorld, profile);
         dummy.copyLocationAndAnglesFrom(mc.thePlayer);
+        dummy.prevPosX = dummy.lastTickPosX = dummy.posX;
+        dummy.prevPosY = dummy.lastTickPosY = dummy.posY;
+        dummy.prevPosZ = dummy.lastTickPosZ = dummy.posZ;
         dummy.rotationYawHead = mc.thePlayer.rotationYawHead;
         dummy.inventory.copyInventory(mc.thePlayer.inventory);
         mc.theWorld.addEntityToWorld(ENTITY_ID, dummy);
