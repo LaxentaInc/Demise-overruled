@@ -85,7 +85,8 @@ public class AutoClicker extends Module {
 
         if (left.get()) {
             TellyBridge tb = getModule(TellyBridge.class);
-            if (tb != null && tb.isActive()) {
+            CornerTrap ct = getModule(CornerTrap.class);
+            if ((tb != null && tb.isActive()) || (ct != null && ct.isTrapping())) {
                 return;
             }
             handleLeftClick(now);
@@ -94,6 +95,10 @@ public class AutoClicker extends Module {
         }
 
         if (right.get()) {
+            CornerTrap ct = getModule(CornerTrap.class);
+            if (ct != null && ct.isTrapping()) {
+                return;
+            }
             handleRightClick(now);
         } else {
             wasRightDown = false;

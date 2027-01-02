@@ -27,6 +27,7 @@ public class ModuleManager {
     private static final Set<Class<? extends Module>> LEGIT_MODULES = Set.of(
             AimAssist.class, AutoBlock.class, AutoClicker.class, AutoClutch.class, AutoHeal.class, AutoKB.class,
             AutoRod.class, AutoTool.class, AutoWeapon.class, BackTrack.class, BowAssist.class, ClutchTimer.class,
+            CornerTrap.class,
             FastBow.class, FastPlace.class, Freelook.class, HitBox.class, HitSelect.class, JumpReset.class,
             LegitScaffold.class, LegitStrafe.class, NoHitDelay.class, Reach.class, SprintReset.class,
             ToggleSprint.class);
@@ -42,7 +43,7 @@ public class ModuleManager {
             AimRecorder.class, AnnoyUtils.class, AntiFlag.class, AutoBan.class, AutoMeow.class, AutoQueue.class,
             AutoRegister.class, BedBreaker.class, Blink.class, BloxdPhysics.class, BridgeRecorder.class,
             CheatDetector.class, ClientSpoofer.class, CombatRecorder.class, ComboOneHit.class, Crasher.class,
-            Disabler.class, ExplosionBlock.class, FastBreak.class, FastUse.class, FlagDetector.class, Gambling.class,
+            Disabler.class, ExplosionBlock.class, FakePlayer.class, FastBreak.class, FastUse.class, FlagDetector.class, Gambling.class,
             InfAura.class, InputFix.class, InventorySync.class, JumpResetRecorder.class, KillInsults.class,
             Manager.class, MurderMystery.class, NoGuiClose.class, PingSpoof.class, RealLag.class, Regen.class,
             RenderProfiler.class, ResetVL.class, Spammer.class, Speaker.class, Stealer.class, TellyRecorder.class,

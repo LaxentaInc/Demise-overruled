@@ -78,7 +78,7 @@ public class KillInsults extends Module {
             "Does :user: need some pvp advice?",
             "I'd smack :user:, but that would be animal abuse",
             "I don't cheat, :user: just needs to click faster",
-            "Welcome to my rape dungeon! population: :user:!",
+            "Welcome to my goon dungeon! population: :user:!",
             ":user: pressed the wrong button when they installed Minecraft?",
             "If the body is 70% water than how is :user:'s body 100% salt?",
             "demise " + Demise.INSTANCE.version + " is sexier than :user:",
@@ -97,13 +97,13 @@ public class KillInsults extends Module {
             "What does :user:'s IQ and their girlfriend have in common? They're both below 5."
     };
 
-    // im aware that demise means death btw
+    // im aware that demise means death btw, no yr not tuff, nga yr client template sucked ass.
     private final String[] sigma = {
             "Download demise to kick ass while listening to some badass music!",
             "Why demise? Cause it is the addition of pure skill and incredible intellectual abilities",
             "You have been oofed by demise oof oof",
             "I am not racist, but I only like demise users. so git gud noobs",
-            "Quick Quiz: I am larryngton's son, who am I? demise",
+            "Quick Quiz: I'm me",
             "Wow! My combo is demise'n!",
             "What should I choose? demise or demise?",
             "Get demise Client, its free!",

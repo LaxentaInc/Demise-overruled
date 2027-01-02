@@ -10,7 +10,7 @@ import wtf.demise.features.values.impl.TextValue;
 public class CustomSkin extends Module {
     public final BoolValue slimSkin = new BoolValue("Slim", true, this);
     public final BoolValue customUrl = new BoolValue("Custom URL", false, this);
-    public final ModeValue skinMode = new ModeValue("Skin", new String[] {"❤", "larryngton", "Esound", "izuna", "GommeHD", "Ye"}, "larryngton", this, () -> !customUrl.get());
+    public final ModeValue skinMode = new ModeValue("Skin", new String[] {"laxenta", "onlyfwns", "kittomi", "male", "kissmas", "idkadude"}, "laxenta", this, () -> !customUrl.get());
     public final TextValue customSkinUrl = new TextValue("URL", "https://s.namemc.com/i/afd98273bb9a8b69.png", this, customUrl::get);
 
     public String getURL() {
