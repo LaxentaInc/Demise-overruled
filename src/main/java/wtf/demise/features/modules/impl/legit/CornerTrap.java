@@ -201,15 +201,29 @@ public class CornerTrap extends Module {
         int waterSlot = findHotbarItem(Items.water_bucket);
         int blockSlot = findSolidBlockSlot();
 
-        // phase 2: once boxed on 3+ sides at y+1, always pour lava first at y+1 then water over it at y+2
+        // phase 2: once back + 2 sides (3+ sides at y+1) are walled, seal the open front at y+0 first so they cannot walk out
         Long pourCd = pourCooldowns.get(candidate.getEntityId());
         if (solidAroundHead >= 3 && lavaSlot != -1 && waterSlot != -1 && (pourCd == null || now >= pourCd)) {
+            BlockPos frontFootBlock = findOpenFrontFootBlock(feet, candidate);
+            if (frontFootBlock != null && now >= nextBoxAllowedAt && blockSlot != -1) {
+                savedSlot = mc.thePlayer.inventory.currentItem;
+                lockedTarget = candidate;
+                trapFeet = feet;
+                singleBlockGoal = frontFootBlock;
+                startedAt = now;
+                nextActionAt = now;
+                nextBoxAllowedAt = now + (long) boxStepCooldownMs.get();
+                stage = Stage.PLACE_ONE_BLOCK;
+                logDebug(now, "SEAL front(y+0) on " + candidate.getName() + " -> " + frontFootBlock);
+                return;
+            }
+
             if (findWallAnchorFor(feet.up()) != null) {
                 savedSlot = mc.thePlayer.inventory.currentItem;
                 lockedTarget = candidate;
                 trapFeet = feet;
                 startedAt = now;
-                nextActionAt = now;
+                nextActionAt = now + 45L;
                 pourCooldowns.put(candidate.getEntityId(), now + (long) pourCooldownMs.get());
                 stage = Stage.POUR_1;
                 logDebug(now, "POUR lava(y+1)->water(y+2) on " + candidate.getName() + " boxedSides=" + solidAroundHead);
@@ -236,6 +250,24 @@ public class CornerTrap extends Module {
         nextBoxAllowedAt = now + (long) boxStepCooldownMs.get();
         stage = Stage.PLACE_ONE_BLOCK;
         logDebug(now, "BOX step on " + candidate.getName() + " sides=" + solidAroundHead + " -> " + nextSide);
+    }
+
+    private BlockPos findOpenFrontFootBlock(BlockPos feet, EntityPlayer target) {
+        EnumFacing[] dirs = {EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.EAST, EnumFacing.WEST};
+        for (EnumFacing dir : dirs) {
+            BlockPos headSide = feet.up().offset(dir);
+            if (!isSolidBlock(headSide)) {
+                BlockPos frontFoot = feet.offset(dir);
+                if (!isSolidBlock(frontFoot) && isReplaceable(frontFoot)
+                        && !cellCooldowns.containsKey(frontFoot)
+                        && !intersectsPlayer(frontFoot, target)
+                        && !intersectsPlayer(frontFoot, mc.thePlayer)
+                        && findVisiblePlacementFor(frontFoot) != null) {
+                    return frontFoot;
+                }
+            }
+        }
+        return null;
     }
 
     private BlockPos pickBestEscapeBlock(BlockPos feet, EntityPlayer target, long now) {
@@ -346,10 +378,6 @@ public class CornerTrap extends Module {
         // lava ALWAYS goes at y+1 (2nd block from enemy's feet); water ALWAYS goes over it at y+2
         BlockPos pourAir = (bucketItem == Items.lava_bucket) ? trapFeet.up() : trapFeet.up(2);
         PlaceTarget pt = findWallAnchorFor(pourAir);
-        if (pt == null && bucketItem == Items.water_bucket) {
-            // if no y+2 wall exists, aim at top of the y+1 wall/lava block to place water at y+2
-            pt = findWallAnchorFor(trapFeet.up());
-        }
         if (pt == null) {
             stage = nextStage;
             nextActionAt = now + (long) stepDelayMs.get();
@@ -384,9 +412,10 @@ public class CornerTrap extends Module {
                 mc.thePlayer.swingItem();
             }
             stage = nextStage;
-            long delay = (nextStage == Stage.FINISH)
-                    ? ThreadLocalRandom.current().nextLong(95L, 150L)
-                    : (long) stepDelayMs.get();
+            // wait ~180ms after lava so lava settles and slows the target before water drops over it
+            long delay = (nextStage == Stage.POUR_2)
+                    ? ThreadLocalRandom.current().nextLong(165L, 210L)
+                    : ThreadLocalRandom.current().nextLong(105L, 155L);
             nextActionAt = now + delay;
         }
     }
